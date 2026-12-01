@@ -28,6 +28,7 @@ export const middleware = {
   'Maintenance': '@stacksjs/defaults/app/Middleware/Maintenance.ts',
   'Permission': '@stacksjs/defaults/app/Middleware/Permission.ts',
   'Role': '@stacksjs/defaults/app/Middleware/Role.ts',
+  'SameOrigin': '@stacksjs/defaults/app/Middleware/SameOrigin.ts',
   'Signed': '@stacksjs/defaults/app/Middleware/Signed.ts',
   'Site': '@stacksjs/defaults/app/Middleware/Site.ts',
   'Team': '@stacksjs/defaults/app/Middleware/Team.ts',

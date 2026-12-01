@@ -192,6 +192,14 @@ For the web renderer, choose a primary content source:
 - `url`: load the deployed Stacks application and keep server-rendered routes.
 - `webAssets`: bundle a static distribution containing `index.html` and every
   referenced asset.
+- `ios.remoteSiteSelection`: let the person choose their own HTTPS workspace
+  from a native form. Set `ios.deploymentTarget` to `'17.0'` or later. Provide
+  `verificationPath`, an `expectedJSON` object of strings, booleans or numbers,
+  and the `startPath` to open before sign-in. The verification endpoint responds
+  to an unauthenticated GET with JSON; each configured value must match and the
+  response must come directly from the chosen origin. Craft keeps a separate
+  persistent WebKit profile per origin and exposes no native bridge on these
+  pages. Use a web-only iOS configuration and omit fixed URLs and bundled assets.
 - `fallbackWebAssets`: optionally pair with `url` to load bundled web assets
   when the remote page is unreachable on cold start. This does not supply an
   offline native UI; native screens are already in their compiled bundle.
@@ -312,8 +320,37 @@ Without a wait, older builds stay available. Resume a tagged release with
 `buddy release:testflight <tag> --wait [minutes]`, preserving its existing
 localized notes; `--dry-run` validates the
 existing internal groups without assigning or expiring builds. This creates no
-testers, public links or external beta review submissions. `--keep-builds` retains
+public links or external beta review submissions. `--keep-builds` retains
 that many older processed builds in addition to the newly available release.
+
+An app with no Xcode Cloud product sets `ios.testFlightDelivery: 'upload'` and
+`ios.teamId`. `release:ios` then does the delivery itself on a Mac with Xcode:
+it numbers the build one above what App Store Connect and the tags have used
+for the version, generates the project with that number (`STACKS_IOS_BUILD_NUMBER`
+to `build:ios`; never set it by hand), archives with automatic signing
+authenticated by the API key, exports an IPA signed with the keychain's Apple
+Distribution certificate and an App Store profile per bundle id found or
+created through the API (`Stacks App Store <bundle id>`), and only then commits,
+tags, pushes, uploads with altool and waits for `IN_BETA_TESTING` (`--wait` is
+on by default). A project directory the app's `.gitignore` excludes stays out
+of the commit. A failed upload keeps the signed IPA under
+`storage/framework/mobile/ios/build/release/`; `buddy release:testflight <tag>`
+uploads it and finishes. The key needs no path when the Mac keeps
+`AuthKey_<key id>.p8` in `~/.appstoreconnect/private_keys`: the key id and
+issuer id are enough. The code is `ios-upload.ts` and `app-store-connect.ts`
+in `@stacksjs/buddy`.
+
+`ios.testFlightTesters` lists addresses that must be testers in
+`ios.testFlightGroups`; `release:ios`, `release:testflight` and
+`buddy release:testers [--dry-run]` sync them. The first group is created as an
+internal group when missing. A team user who cannot see the app is given
+access to that app; an address that is not on the App Store Connect team is
+reported and never invited by a sync or a release. Do not work around that
+report: inviting someone to the developer team, or submitting a build for
+external Beta App Review, is the owner's decision. Once the owner has decided
+on a team invitation, send it with `buddy release:testers --invite <email>
+--first-name <name> --last-name <name>` (Customer Support role and this app
+only by default), then run `buddy release:testers` again after they accept.
 
 ## Device search index
 
