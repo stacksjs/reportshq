@@ -45,8 +45,11 @@ project on the machine. Each invocation first settles two things in
 2. **Whose code runs it.** A project that has its own `buddy` installed gets
    the command handed to it (the process is replaced, not wrapped), so it runs
    on the framework version that project pins. A project with nothing
-   installed runs `buddy install` and nothing else: its code imports packages
-   that are not there.
+   installed can run `buddy install` or `buddy support:install --sdk-only`.
+   The SDK-only command uses the invoking Buddy and can select a published SDK
+   before the app has a Buddy of its own. Full Support connection uses the
+   app's installed Buddy. In a project with `pantry.lock`, Buddy uses Pantry
+   to install the SDK and refresh the dependency locks.
 
 The process that does the work always starts in the project root, because Bun
 reads `bunfig.toml` and its preloads from the directory it starts in. The
@@ -666,9 +669,10 @@ buddy test:types             # typecheck (alias: typecheck)
 ```bash
 buddy fresh                  # reinstall dependencies
 buddy install                # install deps
+buddy install --frozen-lockfile --ignore-scripts  # verify the locked install without lifecycle scripts
 buddy clean                  # remove node_modules
 buddy outdated               # check outdated deps
-buddy add                    # add dependency
+buddy add <stack>            # install a registered stack scaffold
 
 buddy upgrade                # upgrade Stacks framework (alias: update)
   -V/--version <version>     # install specific version (e.g., 0.70.23)
@@ -729,11 +733,15 @@ buddy release                # release new version via GitHub Actions
   --bump <type>              # non-interactive bump, including build, calendar, or x.y.z
   --preid <identifier>       # prerelease channel, for example beta or rc
 buddy release:ios            # iOS build: regenerate the project, commit, tag v<version>-build.<n>, push
+                             # ios.testFlightDelivery 'upload': also archive, sign and upload it (no Xcode Cloud)
   --bump <type>              # build (default) | patch | minor | major | x.y.z
   --notes <text>             # What to Test instead of the generated notes (also --notes-file, RELEASE_NOTES, config/mobile.ts release.notes)
-  --wait [minutes]           # wait for the build in App Store Connect, then set What to Test there too
+  --wait [minutes]           # wait for the build in App Store Connect, then set What to Test there too (default on for an upload)
   --keep-builds <n>          # TestFlight builds kept besides the new one
   --dry-run                  # print the tag, the notes and the GitHub release
+buddy release:testflight [tag] # finish tester delivery for a tag; uploads its retained IPA first when an upload stopped short
+buddy release:testers        # make ios.testFlightTesters testers of ios.testFlightGroups (--dry-run reports only)
+buddy release:testers --invite <email> --first-name <n> --last-name <n>   # owner-approved team invitation, this app only
 buddy release:notes [tag]    # a mobile tag's tester notes (--play: 500 chars for Google Play, --markdown, --testflight: set them in App Store Connect)
 buddy release:github [tag]   # create the GitHub release for a pushed tag
 buddy route                  # route management

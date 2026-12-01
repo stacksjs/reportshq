@@ -275,6 +275,7 @@ the operation must do both separately.
 - `Auth.revokeOtherTokens(userId?: number, { exceptTokenId? }): Promise<{ keptTokenId: number | null }>` - keeps `exceptTokenId`, else the request's own token; when neither resolves it revokes every token (fail closed)
 - `Auth.pruneExpiredTokens(): Promise<number>`
 - `Auth.pruneRevokedTokens(): Promise<number>`
+- The scheduler runs `auth/prune` daily by default (expired tokens, revoked ones older than 7 days); `pruneTokens: false` in config/auth.ts turns it off. `tokenRotation` is read by nothing, and the scheduler warns when it is set.
 - `Auth.rotateToken(oldToken: string): Promise<AuthToken | null>`
 - `Auth.findToken(tokenId: number): Promise<PersonalAccessToken | null>`
 
@@ -1016,7 +1017,21 @@ consume it before accepting a callback. These helpers return provider subject
 identity only; they never assign roles or link a local account by email.
 
 HQ.support uses operator-approved issuer/endpoint configuration. The OIDC helper
-requires discovery endpoints on the issuer origin and client-secret-post support.
+requires HTTPS endpoints on the issuer origin by default, plus client-secret-post
+support. For a provider such as Amazon Cognito, set
+`approvedEndpoints.authorizationEndpoint` and `approvedEndpoints.tokenEndpoint`
+to the complete hosted URLs ending in `/oauth2/authorize` and `/oauth2/token`.
+Discovery must match each configured URL exactly. Keep the pool's regional URL
+as `issuer`. If the signing keys also use a separate origin, approve their exact
+URL with `approvedEndpoints.jwksUri`. Leave approvals unset for endpoints that
+follow the issuer-origin default.
+
+For an application using the SAML subpath, install its optional peers directly:
+
+```sh
+bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.9.12 xml-crypto@^6.4.0
+```
+
 SAML requires persistent NameIDs, RSA-SHA256 and SHA256 digests, exact audience and
 callback recipient, request correlation and bounded assertion lifetime. Provider
 configuration and private keys belong to the operator, never login input.

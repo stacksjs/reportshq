@@ -1,6 +1,6 @@
 ---
 name: stacks-models
-description: Use when defining or extending Stacks models, deriving migrations and CRUD, configuring attributes/relationships/traits/ownership, or preserving model inference. Covers defineModel, extendModel, model types, native data workflows, and the 113 built-in framework models.
+description: Use when defining or extending Stacks models, deriving migrations and CRUD, configuring attributes/relationships/traits/ownership, or preserving model inference. Covers defineModel, extendModel, model types, native data workflows, and the 114 built-in framework models.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -103,6 +103,13 @@ of forcing a cast. See `orm/tests/inference-attributes.test-d.ts`.
 | `factory` | `(faker, attributes) => value`, used by seeders and tests. `attributes` holds what this record's earlier-declared factories produced, so one value can depend on another: `(faker, { discountType }) => ...` |
 | `validation` | `{ rule, message? }` - declared rules are enforced on direct ORM writes and generated CRUD |
 | `encrypted` | Encrypt persisted values and decrypt model reads; raw queries still see stored ciphertext |
+
+`encrypted` applies to the model's own writes and reads only. A write through the
+query builder (`db.insertInto(table).values(row)`) is not encrypted on its own: wrap
+the row with `encryptRow(table, row)`, and decrypt query-builder reads with
+`decryptRow(table, row)` / `decryptRows(table, rows)`, all from `@stacksjs/orm`.
+They take column or attribute names, are idempotent, and throw for a table no loaded
+model defines; `encryptedColumns(table)` lists a table's encrypted columns.
 
 ### Traits
 
@@ -458,7 +465,7 @@ honoured: fewer rows are seeded rather than a duplicate combination.
 ## Built-in models by category
 
 The ones below are worth knowing by name. They are a selection, not the set:
-`storage/framework/defaults/app/Models/` holds 113, and that directory is the
+`storage/framework/defaults/app/Models/` holds 114, and that directory is the
 authority. This section said "All 62 built-in models by category" while
 listing fewer than that against 102 on disk, so an agent reading to the end
 had no way to tell it was short.

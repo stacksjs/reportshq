@@ -565,6 +565,8 @@ declare module '@stacksjs/database' {
       started_at: string
       completed_at: string
       courier_id: number
+      driver: string
+      driver_id: number | null
     }
     delivery_stops: {
       // columns
@@ -1527,6 +1529,29 @@ declare module '@stacksjs/database' {
       deleted_at: string | null
       uuid: string | null
     }
+    quarantined_files: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      quarantine_id: string
+      original_disk: string
+      original_path: string
+      original_name: string
+      quarantine_disk: string
+      storage_key: string
+      size: number
+      sha256: string
+      signature: string
+      verdict: string
+      driver: string
+      surface: string
+      uploader: string
+      status: string
+      quarantined_at: string
+      restored_at: string
+    }
     query_logs: {
       // columns
       id: number
@@ -1906,7 +1931,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       disk: string
       path: string
-      kind: "optimize" | "transcode" | "tag" | "preview"
+      kind: "scan" | "optimize" | "transcode" | "tag" | "preview"
       state: "queued" | "running" | "done" | "failed" | "skipped"
       attempts: number
       error: string

@@ -37,25 +37,40 @@ auto-imported names exist in a test. Without it, loading an action written
 without imports throws "Action is not defined". `setupTestEnvironment()` still
 exists and only sets the env.
 
-```typescript
-import { refreshDatabase, setupDatabase, truncateMysql, truncateSqlite } from '@stacksjs/testing/database'
+For an app suite, `bootTestEnvironment()` also gives the run a throwaway SQLite
+database: a `stacks_test_*.sqlite` file in a temporary directory, set as
+`DB_DATABASE_PATH` before the app's config loads and removed when the run ends.
+`refreshDatabase()` migrates it the first time a test asks. The suite used to run
+against whatever `.env` named, which on a developer's machine is their real data.
+A Postgres or MySQL run keeps its configured database (the reset refuses one whose
+name doesn't say it's for tests), and `STACKS_TEST_DATABASE=configured` keeps a
+configured SQLite file too. The SQLite reset now acts on the connection's own file
+and refuses one the run didn't create, unless it's under the temporary directory or
+named for tests (`app_test.sqlite`).
 
-// MySQL database setup; this helper does not initialize SQLite
+```typescript
+import { refreshDatabase, setupDatabase, truncateMysql, truncatePostgres, truncateSqlite } from '@stacksjs/testing/database'
+
+// MySQL and PostgreSQL setup: migrates the test database (SQLite is set up by refreshDatabase)
 await setupDatabase()
 
-// Reset the configured test database, including the SQLite reset path
+// Reset the configured test database for its driver
 await refreshDatabase()
 
 // Truncate tables
-await truncateSqlite()   // for SQLite
-await truncateMysql()    // for MySQL
+await truncateSqlite()    // for SQLite
+await truncateMysql()     // for MySQL
+await truncatePostgres()  // for PostgreSQL: every live table but `migrations`, ids restarted
 ```
 
 The database subpath is intentional. Importing its fixtures from the root
 would eagerly load the database graph during test preload and can deadlock
 module loading. Set the test environment before database work and confirm the
 configured database points at disposable test data. `refreshDatabase()` follows
-the active configured driver; it is not a generic PostgreSQL reset utility.
+the active configured driver. On PostgreSQL it refuses a database whose name
+does not have `test` or `testing` as a word (`app_test`, `test_app`,
+`app_testing`; not `app_latest`), because it empties every table in the schema;
+`withDisposableDatabase('postgres')` names its databases `stacks_test_...`.
 
 ## DynamoDB Testing
 
