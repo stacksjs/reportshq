@@ -484,6 +484,19 @@ jobs:
             && set +a \
             && printf 'Y\nn\n' | bun node_modules/@stacksjs/buddy/dist/cli.js migrate"
 
+      # Fails the run unless production has every migration in this release
+      # applied and in effect, and says in the log what it holds. preStart
+      # runs the same check before the release goes live, but preStart output
+      # never reaches this log, so this copy is the one that reports. A
+      # failure here means the release is already serving.
+      # scripts/check-migrations.ts says what counts as a failure.
+      - name: Check the production schema
+        run: |
+          set -euo pipefail
+          D=/var/www/reportshq-main
+          ssh -o StrictHostKeyChecking=no "root@${{ secrets.DEPLOY_HOST }}" \
+            "cd $D/current && set -a && . $D/shared/.env && if [ -r $D/shared/.env.keys ]; then . $D/shared/.env.keys; fi && set +a && bun scripts/check-migrations.ts"
+
       # A deploy exiting 0 does not mean the site works: a release can ship, the
       # unit can start, and every request can still 500. These are the pages a
       # stranger actually lands on.
