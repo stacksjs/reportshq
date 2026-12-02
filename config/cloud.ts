@@ -156,6 +156,12 @@ export const tsCloud: TsCloudConfig = {
         // this line, deriving the invocation from it, so how this is written
         // decides how the backup is taken.
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate',
+        // Fail unless every migration in this release is applied and in
+        // effect. preStart runs before ts-cloud switches the release live, so
+        // a failure keeps the previous release serving.
+        // scripts/check-migrations.ts says what counts as a failure.
+        'echo "[reportshq] preStart: check migrations"',
+        'bun scripts/check-migrations.ts',
         'echo "[reportshq] preStart: done"',
       ],
       env: {
