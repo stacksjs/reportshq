@@ -4,6 +4,7 @@ import { register } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
 import { buildAuthCookie } from '../../Support/authCookie'
+import { LINK_IN_NAME_MESSAGE, nameContainsLink } from '../../Support/signup-guard'
 
 /**
  * Creating an account.
@@ -32,6 +33,11 @@ export default new Action({
 
     if (!name || !email || !password)
       return response.json({ message: 'Name, email and password are all needed.' }, 422)
+
+    // Before anything is written or emailed: a link in the name is how signup
+    // spam turns our welcome email into its delivery channel.
+    if (nameContainsLink(name))
+      return response.json({ message: LINK_IN_NAME_MESSAGE }, 422)
 
     if (!email.includes('@') || email.length > 200)
       return response.json({ message: 'That does not look like an email address.' }, 422)

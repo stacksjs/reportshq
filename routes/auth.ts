@@ -44,7 +44,14 @@ function field(payload: Record<string, unknown>, name: string): string {
   return String(payload[name] ?? '').trim()
 }
 
-route.post('/register', 'Actions/Auth/RegisterAction').skipCsrf()
+// Plain `honeypot`, not `honeypot:strict`: the feature tests post here without
+// the page's trap and timing fields, and strict mode (a later Stacks release)
+// would refuse them. The page sends both fields (register.stx), so a filled
+// trap or a form sent in under three seconds is still refused. The IP rate
+// limit is the 10 a minute the two-factor routes below use: account creation
+// sends mail on demand, and the feature suite registers seven accounts in one
+// run, which a tighter bucket would turn into 429s.
+route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').skipCsrf().rateLimit(10, 'minute')
 
 route.post('/login', 'Actions/Auth/LoginAction').skipCsrf()
 
