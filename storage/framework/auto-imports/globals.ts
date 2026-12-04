@@ -34,6 +34,7 @@ declare global {
   const toggleDark: typeof autoImports.toggleDark
   const isDark: typeof autoImports.isDark
   const preferredDark: typeof autoImports.preferredDark
+  const createHoneypot: typeof autoImports.createHoneypot
 }
 
 export {}
