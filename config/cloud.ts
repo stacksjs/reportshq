@@ -87,9 +87,14 @@ export const tsCloud: TsCloudConfig = {
   stateDir: 'storage/cloud',
 
   cloud: {
-    provider: 'hetzner',
-    // The owner project's slug. Its box, its gateway, our fragment.
-    attachTo: 'stacks',
+    provider: 'ssh',
+    // Deploy onto the shared HQ Graviton4 r8g.xlarge box (`hq-production-app`).
+    attachTo: 'hq',
+  },
+
+  ssh: {
+    hosts: [{ host: '184.197.11.148', user: 'ubuntu', sudo: true }],
+    hostKey: 'accept-new',
   },
 
   mode: 'server',
@@ -108,6 +113,10 @@ export const tsCloud: TsCloudConfig = {
   },
 
   infrastructure: {
+    dns: {
+      provider: 'cloudflare',
+      domain: APP_DOMAIN,
+    },
     compute: {
       instances: 1,
       size: 'small',
@@ -129,7 +138,7 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       path: '/',
       domain: APP_DOMAIN,
-      start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
+      start: 'bun --smol node_modules/@stacksjs/buddy/dist/serve-entry.js',
       port: PORT_MAIN,
       // The main site owns the state: it runs the migration that creates the
       // database, so it is the one that may seed the target.
@@ -178,7 +187,7 @@ export const tsCloud: TsCloudConfig = {
 
     api: {
       root: '.',
-      start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
+      start: 'bun --smol node_modules/@stacksjs/actions/dist/serve/api.js',
       port: PORT_API,
       // Same files as main, and explicitly NOT the seeder.
       sharedPaths: sharedState(false),
