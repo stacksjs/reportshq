@@ -10,6 +10,7 @@ Object.assign(globalThis, autoImports)
 
 // TypeScript declarations
 declare global {
+  const answerMessage: typeof autoImports.answerMessage
   const seriesColor: typeof autoImports.seriesColor
   const compact: typeof autoImports.compact
   const money: typeof autoImports.money

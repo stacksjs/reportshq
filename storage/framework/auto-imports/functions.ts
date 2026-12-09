@@ -3,6 +3,8 @@
 // Skipped "createHoneypot" from "../defaults/functions/honeypot.ts"; first registered in "../../../resources/functions/honeypot.ts".
 // Skipped "HoneypotFields" from "../defaults/functions/honeypot.ts"; first registered in "../../../resources/functions/honeypot.ts".
 // Skipped "HoneypotTrap" from "../defaults/functions/honeypot.ts"; first registered in "../../../resources/functions/honeypot.ts".
+export { answerMessage } from '../../../resources/functions/auth-answer'
+export type { AuthAnswer } from '../../../resources/functions/auth-answer'
 export { seriesColor, compact, money, delta, plotArea, niceCeiling, ticks, timeLabels, shortDate, longDate, linePath, areaPath, bars, donut, needsLegend, SERIES_SLOTS, DEFAULT_BOX } from '../../../resources/functions/charts'
 export type { Point, Series, EngineResult, Box, PlotArea, BarRect, DonutSlice } from '../../../resources/functions/charts'
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'

@@ -13,6 +13,7 @@ const signedIn = session.user !== null
 
 <script client>
 import { connectReturn } from '@stacksjs/hq/connect-return'
+import { answerMessage } from '../functions/auth-answer'
 
 // Read for `next`, which is honoured only when it is this site's connect
 // approve page; `connectReturn` explains why nothing else is followed.
@@ -65,11 +66,6 @@ const step = state('credentials')
 // Minted by the login endpoint when the account has 2FA on; exchanged with the
 // TOTP code. Single-use.
 const challengeToken = state('')
-// The "remember me" choice captured at step one and re-sent with the code, so a
-// 2FA account is issued the same session length (30 days vs the one-week
-// baseline) instead of being silently downgraded.
-const rememberChoice = state(false)
-
 // The code field does not exist until `step` re-renders, so a focus issued in
 // the same tick reads a null ref. 20ms and debounced, matching the same
 // problem's solution in bughq's settings.stx: the composable owns the timer and
@@ -77,9 +73,16 @@ const rememberChoice = state(false)
 const codeField = useRef('code')
 const focusCode = useDebounce(() => codeField.current?.focus(), 20)
 
-/** What /api/auth/login and /api/auth/verify-two-factor-login answer with. */
+/**
+ * What /api/auth/login and /api/auth/verify-two-factor-login answer with.
+ *
+ * Both are the framework's actions. A completed sign-in also carries the token
+ * pack an API client would use; this page reads none of it, because the
+ * session is the HttpOnly cookie the same response sets.
+ */
 interface LoginResponse {
   message?: string
+  errors?: Record<string, string[]>
   requires_two_factor?: boolean
   challenge_token?: string
 }
@@ -109,25 +112,23 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 
   loading.set(true)
   error.set('')
-  const remember = fieldChecked(form, 'remember')
-  rememberChoice.set(remember)
 
   try {
+    // `remember` travels once, here. For a 2FA account the server keeps the
+    // choice on the challenge it issues, so the code step does not re-send it
+    // and cannot be used to ask for a longer session than step one did.
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: fieldValue(form, 'email'), password: fieldValue(form, 'password'), remember }),
+      body: JSON.stringify({ email: fieldValue(form, 'email'), password: fieldValue(form, 'password'), remember: fieldChecked(form, 'remember') }),
     })
-
-    if (res.ok) {
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true })
-      return
-    }
-
     const data: LoginResponse = await res.json().catch(() => ({}))
-    // A 2FA-enabled account: no session yet, just a challenge. Move to the code
-    // step and put the cursor in the field.
+
+    // A 2FA-enabled account: no session yet, just a challenge. Checked before
+    // `res.ok`, because the challenge is a 200 too: reading the status first
+    // sent a 2FA account to its reports with no session, which bounced it
+    // straight back here. Move to the code step and put the cursor in the field.
     if (data.requires_two_factor && data.challenge_token) {
       challengeToken.set(data.challenge_token)
       twofaError.set('')
@@ -135,7 +136,13 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
       focusCode()
       return
     }
-    error.set(data.message || 'Could not sign you in.')
+
+    if (res.ok) {
+      navigate(connectReturn(route.query.next) || '/reports', { replace: true })
+      return
+    }
+
+    error.set(answerMessage(data, 'Could not sign you in.'))
   }
   catch {
     error.set('Could not reach the server.')
@@ -161,7 +168,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ challenge_token: challengeToken(), code: fieldValue(form, 'code'), remember: rememberChoice() }),
+      body: JSON.stringify({ challenge_token: challengeToken(), code: fieldValue(form, 'code') }),
     })
 
     if (res.ok) {
@@ -175,7 +182,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
     // lands on the first step's banner, which is where they now are.
     step.set('credentials')
     challengeToken.set('')
-    error.set(data.message || 'Could not sign you in.')
+    error.set(answerMessage(data, 'Could not sign you in.'))
   }
   catch {
     // A network failure spent nothing, so the code step stays put.

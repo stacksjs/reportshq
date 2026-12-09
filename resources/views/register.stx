@@ -13,6 +13,7 @@ const signedIn = session.user !== null
 
 <script client>
 import { connectReturn } from '@stacksjs/hq/connect-return'
+import { answerMessage } from '../functions/auth-answer'
 import { createHoneypot } from '../functions/honeypot'
 
 // Read for `next`, which is honoured only when it is this site's connect
@@ -39,9 +40,14 @@ const loading = state(false)
 // Trap + time-on-form, read by the route's `honeypot` middleware.
 const honeypot = createHoneypot()
 
-/** What /api/auth/register answers with. */
+/**
+ * What /api/auth/register answers with. It is the framework's action: a
+ * success also carries a token pack this page does not read, because the
+ * session is the HttpOnly cookie the same response sets.
+ */
 interface RegisterResponse {
   message?: string
+  errors?: Record<string, string[]>
 }
 
 // `e.target` is an EventTarget and `form.elements` hands back Elements, so
@@ -86,7 +92,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
     }
 
     const data: RegisterResponse = await res.json().catch(() => ({}))
-    error.set(data.message || 'Could not create that account.')
+    error.set(answerMessage(data, 'Could not create that account.'))
   }
   catch {
     error.set('Could not reach the server.')

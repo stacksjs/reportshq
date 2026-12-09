@@ -83,6 +83,18 @@ describe('the pages that carry it', () => {
       expect(view).not.toMatch(/navigate\(\s*route\.query/)
     }
   })
+
+  test('the sign-in page checks for a two-factor challenge before it goes anywhere', async () => {
+    // The challenge is a 200, like a completed sign-in. Reading the status
+    // first sent a 2FA account to its reports with no session.
+    const view = await source('resources/views/login.stx')
+    const submit = view.slice(view.indexOf('async function handleSubmit'), view.indexOf('async function handleTwoFactor'))
+    expect(submit.indexOf('data.requires_two_factor')).toBeGreaterThan(-1)
+    expect(submit.indexOf('data.requires_two_factor')).toBeLessThan(submit.indexOf('if (res.ok)'))
+    // And the code step returns to the approve page as well.
+    const twoFactor = view.slice(view.indexOf('async function handleTwoFactor'))
+    expect(twoFactor).toContain('navigate(connectReturn(route.query.next) || \'/reports\', { replace: true })')
+  })
 })
 
 describe('where the helper comes from', () => {
