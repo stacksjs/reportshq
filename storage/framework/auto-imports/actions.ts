@@ -5,11 +5,18 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const actions = {
+  'Actions/Auth/ForgotPasswordAction': '../../../app/Actions/Auth/ForgotPasswordAction.ts',
   'Actions/Auth/LoginAction': '../../../app/Actions/Auth/LoginAction.ts',
   'Actions/Auth/LogoutAction': '../../../app/Actions/Auth/LogoutAction.ts',
   'Actions/Auth/RegisterAction': '../../../app/Actions/Auth/RegisterAction.ts',
+  'Actions/Auth/ResetPasswordAction': '../../../app/Actions/Auth/ResetPasswordAction.ts',
   'Actions/Auth/VerifyTwoFactorLoginAction': '../../../app/Actions/Auth/VerifyTwoFactorLoginAction.ts',
+  'Actions/Hq/ApproveConnectAction': '../../../app/Actions/Hq/ApproveConnectAction.ts',
+  'Actions/Hq/PollConnectAction': '../../../app/Actions/Hq/PollConnectAction.ts',
+  'Actions/Hq/StartConnectAction': '../../../app/Actions/Hq/StartConnectAction.ts',
+  'Actions/Hq/shared': '../../../app/Actions/Hq/shared.ts',
   'Actions/NotifyUser': '../../../app/Actions/NotifyUser.ts',
+  'Actions/Reports/ReportRouteAction': '../../../app/Actions/Reports/ReportRouteAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',
   'Actions/AI/AskAction': '@stacksjs/defaults/app/Actions/AI/AskAction.ts',
   'Actions/AI/CompleteAction': '@stacksjs/defaults/app/Actions/AI/CompleteAction.ts',
