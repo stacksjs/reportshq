@@ -393,7 +393,7 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
 
         form.addEventListener('submit', function (event) {
           event.preventDefault()
-          var email = input.value ? input.value.trim() : ''
+          const email = input.value ? input.value.trim() : ''
           if (!email || email.indexOf('@') === -1) {
             setNote('Please enter a valid email address.', 'err')
             return
