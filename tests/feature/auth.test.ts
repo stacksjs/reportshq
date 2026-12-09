@@ -13,7 +13,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Auth, authCookieName, enableTwoFactor, generateTwoFactorRecoveryCodes, generateTwoFactorSecret, generateTwoFactorToken } from '@stacksjs/auth'
-import { db } from '@stacksjs/database'
+import { db, migrateAuthTables, runDatabaseMigration } from '@stacksjs/database'
 import { confirmationCode } from '@stacksjs/hq/service'
 import { resetRateLimiters } from '@stacksjs/router'
 import { featureTest } from '@stacksjs/testing'
@@ -54,7 +54,12 @@ async function cleanup(): Promise<void> {
   }
 }
 
-beforeAll(cleanup)
+beforeAll(async () => {
+  await migrateAuthTables()
+  await runDatabaseMigration()
+  await migrateAuthTables()
+  await cleanup()
+})
 afterAll(cleanup)
 
 /**

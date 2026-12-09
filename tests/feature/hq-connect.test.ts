@@ -7,7 +7,7 @@
  * approve action refuses everyone it should before it issues anything.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { db } from '@stacksjs/database'
+import { db, migrateAuthTables, runDatabaseMigration } from '@stacksjs/database'
 import { confirmationCode } from '@stacksjs/hq/service'
 import { featureTest } from '@stacksjs/testing'
 import { licensesOwnedBy } from '../../app/Hq/service'
@@ -32,6 +32,9 @@ async function cleanup(): Promise<void> {
 }
 
 beforeAll(async () => {
+  await migrateAuthTables()
+  await runDatabaseMigration()
+  await migrateAuthTables()
   await cleanup()
   for (const [name, account] of Object.entries(accounts)) {
     const res = await featureTest().post('/api/auth/register', { name: `HQ ${name} tester`, email: account.email, password })
@@ -117,11 +120,21 @@ describe('POST /api/cli/connect/{code}/approve', () => {
   test('limits how many confirmation codes one person may try', async () => {
     const started = await start(`guessed-${stamp}`)
     await resetConnectLimit('approve', accounts.bob.id)
-    const statuses: number[] = []
-    for (let i = 0; i < 11; i++)
-      statuses.push((await approve(started.code, accounts.bob, 'AAA-AAA')).status)
-    expect(statuses.slice(0, 10).every(status => status === 422)).toBe(true)
-    expect(statuses[10]).toBe(429)
+    // First, @stacksjs/hq locks out a single connect code on the 5th failed attempt.
+    const perCodeStatuses: number[] = []
+    for (let i = 0; i < 6; i++)
+      perCodeStatuses.push((await approve(started.code, accounts.bob, 'AAA-AAA')).status)
+    expect(perCodeStatuses).toEqual([422, 422, 422, 422, 429, 429])
+
+    // And the per-person rate limiter caps guesses across multiple connect codes at 10/min.
+    await resetConnectLimit('approve', accounts.bob.id)
+    const perUserStatuses: number[] = []
+    for (let i = 0; i < 11; i++) {
+      const fresh = await start(`guessed-multi-${stamp}-${i}`)
+      perUserStatuses.push((await approve(fresh.code, accounts.bob, 'AAA-AAA')).status)
+    }
+    expect(perUserStatuses.slice(0, 10).every(status => status === 422)).toBe(true)
+    expect(perUserStatuses[10]).toBe(429)
     await resetConnectLimit('approve', accounts.bob.id)
   })
 

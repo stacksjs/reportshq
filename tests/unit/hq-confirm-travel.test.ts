@@ -26,7 +26,7 @@ describe('the confirmation code', () => {
     // response back untouched: a second place that computes the code is a
     // second place it could drift.
     expect(routes).toContain('route.post(\'/connect\', \'Actions/Hq/StartConnectAction\')')
-    expect(startAction).toContain('return hq().startConnect(toHqRequest(req, await readBody(req)))')
+    expect(startAction).toContain('return hq().startConnect(req as unknown as HqRequest)')
     expect(startAction).not.toContain('confirmationCode')
     expect(startAction).not.toContain('confirmationMatches')
   })

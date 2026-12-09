@@ -36,6 +36,12 @@ export default new Action({
             reason: 'confirmation_mismatch',
           }, 422)
         }
+        if (result.reason === 'too_many_attempts') {
+          return json({
+            error: 'Too many failed confirmation attempts. Run the command again.',
+            reason: 'too_many_attempts',
+          }, 429)
+        }
         return json({
           error: result.reason === 'already_approved'
             ? 'This connection was already approved.'

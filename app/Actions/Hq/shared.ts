@@ -1,5 +1,4 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
-import type { HqRequest } from '@stacksjs/hq/service'
 
 export function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
@@ -19,16 +18,6 @@ export async function readBody(request: EnhancedRequest): Promise<Record<string,
   }
   catch {
     return {}
-  }
-}
-
-export function toHqRequest(request: EnhancedRequest, payload: Record<string, unknown> = {}): HqRequest {
-  return {
-    url: String(request.url),
-    method: request.method,
-    headers: request.headers,
-    params: (request as { params?: Record<string, string | undefined> }).params,
-    json: async () => payload,
   }
 }
 

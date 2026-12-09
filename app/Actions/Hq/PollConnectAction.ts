@@ -1,9 +1,10 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
+import type { HqRequest } from '@stacksjs/hq/service'
 import { Action } from '@stacksjs/actions/runtime'
 import { hq } from '../../Hq/service'
 import { checkConnectLimit } from '../../Support/connect-limits'
 import { clientAddress } from '../../Support/signin-limits'
-import { toHqRequest, tooMany } from './shared'
+import { tooMany } from './shared'
 
 export default new Action({
   name: 'PollConnectAction',
@@ -17,7 +18,6 @@ export default new Action({
     if (!limit.ok)
       return tooMany(limit.retryAfter)
 
-    const code = String((req as { params?: Record<string, string> }).params?.code ?? '')
-    return hq().pollConnect(toHqRequest(req), code)
+    return hq().pollConnect(req as unknown as HqRequest)
   },
 })

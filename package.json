@@ -92,10 +92,8 @@
     "@ts-charts/format": "^0.2.7",
     "@ts-charts/scale": "^0.2.7",
     "@ts-charts/shape": "^0.2.7",
-    "bun-plugin-dtsx": "^0.11.4",
     "bun-plugin-stx": "0.2.969",
-    "pickier": "^0.1.51",
-    "stacks": "^0.75.755",
+    "stacks": "^0.75.803",
     "ts-pantry": "^0.11.21",
     "ts-rate-limiter": "^0.4.6",
     "ts-spreadsheets": "^0.2.4"

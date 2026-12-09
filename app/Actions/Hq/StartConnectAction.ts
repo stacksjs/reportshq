@@ -1,9 +1,10 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
+import type { HqRequest } from '@stacksjs/hq/service'
 import { Action } from '@stacksjs/actions/runtime'
 import { hq } from '../../Hq/service'
 import { checkConnectLimit } from '../../Support/connect-limits'
 import { clientAddress } from '../../Support/signin-limits'
-import { readBody, toHqRequest, tooMany } from './shared'
+import { tooMany } from './shared'
 
 export default new Action({
   name: 'StartConnectAction',
@@ -17,6 +18,6 @@ export default new Action({
     if (!limit.ok)
       return tooMany(limit.retryAfter)
 
-    return hq().startConnect(toHqRequest(req, await readBody(req)))
+    return hq().startConnect(req as unknown as HqRequest)
   },
 })
