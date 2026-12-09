@@ -276,6 +276,16 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
+    # The box `buddy deploy` ships to, and the login it uses: config/cloud.ts
+    # (`ssh.hosts`). The steps after the deploy must reach the same box. They
+    # used to read secrets.DEPLOY_HOST, which still names the box this app left
+    # on 2026-12-07, so every migrate and schema check looked at a server that
+    # no longer runs it ("current is not on ...") while the release went live
+    # elsewhere. The login is not root: remote commands run through `sudo -n`,
+    # as the deploy's own do (`ssh.sudo`).
+    env:
+      DEPLOY_SSH_TARGET: ubuntu@184.197.11.148
+
     # Queue deploys rather than cancelling them. Two runs racing to write the
     # same systemd unit and rpx fragment on a box shared with a dozen tenants is
     # worse than one slow deploy: the loser can leave the gateway parsing a
@@ -323,7 +333,7 @@ jobs:
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keyscan -H "${DEPLOY_SSH_TARGET#*@}" >> ~/.ssh/known_hosts 2>/dev/null
 
       # The release is built from this clean checkout rather than from a laptop,
       # and that is the point rather than a convenience: `buddy deploy` tars the
@@ -387,14 +397,18 @@ jobs:
         run: |
           set -euo pipefail
           APP_DIR=/var/www/reportshq-main
-          SSH="ssh -o StrictHostKeyChecking=no root@${{ secrets.DEPLOY_HOST }}"
+          # One remote command, run as root through sudo. %q quotes it for the
+          # remote shell, so `$SSH "..."` strings keep their meaning and stdin
+          # stays free for the commands that read it.
+          remote() { ssh -o StrictHostKeyChecking=no "$DEPLOY_SSH_TARGET" "sudo -n bash -c $(printf '%q' "$1")"; }
+          SSH=remote
 
           # Fail with the reason rather than a shell error further down. The
           # release symlink is what `buddy deploy` just activated; if it is not
           # there, the deploy did not land where this step expects and running
           # a migration against a half-known layout is the wrong next move.
           $SSH "test -d ${APP_DIR}/current" \
-            || { echo "::error::${APP_DIR}/current is not on ${{ secrets.DEPLOY_HOST }}; check the deploy path before migrating"; exit 1; }
+            || { echo "::error::${APP_DIR}/current is not on ${DEPLOY_SSH_TARGET#*@}; check the deploy path before migrating"; exit 1; }
           $SSH "test -r ${APP_DIR}/shared/.env" \
             || { echo "::error::${APP_DIR}/shared/.env is missing or unreadable; migrate cannot resolve the database without it"; exit 1; }
 
@@ -494,8 +508,8 @@ jobs:
         run: |
           set -euo pipefail
           D=/var/www/reportshq-main
-          ssh -o StrictHostKeyChecking=no "root@${{ secrets.DEPLOY_HOST }}" \
-            "cd $D/current && set -a && . $D/shared/.env && if [ -r $D/shared/.env.keys ]; then . $D/shared/.env.keys; fi && set +a && bun scripts/check-migrations.ts"
+          remote() { ssh -o StrictHostKeyChecking=no "$DEPLOY_SSH_TARGET" "sudo -n bash -c $(printf '%q' "$1")"; }
+          remote "cd $D/current && set -a && . $D/shared/.env && if [ -r $D/shared/.env.keys ]; then . $D/shared/.env.keys; fi && set +a && bun scripts/check-migrations.ts"
 
       # A deploy exiting 0 does not mean the site works: a release can ship, the
       # unit can start, and every request can still 500. These are the pages a
