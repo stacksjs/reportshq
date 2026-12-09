@@ -25,12 +25,7 @@ async function cleanup(): Promise<void> {
     const rows = await db.unsafe(`SELECT id FROM users WHERE email = $1`, [account.email]) as Array<{ id: number }>
     for (const row of rows) {
       await db.unsafe(`DELETE FROM licenses WHERE user_id = $1`, [row.id])
-      try {
-        await db.unsafe(`DELETE FROM personal_access_tokens WHERE user_id = $1`, [row.id])
-      }
-      catch {
-        // The table name differs across drivers; the user row is what matters.
-      }
+      await db.unsafe(`DELETE FROM oauth_access_tokens WHERE user_id = $1`, [row.id])
       await db.unsafe(`DELETE FROM users WHERE id = $1`, [row.id])
     }
   }
@@ -40,7 +35,7 @@ beforeAll(async () => {
   await cleanup()
   for (const [name, account] of Object.entries(accounts)) {
     const res = await featureTest().post('/api/auth/register', { name: `HQ ${name} tester`, email: account.email, password })
-    expect(res.status).toBe(201)
+    expect(res.status).toBe(200)
     account.id = Number(((await db.unsafe(`SELECT id FROM users WHERE email = $1`, [account.email])) as Array<{ id: number }>)[0]!.id)
   }
 })

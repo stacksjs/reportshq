@@ -30,9 +30,14 @@ export default {
   'verified': 'EnsureEmailIsVerified',
   'csrf': 'Csrf',
   'compress': 'Compress',
-  // Hidden-field trap, time-on-form and link-in-name checks for public forms
+  // Hidden-field trap and time-on-form checks for public forms
   // (storage/framework/defaults/app/Middleware/Honeypot.ts). On POST /api/auth/register.
   'honeypot': 'Honeypot',
+  // This app's own rules in front of the framework's sign-in actions
+  // (routes/auth.ts): the ten-character password floor on register, and the
+  // brute-force windows on login.
+  'signup-guard': 'SignupGuard',
+  'signin-limits': 'SigninLimits',
   // Add more middleware aliases here
   // Note: Use ! prefix for negation (e.g., '!auth', '!env:development')
 } satisfies Middleware

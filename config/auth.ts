@@ -89,8 +89,11 @@ export default {
     // end.
     withRefreshToken: false,
 
-    // logoutRedirect is deliberately unset. The one thing that signs out is
-    // account.stx's fetch, which wants JSON and moves the page itself.
+    // Where a plain form post to /api/auth/logout lands: a full-page
+    // navigation that was answered with JSON would show the raw body. Only a
+    // request that prefers HTML is redirected. account.stx signs out with a
+    // fetch, which still gets JSON and moves the page itself.
+    logoutRedirect: '/login',
   },
 
   /**

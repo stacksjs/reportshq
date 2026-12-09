@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../../Support/password-rule'
 
 async function readJson(request: any): Promise<Record<string, unknown>> {
   const parsed = request?.jsonBody
@@ -33,8 +34,8 @@ export default new Action({
     if (!email || !token)
       return response.json({ message: 'That reset link is not valid.' }, 422)
 
-    if (password.length < 10)
-      return response.json({ message: 'Use at least 10 characters.' }, 422)
+    if (password.length < PASSWORD_MIN_LENGTH)
+      return response.json({ message: PASSWORD_TOO_SHORT_MESSAGE }, 422)
 
     try {
       const result = await passwordResets(email).resetPassword(token, password)

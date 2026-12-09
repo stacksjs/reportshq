@@ -3,9 +3,20 @@ import { route } from '@stacksjs/router'
 /**
  * Signing in, signing up, signing out, two-factor enrollment, and password reset.
  * Mounted under `/api/auth` in `app/Routes.ts`.
+ *
+ * Register, login, the two-factor step and logout are the framework's own
+ * actions: nothing under app/Actions/Auth carries those names, so each string
+ * resolves to the default in @stacksjs/defaults. They issue and clear the
+ * session cookie that config/auth.ts describes (`browserSession`, `cookie`).
+ *
+ * What is this app's own rides in front as middleware: `signin-limits` charges
+ * the brute-force windows before a password is checked, and `signup-guard`
+ * holds a new password to ten characters. `skipCsrf()` stays on every route:
+ * the pages send no CSRF token, and the cookie is SameSite=Lax, which is what
+ * keeps a cross-site post from riding a session.
  */
-route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').skipCsrf().rateLimit(10, 'minute')
-route.post('/login', 'Actions/Auth/LoginAction').skipCsrf()
+route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').middleware('signup-guard').skipCsrf().rateLimit(10, 'minute')
+route.post('/login', 'Actions/Auth/LoginAction').middleware('signin-limits').skipCsrf()
 route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').skipCsrf()
 route.post('/logout', 'Actions/Auth/LogoutAction').skipCsrf()
 route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretAction').middleware('auth').skipCsrf().rateLimit(10, 'minute')

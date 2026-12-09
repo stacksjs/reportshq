@@ -3,7 +3,7 @@
 // email delivered the link. These pin the layers that stop it here.
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
-import { nameContainsLink } from '../../app/Support/signup-guard'
+import { displayNameProblem } from '@stacksjs/auth'
 import { createHoneypot } from '../../resources/functions/honeypot'
 
 const root = join(import.meta.dir, '../..')
@@ -17,9 +17,14 @@ const spamNames = [
 const realNames = ['Ada Lovelace', 'J.R.R. Tolkien', 'Mary-Jane O\'Neil', 'Zoë Saldaña', 'Glenn Michael Torregosa']
 
 describe('signup spam', () => {
+  // The rule is the framework's now: `register()` refuses a name that is a
+  // link before it writes anything. The app's own copy of the check is gone,
+  // so this pins that the framework's still says no to the names that reached
+  // a sibling app, and yes to people. tests/feature/auth.test.ts posts the
+  // same names at the route.
   it('spots a link in a name and leaves real names alone', () => {
-    for (const name of spamNames) expect(nameContainsLink(name)).toBe(true)
-    for (const name of realNames) expect(nameContainsLink(name)).toBe(false)
+    for (const name of spamNames) expect(displayNameProblem(name)).toBe('link')
+    for (const name of realNames) expect(displayNameProblem(name)).toBeNull()
   })
 
   it('reports the trap value and time-on-form the honeypot middleware reads', () => {
@@ -34,17 +39,13 @@ describe('signup spam', () => {
   })
 
   // Plain `honeypot`: the feature suite posts here without the page's fields.
-  it('guards POST /api/auth/register with the honeypot and a rate limit, and registers the alias', async () => {
+  it('guards POST /api/auth/register with the honeypot, the password floor and a rate limit, and registers the aliases', async () => {
     const routes = await read('routes/auth.ts')
-    expect(routes).toContain('route.post(\'/register\', \'Actions/Auth/RegisterAction\').middleware(\'honeypot\')')
+    expect(routes).toContain('route.post(\'/register\', \'Actions/Auth/RegisterAction\').middleware(\'honeypot\').middleware(\'signup-guard\')')
     expect(routes).toMatch(/route\.post\('\/register'[^\n]*\.rateLimit\(\d+, 'minute'\)/)
-    expect(await read('app/Middleware.ts')).toContain('\'honeypot\': \'Honeypot\'')
-  })
-
-  it('checks the name before registering, so no welcome email goes out', async () => {
-    const action = await read('app/Actions/Auth/RegisterAction.ts')
-    expect(action.indexOf('nameContainsLink(name)')).toBeGreaterThan(-1)
-    expect(action.indexOf('nameContainsLink(name)')).toBeLessThan(action.indexOf('await register('))
+    const aliases = await read('app/Middleware.ts')
+    expect(aliases).toContain('\'honeypot\': \'Honeypot\'')
+    expect(aliases).toContain('\'signup-guard\': \'SignupGuard\'')
   })
 
   it('sends the trap and timing fields from the signup page', async () => {

@@ -89,8 +89,8 @@ describe('browser session: lifetimes from config/auth.ts', () => {
     expect(resolveBrowserSessionPolicy(true, await appAuthConfig()).withRefreshToken).toBe(false)
   })
 
-  it('sets no sign-out redirect, because the account page moves itself', async () => {
-    expect((await appAuthConfig()).browserSession?.logoutRedirect).toBeUndefined()
+  it('sends a plain form sign-out to the sign-in page', async () => {
+    expect((await appAuthConfig()).browserSession?.logoutRedirect).toBe('/login')
   })
 })
 
