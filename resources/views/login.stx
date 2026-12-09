@@ -12,7 +12,7 @@ const signedIn = session.user !== null
 </script>
 
 <script client>
-import { connectReturn } from '../data/connect-return'
+import { connectReturn } from '@stacksjs/hq/connect-return'
 
 // Read for `next`, which is honoured only when it is this site's connect
 // approve page; `connectReturn` explains why nothing else is followed.

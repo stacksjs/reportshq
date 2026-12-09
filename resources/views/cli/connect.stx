@@ -1,5 +1,5 @@
 <script server>
-import { withConnectReturn } from '../../data/connect-return'
+import { withConnectReturn } from '@stacksjs/hq/connect-return'
 // The approve page for `buddy hq:connect reportshq` (routes/hq.ts).
 //
 // The CLI opens this URL with the code it was issued, a signed-in person
@@ -62,7 +62,7 @@ const approvable = signedIn && pending && refusal === ''
 </script>
 
 <script client>
-import { withConnectReturn } from '../../data/connect-return'
+import { withConnectReturn } from '@stacksjs/hq/connect-return'
 
 // The connect code is carried by a hidden input rather than closed over from
 // the server block, the same way reset.stx carries its token: a client block

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { connectPath, connectReturn, withConnectReturn } from '../../resources/data/connect-return'
+import { existsSync } from 'node:fs'
+import { connectPath, connectReturn, withConnectReturn } from '@stacksjs/hq/connect-return'
 
 /**
  * Signing in during `buddy hq:connect` comes back to the approve page.
@@ -73,7 +74,6 @@ describe('the pages that carry it', () => {
   test('sign-in and sign-up go back to it, and nowhere else the address bar names', async () => {
     for (const page of ['resources/views/login.stx', 'resources/views/register.stx']) {
       const view = await source(page)
-      expect(view).toContain('import { connectReturn } from \'../data/connect-return\'')
       // Every navigation after a successful sign-in asks for the return first.
       const navigations = view.match(/^\s*navigate\(.*$/gm) ?? []
       expect(navigations.length).toBeGreaterThan(0)
@@ -81,6 +81,17 @@ describe('the pages that carry it', () => {
         expect(line).toContain('connectReturn(route.query.next) ||')
       // The raw query value is never a destination.
       expect(view).not.toMatch(/navigate\(\s*route\.query/)
+    }
+  })
+})
+
+describe('where the helper comes from', () => {
+  test('the published package, with no copy left in the app', async () => {
+    expect(existsSync(new URL('../../resources/data/connect-return.ts', import.meta.url))).toBeFalse()
+    for (const page of ['resources/views/login.stx', 'resources/views/register.stx', 'resources/views/cli/connect.stx']) {
+      const view = await source(page)
+      expect(view).toContain('from \'@stacksjs/hq/connect-return\'')
+      expect(view).not.toContain('data/connect-return')
     }
   })
 })
