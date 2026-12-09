@@ -1,4 +1,5 @@
 import type { AuthConfig } from '@stacksjs/types'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 
 /**
@@ -49,35 +50,80 @@ export default {
   /**
    * Access-token expiry in milliseconds (default: 7 days).
    *
-   * This value IS the browser session length, not just an API-bearer TTL.
-   * The auth actions mirror the issued access token into the HttpOnly
-   * `auth-token` cookie (see app/Support/authCookie.ts) because the
-   * app is server-rendered stx with no client hydration and has no other
-   * way to know who is asking. Both the cookie's Max-Age and the
-   * `oauth_access_tokens.expires_at` row are stamped from the same number,
-   * and nothing extends either one — `getUserFromToken` leaves `expires_at`
-   * alone, then deletes the row once it passes. So a signed-in operator is
-   * logged out exactly this long after login regardless of activity.
-   *
-   * This is the BASELINE only. LoginAction and VerifyTwoFactorLoginAction
-   * pass a per-login `expiresInMinutes` from the sign-in form's "remember
-   * me" checkbox (see sessionExpiryMinutes in app/Support/authCookie.ts):
-   * a week unchecked, 30 days checked. This default covers the entry points
-   * that have no such checkbox — register above all — so they land on the
-   * baseline week. It was 1h before (a sane API-bearer TTL but a hostile
-   * session that forced a re-login mid-task every hour).
+   * The lifetime of a token issued WITHOUT the browser session policy below:
+   * a personal access token, a magic link, anything the framework mints on a
+   * path that has no "keep me signed in" choice to read. Browser sign-in
+   * (login, register, the two-factor step) takes its lifetime from
+   * `browserSession`, which stamps the `oauth_access_tokens.expires_at` row
+   * and the cookie's Max-Age from one number. Nothing extends either
+   * afterwards (`getUserFromToken` leaves `expires_at` alone, then deletes the
+   * row once it passes), so a signed-in person is signed out exactly that long
+   * after sign-in regardless of activity.
    */
   tokenExpiry: env.AUTH_TOKEN_EXPIRY || 7 * 24 * 60 * 60 * 1000,
 
   /**
+   * Browser session policy, in milliseconds.
+   *
+   * The framework's own LoginAction, RegisterAction and
+   * VerifyTwoFactorLoginAction issue the session from these two lifetimes:
+   * `resolveBrowserSessionPolicy(remember)` picks `rememberedLifetime` when the
+   * sign-in form's "Keep me signed in for 30 days" box is checked and
+   * `baselineLifetime` otherwise. Registering has no such box, so it lands on
+   * the baseline week.
+   *
+   * `rememberedLifetime` is written out because it DEFAULTS TO
+   * `baselineLifetime` when omitted: leaving it out would silently turn the
+   * 30 days the checkbox promises into 7, with no error and nothing else
+   * failing. tests/unit/browser-session.test.ts fails if that ever regresses.
+   */
+  browserSession: {
+    baselineLifetime: 7 * 24 * 60 * 60 * 1000,
+    rememberedLifetime: 30 * 24 * 60 * 60 * 1000,
+
+    // No refresh token. This app never handed one to the browser: the cookie
+    // is the session, and it ends when its lifetime does. Left at the
+    // framework default (true), every sign-in would put a 30 day refresh token
+    // in the response body, exchangeable at the /auth/refresh route the
+    // defaults bundle mounts, for a session the 7 day baseline was meant to
+    // end.
+    withRefreshToken: false,
+
+    // logoutRedirect is deliberately unset. The one thing that signs out is
+    // account.stx's fetch, which wants JSON and moves the page itself.
+  },
+
+  /**
+   * The session cookie's attributes.
+   *
+   * `secure` is computed here instead of being left to the framework's
+   * inference, which reads `config.app.url`: config/app.ts falls back to a
+   * `.localhost` host, so an APP_URL that was absent or failed to decrypt
+   * would drop Secure from a 7 to 30 day session cookie with nothing to
+   * notice. This is the predicate the app's own cookie helper always used:
+   * Secure everywhere except a local environment.
+   *
+   * It reads `process.env`, not the typed `env`, and that is the point. When
+   * an encrypted APP_ENV cannot be decrypted, `env.APP_ENV` answers with its
+   * default, which is a local name, and the cookie would lose Secure in
+   * exactly the broken deployment nobody is watching. `process.env` still
+   * holds the undecrypted text there, which is not a local name, so the
+   * predicate fails towards Secure.
+   */
+  cookie: {
+    name: 'auth-token',
+    path: '/',
+    sameSite: 'Lax',
+    secure: !['', 'local', 'development', 'dev', 'test', 'testing']
+      .includes(String(process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()),
+  },
+
+  /**
    * Refresh-token expiry in milliseconds (default: 30 days).
    *
-   * NOT WIRED UP. There is no refresh route, no RefreshTokenAction and no
-   * cookie that stores a refresh token, so nothing ever reads this value —
-   * it only bounds a row that never gets exchanged. Session length is
-   * `tokenExpiry` above, alone. Building a refresh exchange is awkward here
-   * anyway: an stx server block cannot set response headers, so a
-   * server-rendered page has nowhere to rotate the cookie.
+   * Unused by browser sign-in, which issues no refresh token (see
+   * `browserSession.withRefreshToken`). It bounds the refresh token of any
+   * other path that asks for one.
    */
   refreshTokenExpiry: env.AUTH_REFRESH_TOKEN_EXPIRY || 30 * 24 * 60 * 60 * 1000,
 
