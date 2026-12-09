@@ -1,22 +1,22 @@
 {
-  "name": "stacks",
+  "name": "reportshq",
   "type": "module",
   "version": "0.70.52",
   "private": true,
-  "description": "Your project description",
-  "author": "your-name <your-email>",
+  "description": "ReportsHQ — self-hosted and cloud reporting built with Stacks",
+  "author": "Chris Breuer <chris@stacksjs.com>",
   "contributors": [
-    "Chris Breuer <chris@stacksjs.org>"
+    "Chris Breuer <chris@stacksjs.com>"
   ],
   "license": "MIT",
   "funding": "https://github.com/sponsors/chrisbbreuer",
-  "homepage": "https://github.com/stacksjs/stacks#readme",
+  "homepage": "https://reportshq.org",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/stacksjs/stacks.git"
+    "url": "git+https://github.com/stacksjs/reportshq.git"
   },
   "bugs": {
-    "url": "https://github.com/stacksjs/stacks/issues"
+    "url": "https://github.com/stacksjs/reportshq/issues"
   },
   "scripts": {
     "build:reset": "rm -rf node_modules && bun install && ./buddy generate:types && ./buddy lint:fix",

@@ -1,5 +1,6 @@
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { Action } from '@stacksjs/actions/runtime'
+import { log } from '@stacksjs/logging'
 import { ConnectRefusedError } from '../../Hq/adapter'
 import { hq } from '../../Hq/service'
 import { checkConnectLimit } from '../../Support/connect-limits'
@@ -54,7 +55,7 @@ export default new Action({
     catch (error) {
       if (error instanceof ConnectRefusedError)
         return json({ error: error.message, reason: error.reason }, 409)
-      console.error('[hq] could not approve connect:', error instanceof Error ? error.message : error)
+      log.error(`[hq] could not approve connect: ${error instanceof Error ? error.message : String(error)}`)
       return json({ error: 'Could not approve the connection. Please try again.' }, 500)
     }
   },

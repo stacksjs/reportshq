@@ -17,10 +17,10 @@ import { route } from '@stacksjs/router'
  */
 route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').middleware('signup-guard').skipCsrf().rateLimit(10, 'minute')
 route.post('/login', 'Actions/Auth/LoginAction').middleware('signin-limits').skipCsrf()
-route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').skipCsrf()
+route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').skipCsrf().rateLimit(10, 'minute')
 route.post('/logout', 'Actions/Auth/LogoutAction').skipCsrf()
 route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretAction').middleware('auth').skipCsrf().rateLimit(10, 'minute')
 route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middleware('auth').skipCsrf().rateLimit(10, 'minute')
 route.post('/disable-two-factor', 'Actions/Auth/DisableTwoFactorAction').middleware('auth').skipCsrf().rateLimit(10, 'minute')
-route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').skipCsrf()
-route.post('/reset', 'Actions/Auth/ResetPasswordAction').skipCsrf()
+route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').skipCsrf().rateLimit(3, 'minute')
+route.post('/reset', 'Actions/Auth/ResetPasswordAction').skipCsrf().rateLimit(5, 'minute')
