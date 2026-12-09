@@ -93,7 +93,10 @@ export const tsCloud: TsCloudConfig = {
   },
 
   ssh: {
-    hosts: [{ host: '184.197.11.148', user: 'ubuntu', sudo: true }],
+    hosts: [{ host: '184.197.11.148', user: 'ubuntu' }],
+    // Remote scripts run through `sudo -n`. This is a setting of the whole
+    // block, not of one host: the driver never read it from a host entry.
+    sudo: true,
     hostKey: 'accept-new',
   },
 

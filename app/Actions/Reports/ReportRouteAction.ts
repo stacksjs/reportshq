@@ -1,13 +1,14 @@
 import { Action } from '@stacksjs/actions/runtime'
+import type { RouteDescription } from '@reportshq/stacks'
 import { isNotFound } from '@reportshq/stacks'
 import { response } from '@stacksjs/router'
 
-export interface ReportRouteDescription {
-  name: string
-  method: 'get' | 'post' | 'put' | 'patch' | 'delete'
-  path: string
-  handle: (context: { params: Record<string, unknown>, body: unknown }) => Promise<unknown>
-}
+/**
+ * One report route, as `reportRoutes()` describes it. The package's own type,
+ * so a change to what it hands a handler is a type error here and not a
+ * mismatch found in production.
+ */
+export type ReportRouteDescription = RouteDescription
 
 export function reportRouteAction(description: ReportRouteDescription) {
   return new Action({
@@ -18,7 +19,7 @@ export function reportRouteAction(description: ReportRouteDescription) {
     async handle(request) {
       try {
         const result = await description.handle({
-          params: (request?.params ?? {}) as Record<string, unknown>,
+          params: (request?.params ?? {}) as Record<string, string>,
           body: (request as { body?: unknown })?.body ?? {},
         })
 
