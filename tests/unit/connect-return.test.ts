@@ -95,6 +95,35 @@ describe('the pages that carry it', () => {
     const twoFactor = view.slice(view.indexOf('async function handleTwoFactor'))
     expect(twoFactor).toContain('navigate(connectReturn(route.query.next) || \'/reports\', { replace: true })')
   })
+
+  test('somebody already signed in is sent to the approve page, not past it', async () => {
+    for (const page of ['resources/views/login.stx', 'resources/views/register.stx']) {
+      const view = await source(page)
+      const server = view.slice(0, view.indexOf('</script>'))
+      // Decided on the server, from the validated value and nothing else.
+      expect(server).toContain('const approvePage = __connectReturn(param(typeof query !== \'undefined\' ? query : undefined, \'next\'))')
+      expect(server).toContain('const alreadySignedInTo = approvePage || \'/reports\'')
+      // Unquoted: stx writes the value into a script as a string literal, so
+      // quotes of the page's own would make the destination `"/reports"`,
+      // quotation marks and all.
+      expect(view).toContain('window.location.replace({{ alreadySignedInTo }})')
+      expect(view).not.toMatch(/location\.replace\(\s*['"]\{\{/)
+      // No bounce is left that ignores `next`.
+      expect(view).not.toContain('window.location.replace(\'/reports\')')
+    }
+  })
+
+  test('sign-in and sign-up hand the approve page to each other', async () => {
+    const login = await source('resources/views/login.stx')
+    expect(login).toContain('const registerHref = __withConnectReturn(\'/register\', connectCode)')
+    expect(login).toContain('<StxLink to="{{ registerHref }}"')
+    expect(login).not.toContain('to="/register"')
+
+    const register = await source('resources/views/register.stx')
+    expect(register).toContain('const signInHref = __withConnectReturn(\'/login\', connectCode)')
+    expect(register).toContain('<StxLink to="{{ signInHref }}"')
+    expect(register).not.toContain('to="/login"')
+  })
 })
 
 describe('where the helper comes from', () => {

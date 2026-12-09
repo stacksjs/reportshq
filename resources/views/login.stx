@@ -3,12 +3,34 @@
 //
 // The one page in the app that must render for a stranger, so it carries no
 // AuthGuard and no app chrome. It does the opposite check instead: somebody who
-// already has a session is sent to their reports rather than shown a form
-// asking them to do something they have already done.
-import { sessionFrom } from '~/app/Support/session'
+// already has a session is sent on rather than shown a form asking them to do
+// something they have already done.
+// Aliased, because the client block below imports `connectReturn` under its
+// own name and the two blocks are checked as one scope once a client payload
+// is declared.
+import { connectReturn as __connectReturn, withConnectReturn as __withConnectReturn } from '@stacksjs/hq/connect-return'
+import { param, sessionFrom } from '~/app/Support/session'
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const signedIn = session.user !== null
+
+// `?next=` is followed only when it is this site's connect approve page;
+// `connectReturn` answers nothing for anything else, and says why.
+const approvePage = __connectReturn(param(typeof query !== 'undefined' ? query : undefined, 'next'))
+
+// Where somebody who is already signed in goes. A person who opened an approve
+// link, was sent here, and turns out to have a session in this browser belongs
+// back on the approve page: sending them to their reports read as the connect
+// having worked, and the terminal was left waiting.
+const alreadySignedInTo = approvePage || '/reports'
+// The one server value a script reads: the bounce in the template below.
+// Declared, so it crosses to the page on purpose and is typed when it does.
+defineClientPayload({ alreadySignedInTo })
+
+// The way to the register page keeps the approve page, so "No account yet?"
+// during a connect still ends where the confirmation code is asked for.
+const connectCode = approvePage ? new URLSearchParams(approvePage.slice(approvePage.indexOf('?'))).get('code') : ''
+const registerHref = __withConnectReturn('/register', connectCode)
 </script>
 
 <script client>
@@ -197,13 +219,17 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     {{-- Already signed in: bounce before anything paints, the same way the
-         guard does in the other direction. --}}
+         guard does in the other direction. To the approve page when `next`
+         names it, and to the reports otherwise; the server block decides
+         which, so nothing the address bar says is followed as given. --}}
     @if (signedIn)
       <script>
         // A pre-paint bounce. navigate() is not in scope here: a plain <script> gets no
         // auto-imports, and the redirect has to beat first paint, which is the point.
+        // No quotes around the expression: inside a script stx writes a server
+        // value as a JavaScript string literal, quotes and escaping included.
         // stx-strict-ignore-next-line window.location location.replace()
-        window.location.replace('/reports')
+        window.location.replace({{ alreadySignedInTo }})
       </script>
     @endif
 
@@ -309,7 +335,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
 
         <p class="mt-6 text-muted text-sm">
           No account yet?
-          <StxLink to="/register" class="text-accent">Create one</StxLink>
+          <StxLink to="{{ registerHref }}" class="text-accent">Create one</StxLink>
         </p>
 
         {{-- Below the sign-in action, not beside the password field: somebody

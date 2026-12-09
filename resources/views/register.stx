@@ -5,10 +5,26 @@
 // session. The only account this creates is the person's own; teammates arrive
 // through project invites instead, which is why there is no organisation step
 // here.
-import { sessionFrom } from '~/app/Support/session'
+// Aliased, because the client block below imports `connectReturn` under its
+// own name and the two blocks are checked as one scope once a client payload
+// is declared.
+import { connectReturn as __connectReturn, withConnectReturn as __withConnectReturn } from '@stacksjs/hq/connect-return'
+import { param, sessionFrom } from '~/app/Support/session'
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const signedIn = session.user !== null
+
+// The same three values as login.stx, for the same reasons: `?next=` is
+// followed only when it is this site's connect approve page, somebody already
+// signed in is sent there instead of to their reports, and the way to the
+// sign-in page keeps it.
+const approvePage = __connectReturn(param(typeof query !== 'undefined' ? query : undefined, 'next'))
+const alreadySignedInTo = approvePage || '/reports'
+// The one server value a script reads: the bounce in the template below.
+// Declared, so it crosses to the page on purpose and is typed when it does.
+defineClientPayload({ alreadySignedInTo })
+const connectCode = approvePage ? new URLSearchParams(approvePage.slice(approvePage.indexOf('?'))).get('code') : ''
+const signInHref = __withConnectReturn('/login', connectCode)
 </script>
 
 <script client>
@@ -106,13 +122,16 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     {{-- Already signed in: bounce before anything paints, the same way the
-         guard does in the other direction. --}}
+         guard does in the other direction. To the approve page when `next`
+         names it; login.stx says why. --}}
     @if (signedIn)
       <script>
         // A pre-paint bounce. navigate() is not in scope here: a plain <script> gets no
         // auto-imports, and the redirect has to beat first paint, which is the point.
+        // No quotes around the expression: inside a script stx writes a server
+        // value as a JavaScript string literal, quotes and escaping included.
         // stx-strict-ignore-next-line window.location location.replace()
-        window.location.replace('/reports')
+        window.location.replace({{ alreadySignedInTo }})
       </script>
     @endif
 
@@ -196,7 +215,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 
         <p class="mt-6 text-muted text-sm">
           Already have an account?
-          <StxLink to="/login" class="text-accent">Sign in</StxLink>
+          <StxLink to="{{ signInHref }}" class="text-accent">Sign in</StxLink>
         </p>
       </div>
     </main>
