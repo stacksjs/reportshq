@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { compare, median } from './compare'
+import { compare, median } from '../../scripts/performance/compare'
 const report = (samples: number[]) => {
   const medianMs = median(samples)
   return { version: 1, bun: 'test', platform: 'test', arch: 'test', cpu: 'test', results: [{ name: 'real work', unit: 'ms/operation', samples, medianMs, madMs: median(samples.map(n => Math.abs(n - medianMs))) }] }

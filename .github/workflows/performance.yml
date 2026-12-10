@@ -28,7 +28,9 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
         run: |
-          cp -R scripts/performance "$RUNNER_TEMP/hq-performance"
+          mkdir -p "$RUNNER_TEMP/hq-performance/scripts" "$RUNNER_TEMP/hq-performance/tests"
+          cp -R scripts/performance "$RUNNER_TEMP/hq-performance/scripts/performance"
+          cp -R tests/performance "$RUNNER_TEMP/hq-performance/tests/performance"
           echo "BENCH_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           base="$PR_BASE"
           if [ -z "$base" ]; then base="$PUSH_BASE"; fi
@@ -37,23 +39,23 @@ jobs:
           fi
           echo "BENCH_BASE=$base" >> "$GITHUB_ENV"
       - name: Verify regression detection
-        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/bunfig.toml" test "$RUNNER_TEMP/hq-performance/compare.test.ts"
+        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" test "$RUNNER_TEMP/hq-performance/tests/performance/compare.test.ts"
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.BENCH_BASE }}
           persist-credentials: false
       - run: bun install --frozen-lockfile
       - name: Measure base revision with the current workload
-        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/run.ts" "$RUNNER_TEMP/base.json"
+        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/run.ts" "$RUNNER_TEMP/base.json"
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.BENCH_HEAD }}
           persist-credentials: false
       - run: bun install --frozen-lockfile
       - name: Measure current revision on the same runner
-        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/run.ts" "$RUNNER_TEMP/current.json"
+        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/run.ts" "$RUNNER_TEMP/current.json"
       - name: Fail on a performance regression
-        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/compare.ts" "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/current.json"
+        run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/compare.ts" "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/current.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
