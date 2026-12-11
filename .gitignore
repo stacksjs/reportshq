@@ -162,3 +162,6 @@ public/reportshq/charts.js
 # Where the screenshot harnesses are mounted while they are being captured.
 # The sources live in tools/shots and are copied in by bun run shots.
 resources/views/shot/
+
+# Local performance measurements
+/storage/benchmarks/
