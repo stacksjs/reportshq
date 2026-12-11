@@ -56,7 +56,7 @@ jobs:
         run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/run.ts" "$RUNNER_TEMP/current.json"
       - name: Fail on a performance regression
         run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/compare.ts" "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/current.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: performance-${{ github.run_id }}
