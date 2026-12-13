@@ -5,10 +5,29 @@
      that silently loses its links is worse than no chrome. --}}
 <script client>
 const siteTheme = useColorMode()
+const siteRoute = useRoute()
+const mobileMenu = useRef('mobileMenu')
 
 function toggleSiteTheme(): void {
   siteTheme.toggle()
 }
+
+function closeMobileMenu(): void {
+  const details = mobileMenu.current
+  if (details instanceof HTMLDetailsElement && details.open)
+    details.open = false
+}
+
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape')
+    closeMobileMenu()
+})
+
+useEventListener('click', (event: MouseEvent) => {
+  const details = mobileMenu.current
+  if (details instanceof HTMLDetailsElement && details.open && event.target instanceof Node && !details.contains(event.target))
+    details.open = false
+})
 </script>
 
 <div>
@@ -21,9 +40,13 @@ function toggleSiteTheme(): void {
       </StxLink>
 
       <nav class="flex gap-1 items-center" aria-label="Primary">
-        <StxLink to="/pricing" class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Pricing</StxLink>
+        <StxLink
+          to="/pricing"
+          class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg"
+          :aria-current="siteRoute.path === '/pricing' ? 'page' : undefined"
+        >Pricing</StxLink>
         <a href="/docs" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Docs</a>
-        <a href="/login" data-no-router class="px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
+        <a href="/login" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
         <a href="/register" data-no-router class="ml-1 px-3 py-1.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
           Start free
         </a>
@@ -38,13 +61,13 @@ function toggleSiteTheme(): void {
           <i class="h-4 w-4 i-hugeicons-moon-02 ic-moon" aria-hidden="true"></i>
         </button>
 
-        <details class="relative sm:hidden ml-1">
+        <details ref="mobileMenu" class="relative sm:hidden ml-1">
           <summary class="inline-flex items-center justify-center h-9 w-9 text-muted border border-line rounded-lg list-none cursor-pointer" aria-label="Menu">
             <i class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></i>
           </summary>
-          <div class="absolute right-0 mt-2 p-2 w-44 bg-panel border border-line rounded-xl shadow-sm z-20 flex flex-col gap-1">
-            <StxLink to="/features" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Features</StxLink>
-            <StxLink to="/pricing" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Pricing</StxLink>
+          <div class="absolute right-0 mt-2 p-2 w-44 bg-panel border border-line rounded-xl shadow-sm z-20 flex flex-col gap-1" @click="closeMobileMenu">
+            <StxLink to="/features" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas" :aria-current="siteRoute.path.startsWith('/features') ? 'page' : undefined">Features</StxLink>
+            <StxLink to="/pricing" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas" :aria-current="siteRoute.path === '/pricing' ? 'page' : undefined">Pricing</StxLink>
             <a href="/docs" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Docs</a>
             <a href="/login" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Sign in</a>
           </div>

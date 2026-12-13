@@ -179,6 +179,12 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
   }
 }
 
+function backToCredentials(): void {
+  step.set('credentials')
+  challengeToken.set('')
+  twofaError.set('')
+}
+
 async function handleTwoFactor(event: SubmitEvent): Promise<void> {
   event.preventDefault()
   if (loading())
@@ -316,6 +322,8 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
                 name="code"
                 type="text"
                 autocomplete="one-time-code"
+                spellcheck="false"
+                autocapitalize="off"
                 required
                 maxlength="64"
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
@@ -334,6 +342,12 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
               :aria-busy="loading()"
               class="px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent rounded-lg disabled:opacity-60"
             >{{ loading() ? 'Verifying' : 'Verify and sign in' }}</button>
+
+            <button
+              type="button"
+              class="px-3 py-1.5 text-muted hover:text-ink text-sm"
+              @click="backToCredentials"
+            >Back to sign in</button>
           </div>
         </form>
 

@@ -9,6 +9,6 @@
     '@type': 'ListItem',
     'position': idx + 1,
     'name': crumb.label,
-    ...(crumb.href ? { item: `https://reportshq.org${crumb.href}` } : {}),
+    ...(crumb.href ? { item: new URL(crumb.href, 'https://reportshq.org').toString() } : {}),
   })),
-}) !!}</script>
+}).replace(/</g, '\\u003c') !!}</script>

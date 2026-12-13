@@ -92,7 +92,7 @@ const choicesJson = JSON.stringify(handlers.schema())
           </div>
           <div class="rhq-builder-actions">
             <span id="rhq-drafted" class="rhq-pill">draft</span>
-            <button type="button" class="rhq-publish">Publish</button>
+            <button id="rhq-publish" type="button" class="rhq-publish">Publish</button>
           </div>
         </header>
 
@@ -114,7 +114,7 @@ const choicesJson = JSON.stringify(handlers.schema())
             <div class="rhq-cell rhq-tile" data-id="{{ tile.id }}" data-kind="{{ tile.kind }}"
                  data-x="{{ tile.x }}" data-y="{{ tile.y }}" data-w="{{ tile.w }}" data-h="{{ tile.h }}"
                  tabindex="0" role="group" aria-label="{{ tile.title }}"
-                 style="--x: {{ tile.x + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
+                 style="--x: {{ tile.x + 1 }}; --y: {{ tile.y + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
               {!! tile.html !!}
               <button type="button" class="rhq-resize" aria-label="Resize {{ tile.title }}"></button>
               <button type="button" class="rhq-remove" aria-label="Remove {{ tile.title }}"><i class="i-hugeicons-delete-02"></i></button>

@@ -24,6 +24,9 @@ useSeoMeta({
   ogType: 'website',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
+  twitterTitle: 'Pricing that reads like the product',
+  twitterDescription: pricingDescription,
+  twitterImage: 'https://reportshq.org/images/og-image.png',
 })
 
 function money(cents: number): string {

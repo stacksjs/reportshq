@@ -32,6 +32,7 @@
 // changing the theme in one tab updates the others, and it registers an
 // onDestroy cleanup.
 const theme = useColorMode()
+const appRoute = useRoute()
 
 function toggleTheme(): void {
   theme.toggle()
@@ -48,8 +49,16 @@ function toggleTheme(): void {
       </StxLink>
 
       <nav class="flex gap-1 items-center justify-between sm:justify-start w-full sm:w-auto" aria-label="Application">
-        <StxLink to="/reports" class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg">Reports</StxLink>
-        <StxLink to="/account" class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg">Account</StxLink>
+        <StxLink
+          to="/reports"
+          class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg"
+          :aria-current="appRoute.path.startsWith('/reports') ? 'page' : undefined"
+        >Reports</StxLink>
+        <StxLink
+          to="/account"
+          class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg"
+          :aria-current="appRoute.path === '/account' ? 'page' : undefined"
+        >Account</StxLink>
         <button
           type="button"
           class="inline-flex items-center justify-center ml-1 h-11 w-11 text-muted border border-line rounded-lg theme-btn"

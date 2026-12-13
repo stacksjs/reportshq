@@ -16,10 +16,14 @@ useSeoMeta({
   canonical,
   ogUrl: canonical,
   ogTitle: hub.heading,
+  ogDescription: hub.description,
   ogType: 'website',
   ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
+  twitterTitle: hub.heading,
+  twitterDescription: hub.description,
+  twitterImage: 'https://reportshq.org/images/og-image.png',
 })
 
 const breadcrumbWidth = 'max-w-6xl'

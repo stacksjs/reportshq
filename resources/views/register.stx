@@ -30,6 +30,12 @@ const alreadySignedInTo = approvePage || '/reports'
 defineClientPayload({ alreadySignedInTo })
 const connectCode = approvePage ? new URLSearchParams(approvePage.slice(approvePage.indexOf('?'))).get('code') : ''
 const signInHref = __withConnectReturn('/login', connectCode)
+const rawPlan = (param(typeof query !== 'undefined' ? query : undefined, 'plan') ?? '').toLowerCase()
+const selectedPlanNote = rawPlan === 'hobby'
+  ? 'Selected plan: Hobby. Start with a free account now and upgrade whenever you connect more applications.'
+  : rawPlan === 'pro'
+    ? 'Selected plan: Pro. Start with a free account now and upgrade whenever you connect more applications.'
+    : ''
 </script>
 
 <script client>
@@ -144,6 +150,9 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 
         <h1 class="font-semibold text-2xl tracking-tight">Create an account</h1>
         <p class="mb-6 mt-1 text-muted text-sm">A licence key, and reports that run inside your own application.</p>
+        @if (selectedPlanNote)
+          <p class="mb-4 p-3 text-muted text-xs bg-panel border border-line rounded-lg">{{ selectedPlanNote }}</p>
+        @endif
 
         {{-- A real form, so a password manager recognises it and the enter key
              submits. The script intercepts it; without the script it still
@@ -154,7 +163,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
                bots skip. -->
           <div class="absolute overflow-hidden h-px w-px -left-[9999px]" aria-hidden="true">
             <label for="register-hp">Leave this empty</label>
-            <input id="register-hp" name="_hp_trap" type="text" tabindex="-1" autocomplete="one-time-code" @input="honeypot.set($event.target.value)">
+            <input id="register-hp" name="_hp" type="text" tabindex="-1" autocomplete="off" @input="honeypot.set($event.target.value)">
           </div>
           <label class="block">
             <span class="block mb-1 text-muted text-sm">Name</span>
@@ -176,7 +185,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
               id="email"
               name="email"
               type="email"
-              autocomplete="username"
+              autocomplete="email"
               required
               class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
               :aria-invalid="error() ? 'true' : 'false'"

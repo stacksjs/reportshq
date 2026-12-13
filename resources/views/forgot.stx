@@ -133,7 +133,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
                 id="email"
                 name="email"
                 type="email"
-                autocomplete="username"
+                autocomplete="email"
                 required
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
                 :aria-invalid="error() ? 'true' : 'false'"

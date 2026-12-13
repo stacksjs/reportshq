@@ -96,7 +96,7 @@ const series = [1, 2, 3, 4, 5]
           @foreach (statusTokens as entry)
             <div class="p-5 bg-panel border border-line rounded-xl">
               <p class="flex gap-2 items-center text-2xl font-semibold {{ entry.utility }}">
-                <i class="h-5 w-5 {{ entry.icon }}"></i>
+                <i class="h-5 w-5 {{ entry.icon }}" aria-hidden="true"></i>
                 <span class="num">{{ entry.sample }}</span>
               </p>
               <p class="mt-3 font-mono text-subtle text-xs">{{ entry.utility }} &middot; {{ entry.token }}</p>
@@ -140,16 +140,16 @@ const series = [1, 2, 3, 4, 5]
       <section class="mb-16">
         <h2 class="mb-6 font-semibold text-lg">Interactive</h2>
         <div class="flex flex-wrap gap-3 items-center">
-          <button class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg transition-transform active:scale-[0.98]">
+          <button type="button" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg transition-transform active:scale-[0.98]">
             Create report
           </button>
-          <button class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg transition-transform active:scale-[0.98]">
+          <button type="button" class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg transition-transform active:scale-[0.98]">
             Cancel
           </button>
           <span class="px-3 py-1 font-medium text-accent text-xs bg-accent-soft rounded-full">Auto created</span>
         </div>
         <p class="mt-4 font-mono text-subtle text-xs">
-          Filled button: <span class="num">6.54</span> white on accent. One radius scale, 8px for
+          Filled button: <span class="num">6.54</span> white on accent (light mode) and <span class="num">8.34</span> dark ink on accent (dark mode). One radius scale, 8px for
           controls and 12px for panels.
         </p>
       </section>

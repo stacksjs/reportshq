@@ -435,6 +435,7 @@ stacks-funnel-chart svg { width: 100%; height: 100%; display: block; }
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+summary::-webkit-details-marker { display: none; }
 `
 
 /**

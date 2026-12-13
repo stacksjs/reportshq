@@ -50,7 +50,7 @@ const tiles = (await runner.report([
 
       <div class="rhq-grid" style="grid-auto-rows: 3.4rem">
         @foreach (tiles as tile)
-          <div class="rhq-cell" style="--x: {{ tile.x + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
+          <div class="rhq-cell" style="--x: {{ tile.x + 1 }}; --y: {{ tile.y + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
             {!! tile.html !!}
           </div>
         @endforeach

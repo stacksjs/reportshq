@@ -15,6 +15,9 @@ useSeoMeta({
   ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
+  twitterTitle: page.title,
+  twitterDescription: page.description,
+  twitterImage: 'https://reportshq.org/images/og-image.png',
 })
 
 const breadcrumbWidth = 'max-w-3xl'

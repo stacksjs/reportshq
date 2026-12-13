@@ -25,6 +25,9 @@ useSeoMeta({
   ogType: 'website',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
+  twitterTitle: 'Reports that build themselves',
+  twitterDescription: siteDescription,
+  twitterImage: 'https://reportshq.org/images/og-image.png',
 })
 
 const structuredData = JSON.stringify({
@@ -34,7 +37,7 @@ const structuredData = JSON.stringify({
       '@type': 'Organization',
       'name': 'ReportsHQ',
       'url': siteUrl,
-      'logo': `${siteUrl}/favicon.svg`,
+      'logo': `${siteUrl}/icon-512.png`,
       'sameAs': ['https://github.com/stacksjs/reportshq'],
     },
     {
@@ -51,7 +54,7 @@ const structuredData = JSON.stringify({
       },
     },
   ],
-})
+}).replace(/</g, '\\u003c')
 
 /**
  * A fixed thirty days of sample data.

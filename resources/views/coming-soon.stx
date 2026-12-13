@@ -19,7 +19,7 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ReportsHQ - Back shortly</title>
     <meta name="description" content="{{ siteDescription }}">
-    <meta name="robots" content="noindex">
+    <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#eef4ff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#04070f" media="(prefers-color-scheme: dark)">
@@ -54,9 +54,10 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
           --surface: #0b1220;
           --text: #eaf0fb;
           --muted: #b0c2db;
-          --brand: #2563eb;
-          --brand-strong: #1d4ed8;
-          --on-brand: #ffffff;
+          --brand: #60a5fa;
+          --brand-strong: #93c5fd;
+          --on-brand: #04070f;
+          --err: #f87171;
           --line: rgba(234, 240, 251, 0.14);
           --field-bg: rgba(11, 18, 32, 0.82);
           --icon-bg: rgba(59, 130, 246, 0.14);
@@ -262,7 +263,7 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
         font-size: 0.9rem;
       }
       .form-note[data-state="ok"] { color: var(--brand); }
-      .form-note[data-state="err"] { color: #dc2626; }
+      .form-note[data-state="err"] { color: var(--err, #dc2626); }
 
       .footer {
         display: flex;
@@ -401,10 +402,16 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
 
         form.addEventListener('submit', function (event) {
           event.preventDefault()
+          const submitBtn = form.querySelector('button[type="submit"]')
+          if (submitBtn instanceof HTMLButtonElement && submitBtn.disabled) return
           const email = input.value ? input.value.trim() : ''
           if (!email || email.indexOf('@') === -1) {
             setNote('Please enter a valid email address.', 'err')
             return
+          }
+          if (submitBtn instanceof HTMLButtonElement) {
+            submitBtn.disabled = true
+            submitBtn.setAttribute('aria-busy', 'true')
           }
           setNote('Signing you up...', '')
           fetch('/api/email/subscribe', {
@@ -419,6 +426,12 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
             })
             .catch(function () {
               setNote('Something went wrong. Please try again in a moment.', 'err')
+            })
+            .finally(function () {
+              if (submitBtn instanceof HTMLButtonElement) {
+                submitBtn.disabled = false
+                submitBtn.removeAttribute('aria-busy')
+              }
             })
         })
       })()
