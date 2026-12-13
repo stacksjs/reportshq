@@ -74,6 +74,8 @@ function linksIn(file: string): string[] {
     // Not `:href`: that is a binding, an expression rather than a destination,
     // and reading it as a path reports `twoFaSetup()` as a page that is missing.
     /(?<![:\w-])href="([^"{}]+)"/g,
+    // Static `<StxLink to="/...">` targets must also resolve to real pages.
+    /<StxLink\b[^>]*\bto="([^"{}]+)"/g,
     // A redirect is a link the visitor never chose, which makes a dead one
     // worse rather than better: there is nothing to not-click.
     /location\.replace\(\s*['"]([^'"]+)['"]\s*\)/g,
@@ -145,5 +147,20 @@ describe('the marketing pages are reachable from the chrome', () => {
 
     expect(footer).toContain('pagesIn')
     expect(footer).toContain('pathFor')
+  })
+
+  it('never uses <StxLink> to navigate into static /docs or across auth/marketing shells', () => {
+    const templates = publicTemplates()
+    const offenders: string[] = []
+    for (const file of templates) {
+      const source = readFileSync(file, 'utf8')
+      if (/<StxLink\b[^>]*\bto="\/docs(?:\/|")/.test(source))
+        offenders.push(`${file.replace(`${root}/`, '')}: <StxLink to="/docs...">`)
+      if (!/(?:login|register|forgot|reset)\.stx$/.test(file) && /<StxLink\b[^>]*\bto="\/(?:login|register)"/.test(source))
+        offenders.push(`${file.replace(`${root}/`, '')}: cross-shell <StxLink> to auth`)
+      if (/(?:login|register|forgot|reset)\.stx$/.test(file) && /<StxLink\b[^>]*\bto="\/"/.test(source))
+        offenders.push(`${file.replace(`${root}/`, '')}: cross-shell <StxLink to="/"> from auth`)
+    }
+    expect(offenders).toEqual([])
   })
 })

@@ -502,6 +502,11 @@ describe('POST /api/auth/logout', () => {
 
 describe('a session from sign-in, at the connect approve route', () => {
   test('the cookie sign-in wrote is the one approving a connection reads', async () => {
+    if (await userId(email) === 0) {
+      freshRegisterAllowance()
+      const created = await featureTest().post('/api/auth/register', { name: 'Auth Tester', email, password }) as Answer
+      expect(created.status).toBe(200)
+    }
     await resetSigninLimits(email, 'unknown')
     await resetConnectLimit('start', 'unknown')
     const started = await (await featureTest().post('/api/cli/connect', { app: `signin-${stamp}` })).json() as { code: string, confirmCode: string }
@@ -512,16 +517,17 @@ describe('a session from sign-in, at the connect approve route', () => {
     const anonymous = await featureTest().post(`/api/cli/connect/${started.code}/approve`, { confirm: started.confirmCode })
     expect(anonymous.status).toBe(401)
 
+    const origin = 'http://localhost'
     const cookie = cookiePair(await signIn({ email, password }))
     await resetConnectLimit('approve', await userId(email))
-    const approved = await featureTest().withHeaders({ Cookie: cookie }).post(`/api/cli/connect/${started.code}/approve`, { confirm: started.confirmCode })
+    const approved = await featureTest().withHeaders({ Cookie: cookie, Origin: origin }).post(`/api/cli/connect/${started.code}/approve`, { confirm: started.confirmCode })
     expect(approved.status).toBe(200)
 
     // Signed out, the same cookie approves nothing.
-    await featureTest().withHeaders({ Cookie: cookie, Origin: 'http://localhost' }).post('/api/auth/logout', {})
+    await featureTest().withHeaders({ Cookie: cookie, Origin: origin }).post('/api/auth/logout', {})
     await resetConnectLimit('start', 'unknown')
     const again = await (await featureTest().post('/api/cli/connect', { app: `signedout-${stamp}` })).json() as { code: string, confirmCode: string }
-    const refused = await featureTest().withHeaders({ Cookie: cookie }).post(`/api/cli/connect/${again.code}/approve`, { confirm: again.confirmCode })
+    const refused = await featureTest().withHeaders({ Cookie: cookie, Origin: origin }).post(`/api/cli/connect/${again.code}/approve`, { confirm: again.confirmCode })
     expect(refused.status).toBe(401)
   })
 })

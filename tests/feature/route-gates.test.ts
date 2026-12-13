@@ -149,4 +149,23 @@ describe('route gates', () => {
     for (const label of ALLOWED.keys())
       expect(live.has(label)).toBeTrue()
   })
+
+  test('dynamically registered routes/reports.ts is gated behind auth, reports-access, and same-origin', () => {
+    const registry = stripComments(readFileSync(join(import.meta.dir, '../../app/Routes.ts'), 'utf8'))
+    const reportsGroup = registry.match(/['"]?reports['"]?:\s*\{[\s\S]*?\}/)?.[0] ?? ''
+    expect(reportsGroup).toContain(`'auth'`)
+    expect(reportsGroup).toContain(`'reports-access'`)
+    expect(reportsGroup).toContain(`'same-origin'`)
+
+    const reportsRoutes = stripComments(readFileSync(join(ROUTES_DIR, 'reports.ts'), 'utf8'))
+    expect(reportsRoutes).toContain('reportRoutes(')
+    expect(reportsRoutes).toContain('ReportRouteAction')
+  })
+
+  test('POST /connect/{code}/approve carries same-origin middleware in routes/hq.ts', () => {
+    const hqRoutes = stripComments(readFileSync(join(ROUTES_DIR, 'hq.ts'), 'utf8'))
+    const approveLine = hqRoutes.match(/route\.post\('\/connect\/\{code\}\/approve'[^\n]*/)?.[0] ?? ''
+    expect(approveLine).toContain('same-origin')
+    expect(approveLine).toContain('auth')
+  })
 })

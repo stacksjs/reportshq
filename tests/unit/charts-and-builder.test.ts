@@ -7,10 +7,12 @@ import {
   DEFAULT_BOX,
   delta,
   donut,
+  groupedBars,
   longDate,
   money,
   needsLegend,
   plotArea,
+  seriesColor,
   shortDate,
   ticks,
   timeLabels,
@@ -101,10 +103,47 @@ describe('charts math and edge cases (resources/functions/charts.ts)', () => {
     expect(needsLegend({} as any)).toBe(false)
     expect(compact(Number.POSITIVE_INFINITY)).toBe('0')
   })
+
+  it('renders grouped bars for multi-series datasets and categorical bars without dropping series', () => {
+    const multi = {
+      series: [
+        { key: 'Paid', total: 60, points: [{ t: '2026-08-01', value: 20 }, { t: '2026-08-02', value: 40 }] },
+        { key: 'Refunded', total: 15, points: [{ t: '2026-08-01', value: 5 }, { t: '2026-08-02', value: 10 }] },
+      ],
+    }
+    const plot = plotArea(multi, DEFAULT_BOX)
+    const { rects, categorical: isCat } = groupedBars(multi, plot)
+    expect(isCat).toBe(false)
+    expect(rects).toHaveLength(4)
+    expect(new Set(rects.map(r => r.seriesKey))).toEqual(new Set(['Paid', 'Refunded']))
+    // Bars in the same bucket sit side by side without overlapping.
+    const dayOne = rects.filter(r => r.label === '2026-08-01').sort((a, b) => a.x - b.x)
+    expect(dayOne[0]!.x + dayOne[0]!.width).toBeLessThanOrEqual(dayOne[1]!.x + 0.01)
+
+    // Categorical result (no points, only totals per series)
+    const categorical = {
+      series: [
+        { key: 'Pro', total: 120, points: [] },
+        { key: 'Hobby', total: 45, points: [] },
+      ],
+    }
+    const catPlot = plotArea(categorical, DEFAULT_BOX)
+    const catGrouped = groupedBars(categorical, catPlot)
+    expect(catGrouped.categorical).toBe(true)
+    expect(catGrouped.rects).toHaveLength(2)
+    expect(catGrouped.rects.map(r => r.label)).toEqual(['Pro', 'Hobby'])
+  })
+
+  it('provides standalone hex fallbacks in seriesColor() for host apps without app tokens', () => {
+    for (let i = 0; i < 6; i++) {
+      const color = seriesColor(i)
+      expect(color).toMatch(/^var\(--series-[1-6],\s*#[0-9a-f]{6}\)$/i)
+    }
+  })
 })
 
 describe('report builder script (resources/js/reportshq-builder.js)', () => {
-  it('parses cleanly, uses mutable handled flag, and sets --y', () => {
+  it('parses cleanly, uses mutable handled flag, separates timeDimensions, and sets --y', () => {
     const source = readFileSync(join(ROOT, 'resources/js/reportshq-builder.js'), 'utf8')
     // Must parse as valid JS without syntax errors
     expect(() => new Function(source)).not.toThrow()
@@ -112,6 +151,7 @@ describe('report builder script (resources/js/reportshq-builder.js)', () => {
     expect(source).toContain('let handled = true')
     expect(source).toContain(`tile.style.setProperty('--y'`)
     expect(source).toContain('normalizeChoices')
+    expect(source).toContain('timeDimensions')
   })
 })
 
