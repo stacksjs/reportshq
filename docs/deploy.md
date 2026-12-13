@@ -32,11 +32,11 @@ the production migration ledger via `scripts/check-migrations.ts`, and run
 
 ## Where it runs
 
-A **tenant** on the shared Hetzner box configured in `config/cloud.ts`
-(`ssh.hosts`, currently `ubuntu@184.197.11.148`), not a server of its own.
-`cloud.attachTo: 'stacks'` in `config/cloud.ts` is what makes that true. Without
-it ts-cloud finds no server labelled for this project and provisions a brand new
-box.
+A **tenant** on the shared HQ Graviton4 box configured in `config/cloud.ts`
+(`cloud.provider: 'ssh'`, `ssh.hosts: [{ host: '184.197.11.148', user: 'ubuntu' }]`),
+not a server of its own. `cloud.attachTo: 'hq'` in `config/cloud.ts` is what makes
+that true. Without it ts-cloud finds no server labelled for this project and
+provisions a brand new box.
 
 Three things that bite on a shared box, all handled in `config/cloud.ts`:
 
@@ -58,9 +58,9 @@ Split by blast radius, deliberately.
 |---|---|---|
 | Application secrets (`APP_KEY`, mail, DB) | `.env.production`, committed **encrypted** | Versioned with the code that reads them |
 | `DOTENV_PRIVATE_KEY_PRODUCTION` | GitHub secret | The one key that opens the above |
-| `HCLOUD_TOKEN` | GitHub secret | Resolves the server through the Hetzner API, needed even when attaching |
-| `PORKBUN_API_KEY` / `PORKBUN_SECRET_KEY` | GitHub secret | DNS reconcile for the zone |
-| `DEPLOY_SSH_KEY`, `DEPLOY_HOST` | GitHub secret | SSH to the box |
+| `CLOUDFLARE_API_TOKEN` | GitHub secret | DNS reconcile for the Cloudflare zone |
+| `DEPLOY_SSH_KEY` | GitHub secret | Dedicated SSH private key for this tenant |
+| `SSH_KNOWN_HOSTS` | GitHub secret | Pinned host key so `StrictHostKeyChecking=yes` verifies the box |
 
 Infrastructure credentials are **not** in `.env.production`. That file is
 shipped to the box, and a release sitting on disk should not carry a token that
@@ -142,9 +142,10 @@ Fixed in Stacks 0.70.378, which ignores quoted text when looking for the migrate
 step. **When a deploy log carries that warning, the dump was not taken**, whatever
 this page or the launch checklist says. Grep for it after changing preStart.
 
-**Nightly at 02:40 UTC**, keeping seven, from `app/Scheduler.ts`, alongside the
-daily `PruneExpiredAuthState` job that cleans up expired password-reset tokens
-and HQ CLI connect codes.
+**Scheduled maintenance.** `app/Scheduler.ts` runs the daily `PruneExpiredAuthState`
+job to clean up expired password-reset tokens, revoked auth tokens, and HQ CLI
+connect codes. On-demand database dumps can be taken at any time with
+`buddy db:backup` and land in `/var/lib/reportshq/backups`.
 
 Both are deliberately **not** offsite. They survive a bad migration or a bad
 query; they do not survive losing the box, and saying otherwise would be worse
@@ -208,7 +209,7 @@ would otherwise ship the bad commit again.
 ```bash
 curl -sI https://reportshq.org | head -1
 curl -s https://reportshq.org/sitemap.xml | head -3
-curl -s -o /dev/null -w '%{http_code}\n' https://reportshq.org/account          # expect 302
+curl -s -o /dev/null -w '%{http_code}\n' https://reportshq.org/account          # expect 200 (client auth guard)
 ```
 
 Check the rendered `APP_URL` is a real origin rather than ciphertext, a known
@@ -233,8 +234,8 @@ A fragment without one has certificates with no renewal path.
 
 ## DNS
 
-The zone is at Porkbun. `reportshq.org` and `www` have A records pointing at the
-box and AAAA records at its IPv6 address.
+The zone is managed on Cloudflare (`infrastructure.dns.provider: 'cloudflare'` in
+`config/cloud.ts`). `reportshq.org` and `www` point at the box.
 
 `mail.reportshq.org` is **A only, on purpose**. The mail server binds IPv4 and
 that IPv6 address has no PTR, so publishing an AAAA for a mail host turns

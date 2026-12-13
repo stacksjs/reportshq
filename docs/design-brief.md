@@ -1,7 +1,7 @@
 # ReportsHQ design brief
 
 The reasoning behind the visual system. Read this before adding a surface, and
-before proposing a change to `public/tokens.css`.
+before proposing a change to the token declarations in `config/css.ts`.
 
 ## The read
 
@@ -68,9 +68,9 @@ distinguishable.
 
 ## Architecture
 
-Tokens live in `public/tokens.css`, linked once from `config/ui.ts`. They are
-**not** in the Crosswind `preflights` key, which reads like the obvious home for
-them and is never emitted on the stx serve path.
+Tokens live in `config/css.ts` inside the `preflights` array, which is the sole
+declaration site (enforced by `tests/unit/design-tokens.test.ts`). No hand-written
+stylesheet under `public/` declares design tokens.
 
 `config/css.ts` maps semantic utilities onto those custom properties, which
 is what buys `bg-panel` and `text-subtle` instead of inline `style="color:
@@ -89,7 +89,7 @@ fight, and light loses on refresh.
 4. **No em-dashes** in anything a reader sees.
 5. **No hand-drawn vectors** except the wordmark. Icons are Iconify
    `i-hugeicons-*`; charts are drawn by the chart components from real data.
-6. **Reduced motion is honoured globally** in `tokens.css`, so a new animation
+6. **Reduced motion is honoured globally** in `config/css.ts`, so a new animation
    cannot forget it.
 
 ## Verifying
@@ -100,8 +100,8 @@ bun scripts/verify-tokens.ts
 
 Checks that every token a utility maps onto is declared in all four theme blocks,
 that an explicit theme choice still beats the OS preference, that every quoted
-contrast ratio is the ratio those colours actually produce, and that text on a
-filled accent clears AA in both themes.
+contrast ratio is the ratio those colours actually produce, and that foreground
+and accent pairs clear WCAG AA (4.5:1) in both light and dark themes.
 
 The rendered proof is `/design-tokens`, which shows every colour through the
 utility that resolves it.

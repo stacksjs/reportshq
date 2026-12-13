@@ -198,7 +198,7 @@ decides the prefix and the middleware:
 ```ts
 // routes/reports.ts
 import { route } from '@stacksjs/router'
-import { isNotFound, reportRoutes } from '@reportshq/stacks'
+import { isBadRequest, isNotFound, isReadOnly, reportRoutes } from '@reportshq/stacks'
 import { reportHandlers } from '../app/Support/reports'
 
 for (const description of reportRoutes(reportHandlers)) {
@@ -207,10 +207,29 @@ for (const description of reportRoutes(reportHandlers)) {
   if (description.name === 'reportshq.index' || description.name === 'reportshq.show')
     continue
 
-  route[description.method](description.path, async request => description.handle({
-    params: request?.params ?? {},
-    body: request?.body ?? {},
-  }))
+  route[description.method](description.path, async (request) => {
+    try {
+      const body = description.method === 'get' || description.method === 'delete'
+        ? undefined
+        : await request.json().catch(() => undefined)
+      const result = await description.handle({
+        params: request?.params ?? {},
+        query: request?.query ?? {},
+        body,
+      })
+
+      if (result && typeof result === 'object' && 'body' in result && 'headers' in result)
+        return new Response(result.body as string, { status: result.status, headers: result.headers })
+
+      return Response.json(result, {
+        headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+      })
+    }
+    catch (error) {
+      const status = isNotFound(error) ? 404 : isReadOnly(error) ? 405 : isBadRequest(error) ? 400 : 500
+      return Response.json({ error: error instanceof Error ? error.message : 'Request failed.' }, { status })
+    }
+  })
 }
 ```
 

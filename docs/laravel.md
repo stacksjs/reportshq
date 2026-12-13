@@ -54,9 +54,10 @@ column that is not named here, which is why a password hash cannot become a
 dimension by somebody typing its name into a URL. Adding a field to a model does
 not expose it; adding it to this file does.
 
-`time` is a map because a model usually has more than one meaningful date, and
-"orders per day" means something different for placed than for shipped. Naming
-them forces the report to say which it meant.
+Date dimensions are declared alongside other dimensions with `'type' => 'date'`
+(such as `placed` and `shipped` above), because a model usually has more than
+one meaningful timestamp and "orders per day" means something different for
+placed than for shipped. Naming them forces the report to say which it meant.
 
 ## Measures the compiler will refuse
 

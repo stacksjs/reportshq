@@ -9,7 +9,7 @@ import type { BunPressOptions } from '@stacksjs/bunpress'
  * shown a bootcamp for building Stacks applications.
  *
  * The sidebar below lists every page in `docs/`. Adding a page means adding a
- * line here, and `tests/feature/docs-site.test.ts` fails when the two disagree,
+ * line here, and `bun run docs:validate` fails when the two disagree,
  * so a page cannot exist unreachable and a link cannot point at nothing.
  */
 const config: BunPressOptions = {
@@ -19,6 +19,7 @@ const config: BunPressOptions = {
 
   nav: [
     { text: 'Quickstart', link: '/quickstart' },
+    { text: 'Stacks package', link: '/stacks' },
     { text: 'Laravel package', link: '/laravel' },
     { text: 'Pricing', link: 'https://reportshq.org/pricing' },
     { text: 'GitHub', link: 'https://github.com/stacksjs/reportshq' },
@@ -27,7 +28,7 @@ const config: BunPressOptions = {
   markdown: {
     title: 'ReportsHQ Documentation',
     meta: {
-      description: 'Reports that run inside your own Laravel application, against your own database. Installing the package, describing your models, the query API and the report builder.',
+      description: 'Reports that run inside your own Stacks or Laravel application, against your own database. Installing the packages, describing your models, the query API and the report builder.',
       author: 'ReportsHQ',
     },
     syntaxHighlightTheme: 'github-dark',

@@ -23,7 +23,7 @@ A dimension groups a measure, such as status, country or plan. The current TypeS
 
 ## Time grain
 
-A time field can be bucketed by a supported grain such as day, week or month. Buckets are calculated in the report timezone, not by applying a fixed offset. This matters across daylight-saving changes and at both edges of a date range.
+A time field can be bucketed by a supported grain such as hour, day, week (ISO Monday start) or month. Buckets are calculated in the report timezone inside SQL: Postgres uses native IANA `AT TIME ZONE` (exact across DST transitions), while SQLite and MySQL apply a fixed-minute offset resolved for the timezone (which can drift by one hour on a bucket that spans a DST boundary).
 
 ## Relation and fan-out
 

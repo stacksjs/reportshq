@@ -89,10 +89,12 @@ stronger guarantee than escaping would be.
 
 ## Known limit
 
-On SQLite the timezone offset is resolved in JavaScript and applied as a fixed
-shift, because SQLite carries no timezone database. That is correct except for
-a bucket spanning a daylight-saving transition, where one hour lands on the
-wrong side. Postgres and MySQL use their own zone handling and do not have this
+On SQLite and MySQL the timezone offset is resolved in JavaScript and applied
+as a fixed-minute shift (`datetime(col, '+N minutes')` / `DATE_ADD(col, INTERVAL N MINUTE)`),
+because SQLite carries no timezone database and MySQL's `CONVERT_TZ` requires
+loaded zone tables and returns `NULL` outside 1970-2038. That is accurate except
+for a bucket spanning a daylight-saving transition, where one hour can land on
+the other side. Postgres uses native `AT TIME ZONE` and does not have this
 limit. It is stated rather than silent.
 
 ## Pages and routes
@@ -102,13 +104,26 @@ them. A package that calls the router has decided the prefix and the middleware
 on the application's behalf, and a Stacks app has its own opinions about both.
 
 ```ts
-import { createHandlers, reportRoutes } from '@reportshq/stacks'
+import { createHandlers, isBadRequest, isNotFound, isReadOnly, reportRoutes } from '@reportshq/stacks'
 import { route } from '@stacksjs/router'
 
 const handlers = createHandlers(store, runner, registry)
 
-for (const r of reportRoutes(handlers))
-  route[r.method](r.path, r.handle)
+for (const r of reportRoutes(handlers)) {
+  route[r.method](r.path, async (request) => {
+    try {
+      const body = r.method === 'get' || r.method === 'delete' ? undefined : await request.json().catch(() => undefined)
+      const result = await r.handle({ params: request?.params ?? {}, query: request?.query ?? {}, body })
+      if (result && typeof result === 'object' && 'body' in result && 'headers' in result)
+        return new Response(result.body as string, { status: result.status, headers: result.headers })
+      return Response.json(result)
+    }
+    catch (error) {
+      const status = isNotFound(error) ? 404 : isReadOnly(error) ? 405 : isBadRequest(error) ? 400 : 500
+      return Response.json({ error: error instanceof Error ? error.message : 'Request failed.' }, { status })
+    }
+  })
+}
 ```
 
 The views render the same compiled chart components the Laravel package ships

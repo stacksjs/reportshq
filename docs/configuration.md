@@ -37,7 +37,7 @@ return [
     'routes' => [
         'enabled' => env('REPORTSHQ_ROUTES', false),
         'prefix' => env('REPORTSHQ_ROUTE_PREFIX', 'reports'),
-        'middleware' => ['web', 'auth'],
+        'middleware' => ['web'],
         'share_middleware' => ['web'],
     ],
     'api' => [
