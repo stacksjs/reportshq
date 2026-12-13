@@ -135,16 +135,6 @@
       "import": "./dist/stacks-text-block.js",
       "default": "./dist/stacks-text-block.js"
     },
-    "./stacks-wordmark": {
-      "types": "./dist/stacks-wordmark.d.ts",
-      "import": "./dist/stacks-wordmark.js",
-      "default": "./dist/stacks-wordmark.js"
-    },
-    "./stacks-wordmark.js": {
-      "types": "./dist/stacks-wordmark.d.ts",
-      "import": "./dist/stacks-wordmark.js",
-      "default": "./dist/stacks-wordmark.js"
-    },
     "./bundle": {
       "types": "./dist/index.d.ts",
       "import": "./dist/bundle.js",
@@ -167,7 +157,6 @@
   "stacks": {
     "kind": "web-components",
     "sources": [
-      "resources/components/Wordmark.stx",
       "resources/components/charts/BarChart.stx",
       "resources/components/charts/BigNumber.stx",
       "resources/components/charts/DonutChart.stx",

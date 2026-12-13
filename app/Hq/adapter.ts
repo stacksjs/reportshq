@@ -97,6 +97,13 @@ export interface ReportshqAdapterDeps {
   origin: () => string
   /** The account's plan, as the user row holds it. */
   tierOf: (ownerId: number) => Promise<Tier | string | null | undefined>
+  /**
+   * Optional cross-process lock / transaction wrapper scoped to the owning
+   * account (for example a database transaction with a row lock on `users`).
+   * Used in addition to the in-process owner mutex so multi-worker deployments
+   * cannot race past a plan's application allowance.
+   */
+  withOwnerTransaction?: <T>(ownerId: number, fn: () => Promise<T>) => Promise<T>
 }
 
 export function createReportshqAdapter(deps: ReportshqAdapterDeps): HqServiceAdapter<HqUser> {
@@ -131,9 +138,10 @@ export function createReportshqAdapter(deps: ReportshqAdapterDeps): HqServiceAda
     if (!normalizedApp)
       throw new TypeError('An application name is required.')
 
-    // Serialize per account so concurrent connect approvals cannot race past
-    // the plan's application allowance or insert duplicate keys for one app.
-    return await withOwnerLock(ownerId, async () => {
+    // Serialize per account (in-process mutex plus optional DB transaction lock)
+    // so concurrent connect approvals across workers cannot race past the plan's
+    // application allowance or insert duplicate keys for one application.
+    const execute = async (): Promise<LicenseGrant> => {
       let license = await licenses.findOwnedByApplication(ownerId, normalizedApp)
 
       if (!license) {
@@ -148,7 +156,13 @@ export function createReportshqAdapter(deps: ReportshqAdapterDeps): HqServiceAda
         licenseKey: license.key,
         dashboardUrl: `${deps.origin()}/account`,
       }
-    })
+    }
+
+    return await withOwnerLock(ownerId, () => (
+      deps.withOwnerTransaction
+        ? deps.withOwnerTransaction(ownerId, execute)
+        : execute()
+    ))
   }
 
   return {

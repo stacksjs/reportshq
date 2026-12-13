@@ -14,5 +14,5 @@ for (const description of reportRoutes(reportHandlers)) {
   if (!reportHandlers.editable && description.method !== 'get')
     continue
 
-  route[description.method](description.path, reportRouteAction(description))
+  route[description.method](description.path, reportRouteAction(description)).rateLimit(60, 'minute')
 }

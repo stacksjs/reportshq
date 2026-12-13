@@ -1,6 +1,13 @@
 import { config } from '@stacksjs/config'
 import { env } from '@stacksjs/env'
 
+const LOCAL_ENVS = new Set(['local', 'development', 'dev', 'test', 'testing'])
+
+function isExplicitLocalEnv(): boolean {
+  const raw = String(process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+  return raw !== '' && LOCAL_ENVS.has(raw)
+}
+
 function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost'
     || hostname.endsWith('.localhost')
@@ -25,8 +32,10 @@ export function appOrigin(): string {
   const configured = String(env.APP_URL || config.app?.url || '').trim().replace(/\/+$/, '')
   if (/^https?:\/\//.test(configured))
     return configured
-  if (configured && !configured.includes('localhost'))
-    return `https://${configured}`
+  if (configured) {
+    const scheme = configured.endsWith('.localhost') || configured === 'localhost' ? 'http' : 'https'
+    return `${scheme}://${configured}`
+  }
   return `http://localhost:${env.PORT ?? 3000}`
 }
 
@@ -38,7 +47,8 @@ function allowedOrigins(): Set<string> {
     if (!raw)
       continue
     try {
-      const parsed = new URL(raw.includes('://') ? raw : `https://${raw}`)
+      const defaultScheme = raw === 'localhost' || raw.endsWith('.localhost') ? 'http://' : 'https://'
+      const parsed = new URL(raw.includes('://') ? raw : `${defaultScheme}${raw}`)
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
         continue
       origins.add(normalizedOrigin(parsed))
@@ -70,7 +80,7 @@ export function sameOrigin(request: { url?: string, headers?: { get?: (name: str
     return false
 
   const allowed = allowedOrigins()
-  if (typeof request.url === 'string' && request.url.trim()) {
+  if (isExplicitLocalEnv() && typeof request.url === 'string' && request.url.trim()) {
     try {
       const reqUrl = new URL(request.url)
       if ((reqUrl.protocol === 'http:' || reqUrl.protocol === 'https:') && isLoopbackHost(reqUrl.hostname))

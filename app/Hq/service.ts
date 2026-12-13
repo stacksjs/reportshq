@@ -1,7 +1,9 @@
 import type { HqService } from '@stacksjs/hq/service'
 import type { AppLicense, HqUser, LicenseStore } from './adapter'
-import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import process from 'node:process'
+import { db, getDatabaseDialect, lockRow, readCommittedTransactionOptions, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { createHqService, sqlConnectCodeStore } from '@stacksjs/hq/service'
+import { log } from '@stacksjs/logging'
 import { appOrigin } from '../Support/origin'
 import { applicationLimitMessage, createReportshqAdapter } from './adapter'
 
@@ -21,10 +23,6 @@ function toLicense(row: Record<string, unknown> | null | undefined): AppLicense 
     application: String(row.application ?? ''),
     key: String(row.license_key ?? ''),
   }
-}
-
-function utcNow(): string {
-  return new Date().toISOString().slice(0, 19).replace('T', ' ')
 }
 
 function resolveHqDialect(): 'postgres' | 'mysql' | 'sqlite' {
@@ -49,6 +47,27 @@ function isUniqueConstraintError(error: unknown): boolean {
     || /unique constraint|duplicate key|duplicate entry/i.test(message)
 }
 
+function resolveConfirmationSecret(): string | undefined {
+  const secret = (process.env.HQ_CONNECT_SECRET || process.env.APP_KEY || '').trim()
+  if (secret)
+    return secret
+
+  const appEnv = (process.env.APP_ENV ?? '').trim().toLowerCase()
+  if (appEnv !== 'local' && appEnv !== 'development' && appEnv !== 'dev' && appEnv !== 'test' && appEnv !== 'testing')
+    log.error('[hq] Neither HQ_CONNECT_SECRET nor APP_KEY is set; CLI confirmation codes will use an ephemeral per-process secret.')
+
+  return undefined
+}
+
+async function withOwnerTransaction<T>(ownerId: number, fn: () => Promise<T>): Promise<T> {
+  return await db.transaction(async (tx) => {
+    // Acquire the owner row lock on Postgres/MySQL (FOR UPDATE); on SQLite,
+    // readCommittedTransactionOptions() uses IMMEDIATE mode to serialize writers.
+    await lockRow(tx, 'users', { id: ownerId })
+    return await fn()
+  }, readCommittedTransactionOptions())
+}
+
 export const sqlLicenseStore: LicenseStore = {
   async findOwnedByApplication(ownerId, application) {
     // lower() on both sides, and oldest first: two names that differ only in
@@ -69,7 +88,7 @@ export const sqlLicenseStore: LicenseStore = {
     try {
       await db.unsafe(
         `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`,
-        [license.ownerId, appName, license.key, utcNow()],
+        [license.ownerId, appName, license.key, sqlDateTime()],
       )
     }
     catch (error) {
@@ -103,6 +122,7 @@ export async function tierOf(ownerId: number): Promise<string | null> {
 
 let service: HqService<HqUser> | undefined
 let serviceDialect: 'postgres' | 'mysql' | 'sqlite' | undefined
+let serviceSecret: string | undefined
 
 /**
  * The service, built on first use rather than at module load: the code store
@@ -111,14 +131,17 @@ let serviceDialect: 'postgres' | 'mysql' | 'sqlite' | undefined
  */
 export function hq(): HqService<HqUser> {
   const dialect = resolveHqDialect()
-  if (!service || serviceDialect !== dialect) {
+  const confirmationSecret = resolveConfirmationSecret()
+  if (!service || serviceDialect !== dialect || serviceSecret !== confirmationSecret) {
     serviceDialect = dialect
+    serviceSecret = confirmationSecret
     service = createHqService(createReportshqAdapter({
       licenses: sqlLicenseStore,
       codes: sqlConnectCodeStore(db, { dialect }),
       origin: appOrigin,
       tierOf,
-    }))
+      withOwnerTransaction,
+    }), confirmationSecret ? { confirmationSecret } : undefined)
   }
   return service
 }

@@ -18,7 +18,7 @@ useSeoMeta({
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const user = session.user
-const authorized = canAccessInternalReports(user)
+const authorized = await canAccessInternalReports(user)
 const forbidden = user !== null && !authorized
 
 // Nothing is read for a visitor the server could not identify or authorize.

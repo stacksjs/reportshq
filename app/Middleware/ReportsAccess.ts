@@ -11,9 +11,9 @@ export default new Middleware({
   name: 'reports-access',
   priority: 3,
 
-  handle(request) {
+  async handle(request) {
     const user = requestUser(request as any)
-    if (!canAccessInternalReports(user))
+    if (!await canAccessInternalReports(user))
       throw new HttpError(403, 'Forbidden')
   },
 })

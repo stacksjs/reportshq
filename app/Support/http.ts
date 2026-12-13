@@ -44,10 +44,29 @@ export async function readStrictJsonBody(request: EnhancedRequest): Promise<Stri
 }
 
 /**
- * Parse a JSON object request body, returning `{}` when the body is empty,
- * malformed, or not a JSON object.
+ * Parse a JSON or HTML form object request body (supporting progressive
+ * enhancement `<form method="post">` fallbacks), returning `{}` when the body
+ * is empty, malformed, or not an object.
  */
 export async function readBody(request: EnhancedRequest): Promise<Record<string, unknown>> {
+  const contentType = String(request.headers?.get?.('content-type') ?? '').toLowerCase()
+  const formBody = (request as { formBody?: unknown }).formBody
+  if ((contentType.includes('application/x-www-form-urlencoded') || contentType.includes('multipart/form-data')) && isPlainObject(formBody))
+    return formBody
+
+  if (contentType.includes('application/x-www-form-urlencoded') && typeof request.text === 'function') {
+    try {
+      const raw = await request.text()
+      if (raw.trim())
+        return Object.fromEntries(new URLSearchParams(raw))
+    }
+    catch {
+      return {}
+    }
+  }
+
   const result = await readStrictJsonBody(request)
-  return result.ok ? result.body : {}
+  if (result.ok)
+    return result.body
+  return isPlainObject(formBody) ? formBody : {}
 }

@@ -1,7 +1,8 @@
 import type { Dialect, Handlers, ReportStore, StoredBlock } from '@reportshq/stacks'
 import { Compiler, createHandlers, Registry, Runner } from '@reportshq/stacks'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
 import { models, reports } from '../../config/reportshq'
 
 export type ReportDialect = Dialect
@@ -16,10 +17,10 @@ export type ReportDialect = Dialect
 const registry = new Registry(models)
 
 function resolveDialect(): ReportDialect {
-  const configured = String(config.database?.default ?? '').toLowerCase()
+  const configured = String(getDatabaseDialect() || config.database?.default || '').toLowerCase()
   if (configured === 'postgres' || configured === 'postgresql')
     return 'postgres'
-  if (configured === 'mysql' || configured === 'mariadb')
+  if (configured === 'mysql' || configured === 'mariadb' || configured === 'singlestore' || configured === 'vitess')
     return 'mysql'
   return 'sqlite'
 }
@@ -57,7 +58,11 @@ function ensureBuilt(): { runner: Runner, handlers: Handlers } {
   if (!cachedHandlers || !cachedRunner || cachedDialect !== dialect || cachedTimezone !== timezone) {
     cachedDialect = dialect
     cachedTimezone = timezone
-    cachedRunner = new Runner(new Compiler(registry, db as any, dialect))
+    cachedRunner = new Runner(new Compiler(registry, db as any, dialect), {
+      onError: ({ id, error }) => {
+        log.error(`[reports] block ${id} query failed: ${error instanceof Error ? error.message : String(error)}`)
+      },
+    })
     cachedHandlers = createHandlers(store, cachedRunner, registry, timezone)
   }
   return { runner: cachedRunner, handlers: cachedHandlers }

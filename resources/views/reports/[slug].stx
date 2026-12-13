@@ -18,7 +18,7 @@ import { canAccessInternalReports } from '~/app/Support/reports-access'
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const user = session.user
-const authorized = canAccessInternalReports(user)
+const authorized = await canAccessInternalReports(user)
 
 declare const slug: string | undefined
 

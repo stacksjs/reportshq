@@ -15,12 +15,12 @@ import { route } from '@stacksjs/router'
  * the pages send no CSRF token, and the cookie is SameSite=Lax, which is what
  * keeps a cross-site post from riding a session.
  */
-route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').middleware('signup-guard').skipCsrf().rateLimit(10, 'minute')
-route.post('/login', 'Actions/Auth/LoginAction').middleware('signin-limits').skipCsrf().rateLimit(30, 'minute')
-route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').skipCsrf().rateLimit(10, 'minute')
-route.post('/logout', 'Actions/Auth/LogoutAction').skipCsrf().middleware('same-origin')
+route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').middleware('signup-guard').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
+route.post('/login', 'Actions/Auth/LoginAction').middleware('signin-limits').middleware('same-origin').skipCsrf().rateLimit(30, 'minute')
+route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
+route.post('/logout', 'Actions/Auth/LogoutAction').skipCsrf().middleware('same-origin').rateLimit(30, 'minute')
 route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretAction').middleware('auth').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
 route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middleware('auth').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
 route.post('/disable-two-factor', 'Actions/Auth/DisableTwoFactorAction').middleware('auth').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
-route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').skipCsrf().rateLimit(3, 'minute')
-route.post('/reset', 'Actions/Auth/ResetPasswordAction').skipCsrf().rateLimit(5, 'minute')
+route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').middleware('same-origin').skipCsrf().rateLimit(3, 'minute')
+route.post('/reset', 'Actions/Auth/ResetPasswordAction').middleware('same-origin').skipCsrf().rateLimit(5, 'minute')

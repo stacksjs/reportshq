@@ -89,26 +89,40 @@ describe('billing limits (app/Billing/limits.ts)', () => {
 
 describe('gates and internal reports access', () => {
   const prevStaff = process.env.REPORTSHQ_STAFF_EMAILS
+  const prevEnv = process.env.APP_ENV
 
   afterEach(() => {
     if (prevStaff === undefined)
       delete process.env.REPORTSHQ_STAFF_EMAILS
     else process.env.REPORTSHQ_STAFF_EMAILS = prevStaff
+    if (prevEnv === undefined)
+      delete process.env.APP_ENV
+    else process.env.APP_ENV = prevEnv
   })
 
-  test('gates require an explicit admin role rather than an unverified email suffix', () => {
-    expect(gates['access-admin']({ id: 1, email: 'stranger@stacksjs.org' })).toBeFalse()
-    expect(gates['edit-settings']({ id: 1, email: 'user@example.com' })).toBeFalse()
-    expect(gates['view-dashboard']({ id: 1, email: 'user@example.com' })).toBeFalse()
-    expect(gates['access-admin']({ id: 1, email: 'admin@reportshq.org', role: 'admin' } as any)).toBeTrue()
+  test('gates require an explicit admin role rather than an unverified email suffix', async () => {
+    expect(await gates['access-admin']({ id: 1, email: 'stranger@stacksjs.org' })).toBeFalse()
+    expect(await gates['edit-settings']({ id: 1, email: 'user@example.com' })).toBeFalse()
+    expect(await gates['view-dashboard']({ id: 1, email: 'user@example.com' })).toBeFalse()
+    expect(await gates['access-admin']({ id: 1, email: 'admin@reportshq.org', role: 'admin' } as any)).toBeTrue()
   })
 
-  test('canAccessInternalReports honors admin roles and REPORTSHQ_STAFF_EMAILS allowlist', () => {
+  test('canAccessInternalReports honors admin roles and verified REPORTSHQ_STAFF_EMAILS allowlist', async () => {
     process.env.REPORTSHQ_STAFF_EMAILS = 'ops@reportshq.org, founder@reportshq.org'
-    expect(canAccessInternalReports(null)).toBeFalse()
-    expect(canAccessInternalReports({ id: 1, email: 'random@example.com' })).toBeFalse()
-    expect(canAccessInternalReports({ id: 2, email: 'OPS@reportshq.org' })).toBeTrue()
-    expect(canAccessInternalReports({ id: 3, email: 'other@example.com', role: 'admin' })).toBeTrue()
+    process.env.APP_ENV = 'production'
+    expect(await canAccessInternalReports(null)).toBeFalse()
+    expect(await canAccessInternalReports({ id: 1, email: 'random@example.com' })).toBeFalse()
+    expect(await canAccessInternalReports({ id: 2, email: 'OPS@reportshq.org' })).toBeFalse()
+    expect(await canAccessInternalReports({ id: 2, email: 'OPS@reportshq.org', email_verified_at: '2026-08-01T00:00:00' })).toBeTrue()
+    expect(await canAccessInternalReports({ id: 3, email: 'other@example.com', role: 'admin' })).toBeTrue()
+
+    // In explicit local development, allowlisted staff without email_verified_at are permitted.
+    process.env.APP_ENV = 'local'
+    expect(await canAccessInternalReports({ id: 2, email: 'OPS@reportshq.org' })).toBeTrue()
+
+    // Unset APP_ENV fails closed and requires email_verified_at.
+    delete process.env.APP_ENV
+    expect(await canAccessInternalReports({ id: 2, email: 'OPS@reportshq.org' })).toBeFalse()
   })
 })
 

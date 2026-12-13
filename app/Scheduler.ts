@@ -10,4 +10,6 @@ export default function (): void {
   schedule
     .job('PruneExpiredAuthState' as JobName)
     .daily()
+    .withoutOverlapping()
+    .onOneServer()
 }

@@ -1,4 +1,8 @@
 import type { GateUser } from '@stacksjs/auth'
+import { hasAnyRole } from '@stacksjs/auth/rbac'
+import { tableExists } from '@stacksjs/database/runtime'
+
+const ADMIN_ROLES = ['admin', 'super-admin']
 
 /**
  * Authorization Gates Configuration
@@ -10,20 +14,7 @@ import type { GateUser } from '@stacksjs/auth'
  * @see https://stacksjs.org/docs/security/authorization
  */
 
-/**
- * Gate definitions
- *
- * Simple ability checks that don't require a model.
- *
- * @example
- * // In your code:
- * import { Gate } from '@stacksjs/auth'
- *
- * if (await Gate.allows('edit-settings', user)) {
- *   // User can edit settings
- * }
- */
-function isVerifiedAdmin(user: GateUser | null): boolean {
+async function isVerifiedAdmin(user: GateUser | null): Promise<boolean> {
   if (!user)
     return false
   const candidate = user as GateUser & { role?: string, roles?: string[], email_verified_at?: unknown, emailVerifiedAt?: unknown }
@@ -31,34 +22,45 @@ function isVerifiedAdmin(user: GateUser | null): boolean {
   if (hasExplicitVerification && !candidate.email_verified_at && !candidate.emailVerifiedAt)
     return false
   const role = String(candidate.role ?? '').toLowerCase()
-  if (role === 'admin' || role === 'super-admin')
+  if (ADMIN_ROLES.includes(role))
     return true
-  if (Array.isArray(candidate.roles) && candidate.roles.some(r => ['admin', 'super-admin'].includes(String(r).toLowerCase())))
+  if (Array.isArray(candidate.roles) && candidate.roles.some(r => ADMIN_ROLES.includes(String(r).toLowerCase())))
     return true
+
+  const userId = Number(candidate.id ?? 0)
+  if (Number.isSafeInteger(userId) && userId > 0) {
+    try {
+      if (await tableExists('roles') && await tableExists('user_roles'))
+        return await hasAnyRole({ id: userId }, ADMIN_ROLES)
+    }
+    catch {
+      return false
+    }
+  }
   return false
 }
 
 export const gates = {
   /**
-   * Check if user can access admin area. Requires an explicit admin role
+   * Check if user can access admin area. Requires an explicit verified admin role
    * rather than an unverified email domain suffix.
    */
-  'access-admin': (user: GateUser | null) => {
-    return isVerifiedAdmin(user)
+  'access-admin': async (user: GateUser | null) => {
+    return await isVerifiedAdmin(user)
   },
 
   /**
    * Check if user can edit application settings.
    */
-  'edit-settings': (user: GateUser | null) => {
-    return isVerifiedAdmin(user)
+  'edit-settings': async (user: GateUser | null) => {
+    return await isVerifiedAdmin(user)
   },
 
   /**
    * Check if user can view operational dashboard.
    */
-  'view-dashboard': (user: GateUser | null) => {
-    return isVerifiedAdmin(user)
+  'view-dashboard': async (user: GateUser | null) => {
+    return await isVerifiedAdmin(user)
   },
 }
 

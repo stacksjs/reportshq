@@ -25,7 +25,11 @@ export default new Middleware({
 
     throw new Response(JSON.stringify({ message: 'Too many attempts. Try again in a moment.' }), {
       status: 429,
-      headers: { 'Content-Type': 'application/json', 'Retry-After': String(limit.retryAfter) },
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'private, no-store',
+        'Retry-After': String(limit.retryAfter),
+      },
     })
   },
 })

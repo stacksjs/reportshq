@@ -28,6 +28,4 @@ const events: Events = {
   // resolves, then add `'user:registered': ['SendWelcomeEmail']` here.
 }
 
-// Annotated, not `satisfies`: with no entries `satisfies` leaves the type as
-// `{}`, and app/Listener.ts, which indexes this by event name, stops compiling.
 export default events
