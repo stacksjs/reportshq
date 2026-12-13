@@ -207,6 +207,13 @@ async function assertSignInWorks(): Promise<boolean> {
 
   const headers: Record<string, string> = { 'content-type': 'application/json', 'accept': 'application/json' }
 
+  const cookiesOf = (res: Response): string[] => {
+    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []
+    if (list.length > 0) return list
+    const single = res.headers.get('set-cookie')
+    return single ? [single] : []
+  }
+
   /*
    * Some apps guard the login route with CSRF, and answer 403 to a bare POST.
    * The token arrives as a cookie on any GET of the login page and goes back as
@@ -215,7 +222,8 @@ async function assertSignInWorks(): Promise<boolean> {
    */
   if (signIn.csrf) {
     const page = await fetch(`${baseUrl}/login`, { signal: AbortSignal.timeout(15_000) })
-    const token = /(?:^|;|,)\s*X-CSRF-Token=([^;,\s]+)/i.exec(page.headers.get('set-cookie') || '')?.[1]
+    const csrfCookie = cookiesOf(page).find(c => /^\s*X-CSRF-Token=/i.test(c)) || ''
+    const token = /^\s*X-CSRF-Token=([^;\s]+)/i.exec(csrfCookie)?.[1]
     if (!token) throw new Error(`GET /login issued no X-CSRF-Token cookie, so the sign-in leg cannot post to ${signIn.path}.`)
     headers['X-CSRF-Token'] = decodeURIComponent(token)
     headers.cookie = `X-CSRF-Token=${token}`
@@ -237,11 +245,12 @@ async function assertSignInWorks(): Promise<boolean> {
     )
   }
 
-  const setCookie = response.headers.get('set-cookie') || ''
-  if (!/(?:^|;|,)\s*auth-token=/.test(setCookie)) {
+  const allCookies = cookiesOf(response)
+  const authCookie = allCookies.find(c => /^\s*auth-token=/.test(c)) || ''
+  if (!authCookie) {
     // A 200 with no session is the shape worth naming: it is what a correct
     // response looks like to every check that only reads the status code.
-    throw new Error(`POST ${signIn.path} answered 200 but set no auth-token cookie. Set-Cookie was: ${setCookie.slice(0, 200) || '(absent)'}`)
+    throw new Error(`POST ${signIn.path} answered 200 but set no auth-token cookie. Set-Cookie was: ${allCookies.join(' | ').slice(0, 200) || '(absent)'}`)
   }
 
   /*
@@ -250,12 +259,15 @@ async function assertSignInWorks(): Promise<boolean> {
    * APP_URL that failed to decrypt ships a long-lived token in the clear and
    * nothing else notices.
    */
-  const missing = ['HttpOnly', 'Path=/', 'SameSite', 'Secure']
-    .filter(attribute => !new RegExp(`(?:^|;\\s*)${attribute}`, 'i').test(setCookie))
+  const requiredAttributes = ['HttpOnly', 'Path=/', 'SameSite']
+  if (baseUrl.startsWith('https://'))
+    requiredAttributes.push('Secure')
+  const missing = requiredAttributes
+    .filter(attribute => !new RegExp(`(?:^|;\\s*)${attribute}`, 'i').test(authCookie))
   if (missing.length)
-    throw new Error(`The deployed auth-token cookie is missing ${missing.join(', ')}. Set-Cookie was: ${setCookie.slice(0, 200)}`)
-  if (!/(?:^|;\s*)Max-Age=[1-9]\d*/i.test(setCookie))
-    throw new Error(`The deployed auth-token cookie carries no positive Max-Age, so the session dies with the tab. Set-Cookie was: ${setCookie.slice(0, 200)}`)
+    throw new Error(`The deployed auth-token cookie is missing ${missing.join(', ')}. Set-Cookie was: ${authCookie.slice(0, 200)}`)
+  if (!/(?:^|;\s*)Max-Age=[1-9]\d*/i.test(authCookie))
+    throw new Error(`The deployed auth-token cookie carries no positive Max-Age, so the session dies with the tab. Set-Cookie was: ${authCookie.slice(0, 200)}`)
 
   return true
 }

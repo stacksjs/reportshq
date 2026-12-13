@@ -225,7 +225,9 @@ const auditExpression = `(() => {
       if (color && color.a >= 0.98) return color
       current = current.parentElement
     }
-    return { r: 255, g: 255, b: 255, a: 1 }
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+      || (document.documentElement.getAttribute('data-theme') !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+    return isDark ? { r: 11, g: 13, b: 18, a: 1 } : { r: 255, g: 255, b: 255, a: 1 }
   }
   const controls = [...document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea')].filter(visible)
   const unnamedControls = controls.filter(element => !label(element)).map(element => {

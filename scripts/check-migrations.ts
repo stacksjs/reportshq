@@ -69,15 +69,49 @@ interface Audit {
   gated: unknown[]
 }
 
-// The env loader and the logger can print before the JSON, so start at the
-// first line that opens the object rather than at byte zero.
-const lines = out.split('\n')
-const open = lines.findIndex(line => line === '{')
+// The env loader and logger can print before or after the JSON payload, so
+// locate the outermost balanced JSON object rather than assuming EOF framing.
+function extractJsonObject(text: string): string {
+  const lines = text.split('\n')
+  const startLine = lines.findIndex(line => line.trimStart().startsWith('{'))
+  if (startLine === -1)
+    throw new Error('no JSON in its output')
+  const joined = lines.slice(startLine).join('\n')
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < joined.length; i++) {
+    const ch = joined[i]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      }
+      else if (ch === '\\') {
+        escaped = true
+      }
+      else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+    }
+    else if (ch === '{') {
+      depth++
+    }
+    else if (ch === '}') {
+      depth--
+      if (depth === 0)
+        return joined.slice(0, i + 1)
+    }
+  }
+  throw new Error('unterminated JSON object in output')
+}
+
 let audit: Audit
 try {
-  if (open === -1)
-    throw new Error('no JSON in its output')
-  audit = JSON.parse(lines.slice(open).join('\n'))
+  audit = JSON.parse(extractJsonObject(out))
 }
 catch (e) {
   const tail = (err || out).trim().split('\n').slice(-8).join('\n')

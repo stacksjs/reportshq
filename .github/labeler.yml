@@ -95,12 +95,6 @@ stores:
       - any-glob-to-any-file:
           - 'resources/stores/**'
 
-lang:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'resources/lang/**'
-          - 'locales/**'
-
 routes:
   - changed-files:
       - any-glob-to-any-file:

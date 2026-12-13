@@ -37,35 +37,52 @@ console.log(`mounted ${SHOTS.length} harnesses at /${MOUNT}`)
 console.log('start the dev server, then run this again with CAPTURE=1 to shoot')
 
 if (process.env.CAPTURE) {
-  for (const shot of SHOTS) {
-    const url = `http://localhost:${PORT}/shot/${shot.page}`
-    const args = [
-      'storage/framework/defaults/ai/skills/stacks-browse/scripts/browse.ts',
-      'screenshot', url,
-      '--viewport', shot.viewport,
-      '--scale', '2',
-      '--settle', String(shot.settle ?? 2500),
-    ]
+  try {
+    for (const shot of SHOTS) {
+      const url = `http://localhost:${PORT}/shot/${shot.page}`
+      const args = [
+        'storage/framework/defaults/ai/skills/stacks-browse/scripts/browse.ts',
+        'screenshot', url,
+        '--viewport', shot.viewport,
+        '--scale', '2',
+        '--settle', String(shot.settle ?? 2500),
+      ]
 
-    if (shot.out)
-      args.push('--out', `${process.cwd()}/public/img/${shot.out}`)
+      if (shot.out)
+        args.push('--out', `${process.cwd()}/public/img/${shot.out}`)
 
-    const proc = Bun.spawn(['bun', ...args], { stdout: 'pipe', stderr: 'pipe' })
-    await proc.exited
+      const proc = Bun.spawn(['bun', ...args], { stdout: 'pipe', stderr: 'pipe' })
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ])
+      if (exitCode !== 0) {
+        const detail = (stderr || stdout).trim().split('\n').slice(-10).join('\n')
+        throw new Error(`${shot.page}: screenshot command exited with ${exitCode}\n${detail}`)
+      }
 
-    // The QA line each harness prints, so a broken component fails the run
-    // rather than producing a quietly wrong image.
-    const html = await fetch(url).then(r => r.text()).catch(() => '')
+      // The QA line each harness prints, so a broken component fails the run
+      // rather than producing a quietly wrong image.
+      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+      if (!res.ok)
+        throw new Error(`${shot.page}: GET ${url} failed with HTTP ${res.status}`)
+      const html = await res.text()
 
-    if (html.includes('[Foreach Error'))
-      throw new Error(`${shot.page}: a binding was empty, so the page rendered a shell`)
+      if (html.includes('[Foreach Error'))
+        throw new Error(`${shot.page}: a binding was empty, so the page rendered a shell`)
 
-    if (html.includes(':EMPTY') && !html.includes('note:EMPTY'))
-      throw new Error(`${shot.page}: a block kind drew nothing`)
+      const emptyKinds = [...html.matchAll(/\b([a-z_]+):EMPTY\b/g)]
+        .map(m => m[1])
+        .filter(kind => kind !== 'note')
+      if (emptyKinds.length > 0)
+        throw new Error(`${shot.page}: empty block kind(s): ${emptyKinds.join(', ')}`)
 
-    console.log(`${shot.page}: ok${shot.out ? ` -> public/img/${shot.out}` : ' (qa only)'}`)
+      console.log(`${shot.page}: ok${shot.out ? ` -> public/img/${shot.out}` : ' (qa only)'}`)
+    }
   }
-
-  await rm(MOUNT, { recursive: true, force: true })
-  console.log('harnesses removed')
+  finally {
+    await rm(MOUNT, { recursive: true, force: true })
+    console.log('harnesses removed')
+  }
 }

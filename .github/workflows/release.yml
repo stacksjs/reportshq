@@ -53,7 +53,7 @@ jobs:
       - name: Test and typecheck @reportshq/stacks
         run: |
           bun test ./packages/stacks/tests
-          bunx --bun tsc --noEmit -p packages/stacks/tsconfig.json
+          bun run typecheck:packages
 
       - name: Verify the built package and dist assets
         # A published build that does not export what it claims or omits its

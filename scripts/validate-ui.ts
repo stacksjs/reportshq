@@ -213,7 +213,7 @@ if (!/(?:focus-visible|:focus|focus:|focus-within)/.test(combined))
  * satisfied this check on its own and it could not fail. Found in statushq,
  * where every @media block could be removed and the check still passed.
  */
-if (!/(?:@media|(?:^|[\s"'`:])(?:sm|md|lg|xl):)/m.test(combined))
+if (!/(?:@media\s*\([^)]*(?:min|max)-(?:width|inline-size)|(?:^|[\s"'`:])(?:sm|md|lg|xl):)/m.test(combined))
   issues.add('resources: no responsive breakpoint treatment found')
 
 console.log(`Validated ${markupFiles.length} UI templates across desktop, tablet, and mobile contracts.`)

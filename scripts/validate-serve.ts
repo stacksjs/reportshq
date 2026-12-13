@@ -26,9 +26,15 @@ export {}
 
 const ROUTES = [
   '/',
+  '/pricing',
+  '/features',
+  '/use-cases',
+  '/compare',
   '/login',
   '/register',
-  '/pricing',
+  '/forgot',
+  '/account',
+  '/reports',
 ]
 
 const port = Number(process.env.SERVE_VALIDATE_PORT || 0) || 14000 + Math.floor(Math.random() * 900)
@@ -39,9 +45,47 @@ const proc = Bun.spawn(['bun', 'node_modules/@stacksjs/buddy/dist/cli.js', 'serv
   env: { ...process.env, APP_ENV: process.env.APP_ENV || 'development' },
 })
 
+// Drain stdout and stderr continuously so the child never blocks on a full OS pipe buffer.
+let stderrBuffer = ''
+const drainStream = async (stream: ReadableStream<Uint8Array> | null, capture: boolean): Promise<void> => {
+  if (!stream) return
+  try {
+    const decoder = new TextDecoder()
+    for await (const chunk of stream) {
+      if (capture) {
+        stderrBuffer += decoder.decode(chunk, { stream: true })
+        if (stderrBuffer.length > 32_768)
+          stderrBuffer = stderrBuffer.slice(-32_768)
+      }
+    }
+  }
+  catch {
+    // Process exited while reading.
+  }
+}
+void drainStream(proc.stdout as ReadableStream<Uint8Array> | null, false)
+void drainStream(proc.stderr as ReadableStream<Uint8Array> | null, true)
+
+function terminateServer(): void {
+  try {
+    if (proc.pid)
+      process.kill(-proc.pid, 'SIGKILL')
+  }
+  catch {
+    // Fall back to direct child kill when not a process-group leader.
+  }
+  try {
+    proc.kill('SIGKILL')
+  }
+  catch {
+    // Already exited.
+  }
+}
+
 async function waitForPort(ms: number): Promise<boolean> {
   const deadline = Date.now() + ms
   while (Date.now() < deadline) {
+    if (proc.exitCode !== null) return false
     try {
       const socket = await Bun.connect({ hostname: '127.0.0.1', port, socket: { data() {}, open() {}, error() {} } })
       socket.end()
@@ -59,12 +103,6 @@ function unresolvedAttributes(html: string): string[] {
   return [...found]
 }
 
-if (!await waitForPort(120_000)) {
-  proc.kill()
-  const err = (await new Response(proc.stderr).text()).split('\n').slice(-15).join('\n')
-  throw new Error(`The serve path did not start on port ${port}.\n${err}`)
-}
-
 /*
  * An open port is not a ready server. `buddy serve` accepts connections a
  * moment before the app behind it can answer, and a request in that window is
@@ -75,6 +113,7 @@ if (!await waitForPort(120_000)) {
 async function waitForResponse(ms: number): Promise<boolean> {
   const deadline = Date.now() + ms
   while (Date.now() < deadline) {
+    if (proc.exitCode !== null) return false
     try {
       await (await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(10_000) })).arrayBuffer()
       return true
@@ -84,23 +123,31 @@ async function waitForResponse(ms: number): Promise<boolean> {
   return false
 }
 
-if (!await waitForResponse(120_000)) {
-  proc.kill()
-  throw new Error(`The serve path accepted connections on port ${port} but never answered a request.`)
-}
-
 const unresolved: string[] = []
 const unreachable: string[] = []
 let checked = 0
-for (const route of ROUTES) {
-  const res = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(45_000) })
-  const html = await res.text()
-  if (!res.ok) { unreachable.push(`${route} responded ${res.status}`); continue }
-  checked += 1
-  for (const leftover of unresolvedAttributes(html))
-    unresolved.push(`${route}  ${leftover}`)
+
+try {
+  if (!await waitForPort(120_000)) {
+    const err = stderrBuffer.split('\n').slice(-15).join('\n')
+    throw new Error(`The serve path did not start on port ${port}.\n${err}`)
+  }
+
+  if (!await waitForResponse(120_000))
+    throw new Error(`The serve path accepted connections on port ${port} but never answered a request.`)
+
+  for (const route of ROUTES) {
+    const res = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(45_000) })
+    const html = await res.text()
+    if (!res.ok) { unreachable.push(`${route} responded ${res.status}`); continue }
+    checked += 1
+    for (const leftover of unresolvedAttributes(html))
+      unresolved.push(`${route}  ${leftover}`)
+  }
 }
-proc.kill()
+finally {
+  terminateServer()
+}
 
 // Two different failures, reported as two different things: a 404 is a routing
 // or build problem, not a component rendering its own template, and labelling

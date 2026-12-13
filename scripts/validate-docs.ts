@@ -6,7 +6,7 @@ const docsDir = resolve(root, 'docs')
 const configPath = resolve(root, 'config/docs.ts')
 const issues = new Set<string>()
 const incomingRoutes = new Set<string>()
-const appRoutePrefixes = ['/api', '/account', '/dashboard', '/login', '/pricing', '/register', '/reports', '/status']
+const appRoutePrefixes = ['/api', '/account', '/cli', '/compare', '/features', '/forgot', '/login', '/pricing', '/register', '/reports', '/reset', '/use-cases']
 
 function markdownFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -81,6 +81,11 @@ for (const file of files) {
 
   for (const match of prose.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) checkTarget(file, match[1])
   for (const match of prose.matchAll(/\b(?:href|src)=["']([^"']+)["']/g)) checkTarget(file, match[1])
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1]
+  if (frontmatter) {
+    for (const match of frontmatter.matchAll(/^\s*link:\s*['"]?([^\s'"]+)['"]?\s*$/gm))
+      checkTarget(file, match[1])
+  }
 }
 
 if (existsSync(configPath)) {
@@ -95,7 +100,7 @@ for (const file of files) {
   }
 }
 
-// Also verify root and package READMEs have balanced fences and zero prohibited long dashes.
+// Also verify root and package READMEs have balanced fences, valid local links, and zero prohibited long dashes.
 for (const readme of ['README.md', 'packages/stacks/README.md', 'packages/laravel/README.md']) {
   const full = resolve(root, readme)
   if (!existsSync(full)) continue
@@ -104,6 +109,7 @@ for (const readme of ['README.md', 'packages/stacks/README.md', 'packages/larave
   const fences = text.match(/^(?:```|~~~)/gm) ?? []
   if (fences.length % 2 !== 0) issues.add(`${readme}: unbalanced fenced code blocks`)
   if (/[—–]/.test(prose)) issues.add(`${readme}: contains a prohibited long dash`)
+  for (const match of prose.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) checkTarget(full, match[1])
 }
 
 console.log(`Validated ${files.length} documentation pages.`)

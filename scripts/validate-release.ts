@@ -137,7 +137,7 @@ for (const [route, expectedText] of Object.entries(contract.routes)) {
     failures.push(`${route}: unresolved template syntax is visible`)
   if (/<h[12]\b[^>]*>\s*<\/h[12]>/i.test(withoutCode))
     failures.push(`${route}: an empty primary heading was emitted`)
-  if (/\b(?:AWS_SECRET_ACCESS_KEY|DB_PASSWORD|STRIPE_SECRET_KEY)\s*[:=]\s*["']?[^\s"'<]{4,}/i.test(artifact.html))
+  if (/\b(?:AWS_SECRET_ACCESS_KEY|DB_PASSWORD|STRIPE_SECRET_KEY|APP_KEY)\s*[:=]\s*["']?[^\s"'<]{4,}|\bencrypted:[A-Za-z0-9+/=]{16,}/i.test(artifact.html))
     failures.push(`${route}: a secret-shaped assignment was emitted`)
 
   const assetPattern = /(?:src|href)=["'](\/[^"'?#]+)["']/gi
@@ -165,11 +165,10 @@ for (const metadataFile of ['sitemap.xml', 'robots.txt']) {
 
 const migrationsDir = resolve(projectRoot, 'database/migrations')
 if (existsSync(migrationsDir)) {
-  for (const file of readdirSync(migrationsDir).sort()) {
-    const path = join(migrationsDir, file)
-    if (!statSync(path).isFile()) continue
-    if (readFileSync(path, 'utf8').trim().length === 0) failures.push(`migration is empty: ${file}`)
+  for (const path of walkFiles(migrationsDir).sort()) {
+    const file = path.slice(migrationsDir.length + 1)
     const sql = readFileSync(path, 'utf8')
+    if (sql.trim().length === 0) failures.push(`migration is empty: ${file}`)
     if (/^(<{7}|={7}|>{7})/m.test(sql)) failures.push(`migration contains a merge marker: ${file}`)
   }
 }

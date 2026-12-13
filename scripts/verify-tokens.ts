@@ -189,6 +189,34 @@ for (const [token, surface, claimed, theme] of claims) {
     fail(`the token reference page does not show the ${claimed}:1 ratio for ${token}`)
 }
 
+// --- 3b. Dark-theme foreground/surface pairs also meet WCAG AA (4.5:1) -------
+
+const darkPairs: Array<[string, string]> = [
+  ['--text', '--bg'],
+  ['--text', '--panel'],
+  ['--text-2', '--bg'],
+  ['--text-2', '--panel'],
+  ['--text-3', '--bg'],
+  ['--text-3', '--panel'],
+  ['--accent', '--bg'],
+  ['--accent', '--panel'],
+  ['--pos', '--bg'],
+  ['--neg', '--bg'],
+  ['--warn', '--bg'],
+]
+
+for (const [token, surface] of darkPairs) {
+  const a = tokenValue(dark, token)
+  const b = tokenValue(dark, surface)
+  if (!a || !b) {
+    fail(`cannot read ${token} or ${surface} out of the dark block to check its contrast`)
+    continue
+  }
+  const actual = contrast(a, b)
+  if (actual < 4.5)
+    fail(`dark ${token} on ${surface} measures ${actual.toFixed(2)}:1, below the 4.5:1 WCAG AA threshold`)
+}
+
 // --- 4. Text on a filled accent has to work in BOTH themes -----------------
 
 for (const [label, block] of [['light', light], ['dark', dark]] as const) {

@@ -55,7 +55,7 @@ const blocks = await runner.report([
 const tiles = blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
 
 // What the QA pass is actually for: which kinds drew nothing.
-const drew = tiles.map((t: any) => `${t.kind}:${t.error ? 'refused' : (t.series?.length ? 'ok' : 'EMPTY')}`).join(' ')
+const drew = tiles.map((t: any) => `${t.kind}:${t.error ? 'refused' : (t.kind === 'note' ? (t.body ? 'ok' : 'EMPTY') : (t.series?.length ? 'ok' : 'EMPTY'))}`).join(' ')
 </script>
 
 <template>

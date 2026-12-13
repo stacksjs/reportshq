@@ -27,7 +27,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
@@ -35,7 +35,7 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: node_modules
           # Exact key only. A prefix fallback restored an older tree, `bun install`
@@ -60,7 +60,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
@@ -68,7 +68,7 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: node_modules
           # Exact key only. A prefix fallback restored an older tree, `bun install`
@@ -130,7 +130,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
@@ -138,7 +138,7 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: node_modules
           # Exact key only. A prefix fallback restored an older tree, `bun install`
@@ -181,7 +181,7 @@ jobs:
       - name: Integration packages
         run: |
           bun test ./packages
-          bunx --bun tsc --noEmit -p packages/stacks/tsconfig.json
+          bun run typecheck:packages
 
       # The Laravel package is plain PHP with no Illuminate dependency in the
       # parts worth testing, so this needs the php the runner already ships and
@@ -217,7 +217,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
@@ -225,7 +225,7 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: node_modules
           # Exact key only. A prefix fallback restored an older tree, `bun install`
@@ -307,12 +307,18 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
         with:
           install: 'false'
+
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-v2-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
@@ -331,179 +337,42 @@ jobs:
       - name: Validate production artifact
         run: bun run release:validate
 
-      # ts-cloud reads the PUBLIC key off disk to register it, so it is derived
-      # from the private one rather than stored as a second secret. Two secrets
-      # that have to agree eventually stop agreeing.
+      # Pin the SSH host key via repository secret rather than trust-on-first-use
+      # `ssh-keyscan`, so `StrictHostKeyChecking=yes` actually verifies host identity.
       - name: Configure SSH
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
+          set -euo pipefail
+          if [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+            echo "::error::SSH_KNOWN_HOSTS secret is required for pinned host-key verification."
+            exit 1
+          fi
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
-          ssh-keyscan -H "${DEPLOY_SSH_TARGET#*@}" >> ~/.ssh/known_hosts 2>/dev/null
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
 
       # The release is built from this clean checkout rather than from a laptop,
       # and that is the point rather than a convenience: `buddy deploy` tars the
       # WORKING DIRECTORY, not the commit, so a local deploy ships whatever
       # happens to be checked out.
+      # `config/cloud.ts` runs `buddy migrate` and `scripts/check-migrations.ts`
+      # inside `sites.main.preStart` before activating the release.
       - name: Deploy
         env:
           # Decrypts .env.production, which is committed encrypted and carries
           # every application secret. The private key exists only here.
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
-          # Needed even though this attaches to an existing box: ts-cloud still
-          # resolves the server through the Hetzner API.
-          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          # DNS reconcile for reportshq.org, whose zone lives on Porkbun.
-          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
-          PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
+          # DNS reconcile for reportshq.org on Cloudflare (config/cloud.ts).
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           APP_ENV: production
           APP_URL: https://reportshq.org
           APP_DOMAIN: reportshq.org
         run: ./buddy deploy --prod --yes
-
-      # Apply pending migrations to the box, which no step has ever done here.
-      #
-      # This job shipped code and never touched the schema. The box's database
-      # is therefore whatever was applied to it by hand at some point, and
-      # everything added since is missing. That is not theoretical: the
-      # newsletter form on the coming-soon page answers 500 in production,
-      #
-      #     POST https://reportshq.org/api/email/subscribe  ->  500
-      #
-      # while a path that genuinely does not exist answers 404, so the route is
-      # registered and the framework's SubscriberEmailAction is running and
-      # throwing. Its first statement reads `subscribers`. Meanwhile /api/auth/
-      # login answers 401, so `users` is there and queryable. Some of the schema
-      # exists and some does not, which is exactly the shape of a database that
-      # was migrated once by hand and never again.
-      #
-      # OFF BY DEFAULT, and deliberately. The first run applies every migration
-      # this box has never seen, which is most of 210 files against a live
-      # Postgres holding real data. That is not something to discover from a
-      # push. Set the repository variable DB_MIGRATE_ON_DEPLOY to "true" when
-      # someone has looked at what is pending and is watching the run; until
-      # then this step says what it would do and changes nothing.
-      #
-      # `printf 'Y\nn\n'` answers the two prompts: Y runs the migrations, n
-      # declines the destructive drops. Non-interactive runs otherwise refuse
-      # both. The second answer is the one that matters on a box with data.
-      #
-      # NOT `|| echo "::warning::"`, and loghq's copy of this step carries the
-      # scar that explains why: it used to swallow failures, and that app went
-      # live serving `no such table: users` under a green tick, because the
-      # migration refused and the step shrugged (stacksjs/stacks#2347). An app
-      # that cannot read its own database has not deployed.
-      #
-      # One more reason this runs on the box rather than from the runner: the
-      # database is Postgres over loopback (config/cloud.ts), so there is no
-      # route to it from here.
-      - name: Migrate the production database
-        env:
-          MIGRATE: ${{ vars.DB_MIGRATE_ON_DEPLOY }}
-        run: |
-          set -euo pipefail
-          APP_DIR=/var/www/reportshq-main
-          # One remote command, run as root through sudo. %q quotes it for the
-          # remote shell, so `$SSH "..."` strings keep their meaning and stdin
-          # stays free for the commands that read it.
-          remote() { ssh -o StrictHostKeyChecking=yes "$DEPLOY_SSH_TARGET" "sudo -n bash -c $(printf '%q' "$1")"; }
-          SSH=remote
-
-          # Fail with the reason rather than a shell error further down. The
-          # release symlink is what `buddy deploy` just activated; if it is not
-          # there, the deploy did not land where this step expects and running
-          # a migration against a half-known layout is the wrong next move.
-          $SSH "test -d ${APP_DIR}/current" \
-            || { echo "::error::${APP_DIR}/current is not on ${DEPLOY_SSH_TARGET#*@}; check the deploy path before migrating"; exit 1; }
-          $SSH "test -r ${APP_DIR}/shared/.env" \
-            || { echo "::error::${APP_DIR}/shared/.env is missing or unreadable; migrate cannot resolve the database without it"; exit 1; }
-
-          # ---------------------------------------------------------------
-          # Which database is which.
-          #
-          # This exists because a migrate step that does not say what it
-          # touched is how a whole class of problem stays invisible. On the
-          # first real run here, `buddy migrate` reported "your production
-          # database is already up to date" while POST /api/email/subscribe
-          # went on answering 500 from its first read of `subscribers`. Both
-          # statements can be true at once, and only if the migrator and the
-          # running service resolve DIFFERENT databases.
-          #
-          # What makes that hard to spot is the auth tables: @stacksjs/auth
-          # creates them lazily on first token issue, so a database nothing
-          # ever migrated still answers a login with 401 and looks alive.
-          # `users` present and `subscribers` absent is exactly that shape.
-          #
-          # Prints, never changes, and never fails the step: a diagnostic that
-          # can fail a deploy is one people route around. Passwords are not
-          # read here, only which engine and which database name or file.
-          # ---------------------------------------------------------------
-          echo "== database identity =="
-          echo "-- what the migrator resolves, from shared/.env"
-          $SSH "set -a; . ${APP_DIR}/shared/.env; set +a; \
-            printf '   connection=%s database=%s host=%s\n' \"\${DB_CONNECTION:-unset}\" \"\${DB_DATABASE:-unset}\" \"\${DB_HOST:-unset}\"; \
-            if [ \"\${DB_CONNECTION:-}\" = sqlite ]; then \
-              f=\"\${DB_DATABASE_PATH:-${APP_DIR}/current/database/stacks.sqlite}\"; \
-              printf '   sqlite file=%s\n' \"\$f\"; \
-              ls -l \"\$f\" 2>/dev/null || echo '   (that file does not exist)'; \
-            fi" || echo "   (could not read shared/.env)"
-
-          echo "-- what the running service resolves"
-          $SSH "for u in \$(systemctl list-units --no-legend --plain 'reportshq*' 2>/dev/null | awk '{print \$1}'); do \
-              printf '   unit=%s\n' \"\$u\"; \
-              systemctl show \"\$u\" -p WorkingDirectory -p EnvironmentFile 2>/dev/null | sed 's/^/     /'; \
-              systemctl show \"\$u\" -p Environment 2>/dev/null | tr ' ' '\n' | grep -E '^DB_(CONNECTION|DATABASE|HOST)=' | sed 's/^/     /' || true; \
-            done" || echo "   (could not inspect units)"
-
-          # Does the schema match what the ledger claims. `buddy migrate`
-          # compares files to the `migrations` table, so a migration recorded
-          # as applied that never took effect leaves it reporting "already up
-          # to date" forever. `migrate:status` is the framework's own answer to
-          # that: it compares the files on disk, the ledger AND the live schema,
-          # names any migration whose effects are gone, and offers --reconcile
-          # to repair. It replaces scripts/verify-schema.ts, which did the same
-          # job by hand and less well - that script read the flat corpus on a
-          # postgres box, matched none of the ledger's filenames, and reported
-          # "0 table(s) claimed by applied migrations" as though all were well.
-          #
-          # `|| true`: it exits 1 on drift, and the smoke already fails the
-          # deploy for this. Two checks failing for one cause teaches people to
-          # skip both.
-          echo "-- schema against the migration ledger"
-          $SSH "cd ${APP_DIR}/current && set -a && . ${APP_DIR}/shared/.env && set +a && \
-            bun node_modules/@stacksjs/buddy/dist/cli.js migrate:status 2>&1 | sed 's/^/   /'" || true
-
-          echo "-- does the migrator's database actually hold the subscribers table"
-          $SSH "cd ${APP_DIR}/current && set -a && . ${APP_DIR}/shared/.env && set +a && \
-            bun -e 'const { db } = await import(\"@stacksjs/database\"); \
-              try { const r = await db.selectFrom(\"subscribers\").select([\"id\"]).limit(1).execute(); \
-                console.log(\"   subscribers: readable, \" + r.length + \" row(s) sampled\") } \
-              catch (e) { console.log(\"   subscribers: NOT readable -> \" + (e && e.message)) }'" \
-            || echo "   (probe did not run)"
-
-          if [ "${MIGRATE:-}" != "true" ]; then
-            echo "::notice::Migrations not applied. Set the repository variable DB_MIGRATE_ON_DEPLOY=true to apply them on deploy."
-            echo "Migrations in this release: $(ls database/migrations/*.sql | wc -l | tr -d ' ')"
-            exit 0
-          fi
-
-          echo "== migrate (additive; auto-declines the destructive drops) =="
-          # `buddy migrate` is a fastCommand that SKIPS the preloader's keyed
-          # autoLoadEnv, so it never decrypts .env.<env> itself. Source the
-          # already-decrypted shared/.env first so the plaintext config is in
-          # the shell environment before buddy loads. `.env.keys` is sourced
-          # only if it exists: unlike loghq, nothing here provisions it, and a
-          # box that resolves its config without one must not fail on its absence.
-          # An `if` rather than `[ -r f ] && . f || true`, because that form also
-          # swallows a FAILURE to source a file that is present, which is the one
-          # case worth stopping for.
-          $SSH "cd ${APP_DIR}/current \
-            && set -a \
-            && . ${APP_DIR}/shared/.env \
-            && if [ -r ${APP_DIR}/shared/.env.keys ]; then . ${APP_DIR}/shared/.env.keys; fi \
-            && set +a \
-            && printf 'Y\nn\n' | bun node_modules/@stacksjs/buddy/dist/cli.js migrate"
 
       # Fails the run unless production has every migration in this release
       # applied and in effect, and says in the log what it holds. preStart
@@ -621,12 +490,18 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
         with:
           install: 'false'
+
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-v2-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
