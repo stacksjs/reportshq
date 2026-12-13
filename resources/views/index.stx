@@ -250,6 +250,31 @@ const docLinks = [
 ]
 </script>
 
+<script client>
+const copiedSnippet = state('')
+const stacksPre = useRef<HTMLPreElement>('stacksSnippet')
+const laravelPre = useRef<HTMLPreElement>('laravelSnippet')
+const clearCopiedSnippet = useTimeout(() => {
+  copiedSnippet.set('')
+}, 2000)
+
+async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
+  const el = which === 'stacks' ? stacksPre.current : laravelPre.current
+  const text = el?.textContent?.trim() ?? ''
+  if (!text || !navigator.clipboard?.writeText)
+    return
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedSnippet.set(which)
+    clearCopiedSnippet.stop()
+    clearCopiedSnippet.start()
+  }
+  catch {
+    // Clipboard unavailable; snippet remains selectable.
+  }
+}
+</script>
+
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
@@ -341,16 +366,20 @@ const docLinks = [
           <div class="min-w-0">
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-medium text-ink text-sm">In a Stacks app</h3>
-              <button type="button" data-copy-target="snippet-stacks" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">Copy</button>
+              <button type="button" @click="copySnippet('stacks')" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">
+                <span :text="copiedSnippet() === 'stacks' ? 'Copied' : 'Copy'">Copy</span>
+              </button>
             </div>
-            <pre id="snippet-stacks" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
+            <pre ref="stacksSnippet" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
           </div>
           <div class="min-w-0">
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-medium text-ink text-sm">In a Laravel app</h3>
-              <button type="button" data-copy-target="snippet-laravel" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">Copy</button>
+              <button type="button" @click="copySnippet('laravel')" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">
+                <span :text="copiedSnippet() === 'laravel' ? 'Copied' : 'Copy'">Copy</span>
+              </button>
             </div>
-            <pre id="snippet-laravel" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
+            <pre ref="laravelSnippet" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
           </div>
         </div>
       </section>

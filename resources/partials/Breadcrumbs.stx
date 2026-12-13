@@ -1,7 +1,7 @@
 {{-- Breadcrumbs for the marketing pages, rendered INSIDE <main> so STX SPA
      navigation swaps them along with the page body. Also emits BreadcrumbList
      JSON-LD structured data. --}}
-<Breadcrumb className="pb-6" :items="breadcrumbs" />
+<Breadcrumb className="mx-auto pb-6 {{ breadcrumbWidth }}" :items="breadcrumbs" />
 <script type="application/ld+json">{!! JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',

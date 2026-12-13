@@ -9,66 +9,47 @@ const siteTheme = useColorMode()
 function toggleSiteTheme(): void {
   siteTheme.toggle()
 }
-
-if (typeof document !== 'undefined' && !(window as unknown as Record<string, unknown>).__rhqCopyWired) {
-  ;(window as unknown as Record<string, unknown>).__rhqCopyWired = true
-  document.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-copy-target]') : null
-    if (!target)
-      return
-    const id = target.getAttribute('data-copy-target')
-    const el = id ? document.getElementById(id) : null
-    const text = el?.textContent?.trim()
-    if (!text || !navigator.clipboard)
-      return
-    navigator.clipboard.writeText(text).then(() => {
-      const prev = target.textContent
-      target.textContent = 'Copied'
-      setTimeout(() => {
-        target.textContent = prev || 'Copy'
-      }, 2000)
-    }).catch(() => {})
-  })
-}
 </script>
 
-<a href="#main" class="skip-link">Skip to content</a>
+<div>
+  <a href="#main" class="skip-link">Skip to content</a>
 
-<header class="bg-canvas border-b border-line">
-  <div class="flex gap-4 items-center justify-between mx-auto px-6 py-4 max-w-6xl">
-    <StxLink to="/" class="flex gap-2 items-center no-underline">
-      <Wordmark />
-    </StxLink>
+  <header class="bg-canvas border-b border-line">
+    <div class="flex gap-4 items-center justify-between mx-auto px-6 py-4 max-w-6xl">
+      <StxLink to="/" class="flex gap-2 items-center no-underline">
+        <Wordmark />
+      </StxLink>
 
-    <nav class="flex gap-1 items-center" aria-label="Primary">
-      <StxLink to="/pricing" class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Pricing</StxLink>
-      <a href="/docs" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Docs</a>
-      <a href="/login" data-no-router class="px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
-      <a href="/register" data-no-router class="ml-1 px-3 py-1.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-        Start free
-      </a>
-      <button
-        type="button"
-        class="inline-flex items-center justify-center ml-1 h-9 w-9 text-muted border border-line rounded-lg theme-btn"
-        aria-label="Switch theme"
-        :aria-pressed="siteTheme.isDark ? 'true' : 'false'"
-        @click="toggleSiteTheme"
-      >
-        <i class="h-4 w-4 i-hugeicons-sun-03 ic-sun" aria-hidden="true"></i>
-        <i class="h-4 w-4 i-hugeicons-moon-02 ic-moon" aria-hidden="true"></i>
-      </button>
+      <nav class="flex gap-1 items-center" aria-label="Primary">
+        <StxLink to="/pricing" class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Pricing</StxLink>
+        <a href="/docs" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Docs</a>
+        <a href="/login" data-no-router class="px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
+        <a href="/register" data-no-router class="ml-1 px-3 py-1.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Start free
+        </a>
+        <button
+          type="button"
+          class="inline-flex items-center justify-center ml-1 h-9 w-9 text-muted border border-line rounded-lg theme-btn"
+          aria-label="Switch theme"
+          :aria-pressed="siteTheme.isDark ? 'true' : 'false'"
+          @click="toggleSiteTheme"
+        >
+          <i class="h-4 w-4 i-hugeicons-sun-03 ic-sun" aria-hidden="true"></i>
+          <i class="h-4 w-4 i-hugeicons-moon-02 ic-moon" aria-hidden="true"></i>
+        </button>
 
-      <details class="relative sm:hidden ml-1">
-        <summary class="inline-flex items-center justify-center h-9 w-9 text-muted border border-line rounded-lg list-none cursor-pointer" aria-label="Menu">
-          <i class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></i>
-        </summary>
-        <div class="absolute right-0 mt-2 p-2 w-44 bg-panel border border-line rounded-xl shadow-sm z-20 flex flex-col gap-1">
-          <StxLink to="/features" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Features</StxLink>
-          <StxLink to="/pricing" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Pricing</StxLink>
-          <a href="/docs" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Docs</a>
-          <a href="/login" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Sign in</a>
-        </div>
-      </details>
-    </nav>
-  </div>
-</header>
+        <details class="relative sm:hidden ml-1">
+          <summary class="inline-flex items-center justify-center h-9 w-9 text-muted border border-line rounded-lg list-none cursor-pointer" aria-label="Menu">
+            <i class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></i>
+          </summary>
+          <div class="absolute right-0 mt-2 p-2 w-44 bg-panel border border-line rounded-xl shadow-sm z-20 flex flex-col gap-1">
+            <StxLink to="/features" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Features</StxLink>
+            <StxLink to="/pricing" class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Pricing</StxLink>
+            <a href="/docs" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Docs</a>
+            <a href="/login" data-no-router class="px-3 py-2 no-underline text-ink text-sm rounded-lg hover:bg-canvas">Sign in</a>
+          </div>
+        </details>
+      </nav>
+    </div>
+  </header>
+</div>

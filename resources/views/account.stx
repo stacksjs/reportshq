@@ -77,6 +77,9 @@ defineClientPayload({ twoFactorEnabled })
 const signingOut = state(false)
 const signOutError = state('')
 const copiedKey = state('')
+const clearCopiedKey = useTimeout(() => {
+  copiedKey.set('')
+}, 2000)
 
 async function copyText(event: Event): Promise<void> {
   const btn = event.currentTarget
@@ -88,10 +91,8 @@ async function copyText(event: Event): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
     copiedKey.set(text)
-    setTimeout(() => {
-      if (copiedKey() === text)
-        copiedKey.set('')
-    }, 2000)
+    clearCopiedKey.stop()
+    clearCopiedKey.start()
   }
   catch {
     // Clipboard unavailable; key remains selectable in the box.

@@ -64,12 +64,22 @@ function allowedOrigins(): Set<string> {
  * `Sec-Fetch-Site: cross-site`, rejects empty/`null` `Origin`, and falls back
  * to `Referer` when `Origin` is absent.
  */
-export function sameOrigin(request: { headers?: { get?: (name: string) => string | null } }): boolean {
+export function sameOrigin(request: { url?: string, headers?: { get?: (name: string) => string | null } }): boolean {
   const fetchSite = request.headers?.get?.('sec-fetch-site')?.trim().toLowerCase()
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
     return false
 
   const allowed = allowedOrigins()
+  if (typeof request.url === 'string' && request.url.trim()) {
+    try {
+      const reqUrl = new URL(request.url)
+      if ((reqUrl.protocol === 'http:' || reqUrl.protocol === 'https:') && isLoopbackHost(reqUrl.hostname))
+        allowed.add(normalizedOrigin(reqUrl))
+    }
+    catch {
+      // Relative or non-URL request target.
+    }
+  }
   const rawOrigin = request.headers?.get?.('origin')
   if (rawOrigin !== null && rawOrigin !== undefined) {
     const origin = rawOrigin.trim()
