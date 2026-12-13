@@ -57,10 +57,14 @@ export const defaults: Omit<ResolvedReportsHQConfig, 'models' | 'license'> = {
 }
 
 export function resolveConfig(config: ReportsHQConfig): ResolvedReportsHQConfig {
+  const timezone = typeof config.timezone === 'string' && config.timezone.trim()
+    ? config.timezone.trim()
+    : defaults.timezone
+
   return {
     models: config.models,
     license: config.license ?? null,
-    timezone: config.timezone ?? defaults.timezone,
+    timezone,
     routes: {
       enabled: config.routes?.enabled ?? defaults.routes.enabled,
       prefix: config.routes?.prefix ?? defaults.routes.prefix,

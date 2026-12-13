@@ -1,4 +1,4 @@
-import type { BlockQuery, RenderedBlock } from './types'
+import type { BlockQuery, RenderedBlock, RunRange } from './types'
 import type { Compiler } from './compiler'
 import { SemanticError } from './semantic'
 
@@ -19,15 +19,23 @@ export interface StoredBlock {
 }
 
 export interface RunnerOptions {
-  /** Max concurrent block queries per report. Defaults to 6. */
+  /** Max concurrent block queries per report. Defaults to 6 (clamped 1..64). */
   concurrency?: number
   /** Optional hook for unexpected non-semantic failures. Defaults to `console.error`. */
   onError?: (context: { id?: number, error: unknown }) => void
 }
 
 function finiteInt(value: unknown, fallback: number, min: number): number {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean')
+    return fallback
   const num = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(num) ? Math.max(min, Math.floor(num)) : fallback
+}
+
+function resolveConcurrency(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    return 6
+  return Math.max(1, Math.min(64, Math.floor(value)))
 }
 
 /**
@@ -38,18 +46,18 @@ export class Runner {
   private readonly onError: (context: { id?: number, error: unknown }) => void
 
   constructor(private readonly compiler: Compiler, options: RunnerOptions = {}) {
-    this.concurrency = Math.max(1, Math.floor(options.concurrency ?? 6))
+    this.concurrency = resolveConcurrency(options.concurrency)
     this.onError = options.onError ?? (({ id, error }) => console.error('[reportshq] block failed', { id, error }))
   }
 
-  async report(blocks: StoredBlock[], timezone = 'UTC'): Promise<RenderedBlock[]> {
+  async report(blocks: StoredBlock[], timezone = 'UTC', range?: RunRange): Promise<RenderedBlock[]> {
     const results: RenderedBlock[] = new Array(blocks.length)
     let cursor = 0
 
     const worker = async () => {
       while (cursor < blocks.length) {
         const index = cursor++
-        results[index] = await this.block(blocks[index]!, timezone)
+        results[index] = await this.block(blocks[index]!, timezone, range)
       }
     }
 
@@ -58,7 +66,7 @@ export class Runner {
     return results
   }
 
-  async block(block: StoredBlock, timezone = 'UTC'): Promise<RenderedBlock> {
+  async block(block: StoredBlock, timezone = 'UTC', range?: RunRange): Promise<RenderedBlock> {
     const frame: RenderedBlock = {
       id: block.id,
       kind: block.kind,
@@ -80,9 +88,21 @@ export class Runner {
     if (block.kind === 'note' || !block.query)
       return frame
 
+    const effectiveQuery: BlockQuery = range && (range.from || range.to)
+      ? {
+          ...block.query,
+          ...(range.from ? { from: range.from } : {}),
+          ...(range.to ? { to: range.to } : {}),
+        }
+      : block.query
+
     try {
-      const result = await this.compiler.run(block.query, timezone)
-      return { ...frame, ...result }
+      const result = await this.compiler.run(effectiveQuery, timezone)
+      return {
+        ...frame,
+        ...result,
+        ...(block.unit ? { unit: block.unit } : result.unit ? { unit: result.unit } : {}),
+      }
     }
     catch (error) {
       if (error instanceof SemanticError)

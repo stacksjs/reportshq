@@ -24,6 +24,7 @@ export interface QueryResult {
   series: Series[]
   total: number
   grain?: Grain
+  unit?: 'number' | 'currency'
   comparison?: { change: number | null } | null
 }
 
@@ -34,9 +35,9 @@ export const GRAINS: readonly Grain[] = ['hour', 'day', 'week', 'month'] as cons
 export type Dialect = 'sqlite' | 'mysql' | 'postgres'
 
 /** How a measure is computed. `count` needs no column; the rest do. */
-export type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max'
+export type Aggregate = 'count' | 'count_distinct' | 'sum' | 'avg' | 'min' | 'max'
 
-export const AGGREGATES: readonly Aggregate[] = ['count', 'sum', 'avg', 'min', 'max'] as const
+export const AGGREGATES: readonly Aggregate[] = ['count', 'count_distinct', 'sum', 'avg', 'min', 'max'] as const
 
 export interface MeasureDescription {
   aggregate: Aggregate
@@ -45,13 +46,19 @@ export interface MeasureDescription {
   unit?: 'number' | 'currency'
 }
 
+/**
+ * A time column description. Pass a bare column name for naive UTC timestamps
+ * (the Stacks/Laravel default), or `{ column, tz: true }` for Postgres `timestamptz`.
+ */
+export type TimeColumnDescription = string | { column: string, tz?: boolean }
+
 export interface ModelDescription {
   /** The table the model lives in. Resolved from the model, never guessed. */
   table: string
   /** What may be added up. Nothing outside this is reachable. */
   measures: Record<string, MeasureDescription>
   /** Which columns are dates worth bucketing by. */
-  time: Record<string, string>
+  time: Record<string, TimeColumnDescription>
   /** What may be grouped by. */
   dimensions: Record<string, string>
   /** Relations a dimension may cross, by name to the foreign table and keys. */
@@ -78,15 +85,22 @@ export interface RelationDescription {
    * one-to-many join counts its row once per match, so revenue by product
    * across order lines counts an order once per line. The compiler refuses
    * rather than answering, because the wrong number is plausible.
+   *
+   * Defaults to `true` when `through` is configured unless explicitly `false`.
    */
   fansOut?: boolean
+}
+
+export interface RunRange {
+  from?: string
+  to?: string
 }
 
 /** A block's query, as stored and as posted by the builder. */
 export interface BlockQuery {
   model: string
   measure: string
-  dimension?: { model?: string, key: string }
+  dimension?: { model?: string, key: string, relation?: string }
   time?: { model?: string, key: string }
   grain?: Grain
   from?: string

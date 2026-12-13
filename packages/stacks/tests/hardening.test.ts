@@ -1,4 +1,6 @@
-import type { Queryable, ReportStore, StoredBlock } from '../src/types'
+import type { Db } from '../src/compiler'
+import type { ReportStore } from '../src/http/handlers'
+import type { StoredBlock } from '../src/runner'
 import { Database } from 'bun:sqlite'
 import { describe, expect, it } from 'bun:test'
 import { Compiler } from '../src/compiler'
@@ -11,7 +13,7 @@ import { License } from '../src/license'
 import { Runner } from '../src/runner'
 import { Registry } from '../src/semantic'
 
-function makeSqliteDb(): { db: Database, queryable: Queryable } {
+function makeSqliteDb(): { db: Database, queryable: Db } {
   const db = new Database(':memory:')
   db.exec(`
     CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, segment TEXT);
@@ -30,7 +32,7 @@ function makeSqliteDb(): { db: Database, queryable: Queryable } {
       (3, 2, 3, 3000);
   `)
 
-  const queryable: Queryable = {
+  const queryable: Db = {
     async unsafe(sql: string, bindings: unknown[] = []) {
       return db.prepare(sql).all(...(bindings as any[])) as Record<string, unknown>[]
     },
@@ -87,7 +89,7 @@ function makeRegistry(): Registry {
   })
 }
 
-function makeSpyQueryable(): { queryable: Queryable, calls: Array<{ sql: string, bindings: unknown[] }> } {
+function makeSpyQueryable(): { queryable: Db, calls: Array<{ sql: string, bindings: unknown[] }> } {
   const calls: Array<{ sql: string, bindings: unknown[] }> = []
   return {
     calls,
@@ -117,15 +119,15 @@ describe('@reportshq/stacks hardening', () => {
       }, 'Europe/Berlin')
 
       expect(calls).toHaveLength(1)
-      expect(calls[0].sql).toContain(`AT TIME ZONE 'Europe/Berlin'`)
-      expect(calls[0].sql).toContain('$1')
-      expect(calls[0].sql).toContain('$2')
-      expect(calls[0].sql).toContain('$3')
-      expect(calls[0].sql).not.toContain('?')
-      expect(calls[0].bindings).toEqual(['2026-08-01T00:00:00Z', '2026-08-05T00:00:00Z', 'paid'])
+      expect(calls[0]!.sql).toContain(`(("orders"."created_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Berlin')`)
+      expect(calls[0]!.sql).toContain('$1')
+      expect(calls[0]!.sql).toContain('$2')
+      expect(calls[0]!.sql).toContain('$3')
+      expect(calls[0]!.sql).not.toContain('?')
+      expect(calls[0]!.bindings).toEqual(['2026-08-01T00:00:00Z', '2026-08-05T00:00:00Z', 'paid'])
     })
 
-    it('compiles MySQL SQL with backtick quoting and CONVERT_TZ', async () => {
+    it('compiles MySQL SQL with backtick quoting and DATE_ADD timezone shift', async () => {
       const { queryable, calls } = makeSpyQueryable()
       const compiler = new Compiler(makeRegistry(), queryable, 'mysql')
 
@@ -138,8 +140,9 @@ describe('@reportshq/stacks hardening', () => {
       }, 'America/New_York')
 
       expect(calls).toHaveLength(1)
-      expect(calls[0].sql).toContain('`orders`.`total_cents`')
-      expect(calls[0].sql).toContain(`CONVERT_TZ(\`orders\`.\`created_at\`, '+00:00', '-05:00')`)
+      expect(calls[0]!.sql).toContain('`orders`.`total_cents`')
+      expect(calls[0]!.sql).toContain('DATE_ADD(`orders`.`created_at`, INTERVAL -300 MINUTE)')
+      expect(calls[0]!.bindings).toEqual(['2026-01-15 00:00:00'])
     })
 
     it('computes accurate weighted avg, min, and max totals across groups', async () => {
@@ -232,16 +235,16 @@ describe('@reportshq/stacks hardening', () => {
       // Order 4 has status NULL and total_cents 4000
       expect(neq.total).toBe(4000)
 
-      // LIKE escaping
+      // LIKE escaping uses ESCAPE '!' across all dialects
       await compiler.run({
         model: 'orders',
         measure: 'revenue',
         dimension: { key: 'status' },
-        filters: [{ key: 'status', op: 'contains', value: '100%_off\\deal' }],
+        filters: [{ key: 'status', op: 'contains', value: '100%_off!deal' }],
       })
-      expect(calls[0].sql).toContain(`ESCAPE '\\'`)
-      expect(calls[0].bindings[0]).toBe('%100\\%\\_off\\\\deal%')
-      expect(calls[0].sql).toContain('LIMIT 500')
+      expect(calls[0]!.sql).toContain(`ESCAPE '!'`)
+      expect(calls[0]!.bindings[0]).toBe('%100!%!_off!!deal%')
+      expect(calls[0]!.sql).toContain('LIMIT 500')
 
       // Filter cap (> 50)
       const tooMany = Array.from({ length: 51 }, () => ({ key: 'status', op: '=', value: 'paid' }))
@@ -261,6 +264,158 @@ describe('@reportshq/stacks hardening', () => {
           dimensions: {},
         },
       })).toThrow(/unknown aggregate/i)
+    })
+
+    it('aligns sparse multi-series time buckets, handles NULL aggregate groups, and formats ISO Monday weeks', async () => {
+      const { queryable } = makeSqliteDb()
+      const compiler = new Compiler(makeRegistry(), queryable, 'sqlite')
+
+      // Sparse multi-series: enterprise only on Aug 3, smb & (none) only on Aug 4
+      const multi = await compiler.run({
+        model: 'orders',
+        measure: 'revenue',
+        time: { key: 'created_at' },
+        grain: 'day',
+        dimension: { model: 'customers', key: 'segment' },
+      })
+      expect(multi.series.every(s => s.points.length === 2)).toBe(true)
+      const enterprise = multi.series.find(s => s.key === 'enterprise')!
+      const smb = multi.series.find(s => s.key === 'smb')!
+      expect(enterprise.points).toEqual([
+        { t: '2026-08-03T00:00:00Z', value: 4000 },
+        { t: '2026-08-04T00:00:00Z', value: 0 },
+      ])
+      expect(smb.points).toEqual([
+        { t: '2026-08-03T00:00:00Z', value: 0 },
+        { t: '2026-08-04T00:00:00Z', value: 2000 },
+      ])
+
+      // Week grain emits Monday-start ISO timestamps (2026-08-03 is Monday)
+      const weekly = await compiler.run({
+        model: 'orders',
+        measure: 'revenue',
+        time: { key: 'created_at' },
+        grain: 'week',
+      })
+      expect(weekly.series[0]!.points).toEqual([{ t: '2026-08-03T00:00:00Z', value: 10000 }])
+
+      // NULL group value must not poison MIN / MAX
+      const nullDb = new Database(':memory:')
+      nullDb.exec(`
+        CREATE TABLE metrics (id INTEGER PRIMARY KEY, grp TEXT, val INTEGER);
+        INSERT INTO metrics VALUES (1, 'a', 1000), (2, 'b', NULL);
+      `)
+      const reg = new Registry({
+        metrics: {
+          table: 'metrics',
+          measures: {
+            min_val: { aggregate: 'min', column: 'val' },
+            distinct_grp: { aggregate: 'count_distinct', column: 'grp' },
+          },
+          time: {},
+          dimensions: { grp: 'grp' },
+        },
+      })
+      const nullCompiler = new Compiler(reg, {
+        async unsafe(sql, params = []) {
+          return nullDb.prepare(sql).all(...(params as any[]))
+        },
+      }, 'sqlite')
+      const minRes = await nullCompiler.run({ model: 'metrics', measure: 'min_val', dimension: { key: 'grp' } })
+      expect(minRes.total).toBe(1000)
+
+      const distinctRes = await nullCompiler.run({
+        model: 'metrics',
+        measure: 'distinct_grp',
+        filters: [{ key: 'grp', op: 'in', value: ['a', 'b'] }],
+      })
+      expect(distinctRes.total).toBe(2)
+    })
+
+    it('computes prior-period comparison, validates dates/filters, and supports Postgres timestamptz + NULLS LAST', async () => {
+      const { queryable } = makeSqliteDb()
+      const compiler = new Compiler(makeRegistry(), queryable, 'sqlite')
+
+      // Aug 4 total = 6000, prior day Aug 3 total = 4000 -> +50% (+0.5)
+      const compared = await compiler.run({
+        model: 'orders',
+        measure: 'revenue',
+        from: '2026-08-04T00:00:00Z',
+        to: '2026-08-05T00:00:00Z',
+        compare: true,
+      })
+      expect(compared.total).toBe(6000)
+      expect(compared.comparison?.change).toBeCloseTo(0.5, 6)
+
+      await expect(compiler.run({ model: 'orders', measure: 'revenue', from: 'not-a-date' })).rejects.toThrow(/valid ISO-8601/i)
+      await expect(compiler.run({ model: 'orders', measure: 'revenue', from: '2026-02-30' })).rejects.toThrow(/valid calendar date/i)
+      await expect(compiler.run({
+        model: 'orders',
+        measure: 'revenue',
+        filters: [{ key: 'status', op: '>', value: null }],
+      })).rejects.toThrow(/non-null/i)
+      await expect(compiler.run({
+        model: 'orders',
+        measure: 'revenue',
+        filters: [{ key: 'status', op: '=', value: { bad: true } }],
+      })).rejects.toThrow(/must be a string, number, or boolean/i)
+
+      // Postgres timestamptz + CAST(... AS TEXT) ILIKE + NULLS LAST
+      const { queryable: pgSpy, calls } = makeSpyQueryable()
+      const pgReg = new Registry({
+        events: {
+          table: 'analytics.events',
+          measures: { count: { aggregate: 'count' } },
+          time: { created_at: { column: 'created_at', tz: true } },
+          dimensions: { code: 'code' },
+        },
+      })
+      const pgCompiler = new Compiler(pgReg, pgSpy, 'postgres')
+      await pgCompiler.run({
+        model: 'events',
+        measure: 'count',
+        dimension: { key: 'code' },
+        filters: [{ key: 'code', op: 'contains', value: '50%' }],
+      }, 'UTC')
+      expect(calls[0]!.sql).toContain('FROM "analytics"."events"')
+      expect(calls[0]!.sql).toContain(`CAST("analytics"."events"."code" AS TEXT) ILIKE $1 ESCAPE '!'`)
+      expect(calls[0]!.sql).toContain('ORDER BY 2 DESC NULLS LAST')
+    })
+
+    it('defaults through relations to fansOut: true and deduplicates colliding aliases', async () => {
+      const reg = new Registry({
+        a: {
+          table: 'items',
+          measures: { count: { aggregate: 'count' } },
+          time: {},
+          dimensions: {},
+          relations: {
+            b_default: { table: 'nodes', foreignKey: 'node_id', through: { table: 'links', foreignKey: 'item_id' } },
+            b_safe: { table: 'nodes', foreignKey: 'parent_id', through: { table: 'nodes', foreignKey: 'item_id' }, fansOut: false },
+          },
+        },
+        b: {
+          table: 'nodes',
+          measures: { count: { aggregate: 'count' } },
+          time: {},
+          dimensions: { label: 'label' },
+        },
+      })
+      const { queryable, calls } = makeSpyQueryable()
+      const compiler = new Compiler(reg, queryable, 'sqlite')
+      await expect(compiler.run({
+        model: 'a',
+        measure: 'count',
+        dimension: { model: 'b', key: 'label', relation: 'b_default' },
+      })).rejects.toThrow(/more than once/i)
+
+      await compiler.run({
+        model: 'a',
+        measure: 'count',
+        dimension: { model: 'b', key: 'label', relation: 'b_safe' },
+      })
+      expect(calls[0]!.sql).toContain('LEFT JOIN "nodes" ON')
+      expect(calls[0]!.sql).toContain('LEFT JOIN "nodes" AS "rhq_b_safe" ON')
     })
   })
 
@@ -320,7 +475,8 @@ describe('@reportshq/stacks hardening', () => {
     })
 
     it('clones middleware arrays in resolveConfig so callers cannot mutate defaults', () => {
-      const a = resolveConfig({ models: {} })
+      const a = resolveConfig({ models: {}, timezone: '' })
+      expect(a.timezone).toBe('UTC')
       a.routes.middleware.push('mutated')
       const b = resolveConfig({ models: {} })
       expect(b.routes.middleware).toEqual(['auth'])
@@ -332,19 +488,21 @@ describe('@reportshq/stacks hardening', () => {
       const compiler = new Compiler(registry, queryable, 'sqlite')
       const errors: unknown[] = []
       const runner = new Runner(compiler, {
-        concurrency: 2,
+        concurrency: Number.NaN,
         onError: err => errors.push(err),
       })
 
       const blocks = await runner.report([
-        { id: 1, kind: 'big_number', title: 'Rev', unit: 'currency', currency: 'USD', query: { model: 'orders', measure: 'revenue' }, x: 0, y: 0, w: 3, h: 2 },
+        { id: 1, kind: 'big_number', title: 'Rev', currency: 'USD', query: { model: 'orders', measure: 'revenue' }, x: 0, y: 0, w: null as any, h: '' as any },
         { id: 2, kind: 'bar', title: 'Bad', query: { model: 'nope', measure: 'revenue' }, x: 3, y: 0, w: 3, h: 2 },
-      ])
+      ], 'UTC', { from: '2026-08-04T00:00:00Z', to: '2026-08-05T00:00:00Z' })
 
-      expect(blocks[0].total).toBe(10000)
-      expect(blocks[0].unit).toBe('currency')
-      expect(blocks[0].currency).toBe('USD')
-      expect(blocks[1].error).toContain('No model called')
+      expect(blocks[0]!.total).toBe(6000)
+      expect(blocks[0]!.unit).toBe('currency')
+      expect(blocks[0]!.currency).toBe('USD')
+      expect(blocks[0]!.w).toBe(4)
+      expect(blocks[0]!.h).toBe(4)
+      expect(blocks[1]!.error).toContain('No model called')
       // SemanticError is a refusal, not an unexpected error
       expect(errors).toHaveLength(0)
 
@@ -390,8 +548,8 @@ describe('@reportshq/stacks hardening', () => {
         async list() { return [{ id: 1, name: 'R', slug: 'r' }] },
         async find(slug) { return slug === 'r' ? { id: 1, name: 'R', slug: 'r' } : null },
         async blocks() { return blocks },
-        async addBlock(_rid, block) { return { ...block, id: 99 } },
-        async saveBlock(_rid, bid, patch) { return { ...blocks[0], id: bid, ...patch } },
+        async addBlock(_rid, kind) { return { id: 99, kind, x: 0, y: 0, w: 4, h: 4 } },
+        async saveBlock(_rid, bid, patch) { return { ...blocks[0]!, id: bid, ...patch } },
         async removeBlock(_rid, bid) { deletedId = bid },
         async publish() {},
         async saveLayout(_id, layout) { savedLayout = layout },
