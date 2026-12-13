@@ -59,7 +59,8 @@ export function csv(blocks: RenderedBlock[]): string {
 
 /** A safe, predictable filename for downloads. */
 export function filename(name: string, format: string, at: Date = new Date()): string {
-  const slug = name
+  const safeName = typeof name === 'string' ? name : ''
+  const slug = safeName
     .toLowerCase()
     .replace(/[^\w\s-]/g, '')
     .trim()
@@ -68,9 +69,11 @@ export function filename(name: string, format: string, at: Date = new Date()): s
     .slice(0, 60)
     .replace(/-+$/, '')
 
-  const ext = format.toLowerCase().replace(/[^a-z0-9]/g, '') || 'csv'
+  const safeFormat = typeof format === 'string' ? format : 'csv'
+  const ext = safeFormat.toLowerCase().replace(/[^a-z0-9]/g, '') || 'csv'
+  const date = at instanceof Date && !Number.isNaN(at.getTime()) ? at : new Date()
 
-  return `${slug || 'report'}-${at.toISOString().slice(0, 10)}.${ext}`
+  return `${slug || 'report'}-${date.toISOString().slice(0, 10)}.${ext}`
 }
 
 /**
@@ -82,7 +85,7 @@ function cell(value: string | number): string {
     return Number.isFinite(value) ? String(value) : '0'
 
   const raw = String(value)
-  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  const text = /^(?:\s*[=+\-@]|[\t\r\n])/.test(raw) ? `'${raw}` : raw
 
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }

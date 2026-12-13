@@ -14,22 +14,38 @@ const {
   prefix = '/reports',
   assetPrefix = '/reportshq',
 } = defineProps<ReportsPageProps>()
+
+function safeUrlPrefix(value: string, fallback: string): string {
+  const trimmed = String(value ?? '').trim()
+  if (!trimmed)
+    return fallback
+  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed))
+    return trimmed.replace(/\/+$/, '')
+  return fallback
+}
+
+const safePrefix = safeUrlPrefix(prefix, '/reports')
+const safeAssets = safeUrlPrefix(assetPrefix, '/reportshq')
+const items = (reports ?? []).map(report => ({
+  ...report,
+  href: `${safePrefix}/${encodeURIComponent(report.slug)}`,
+}))
 </script>
 
 <template>
   <div class="rhq">
-    <link rel="stylesheet" href="{{ assetPrefix }}/charts.css">
+    <link rel="stylesheet" href="{{ safeAssets }}/charts.css">
 
     <header class="rhq-header">
       <h1>Reports</h1>
       <p class="rhq-lede">Everything this application reports on, from its own data.</p>
     </header>
 
-    @if (reports.length)
+    @if (items.length)
       <ul class="rhq-list">
-        @foreach (reports as report)
+        @foreach (items as report)
           <li>
-            <a href="{{ prefix }}/{{ report.slug }}">
+            <a href="{{ report.href }}">
               <span class="rhq-list-name">{{ report.name }}</span>
               @if (report.description)
                 <span class="rhq-list-desc">{{ report.description }}</span>

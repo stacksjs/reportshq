@@ -37,9 +37,10 @@
     "README.md"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build ./src/index.ts --outdir dist --target bun --external '@stacksjs/*' --external 'bun-query-builder' && bunx tsc -p tsconfig.json",
+    "build": "rm -rf dist && bun build ./src/index.ts --outdir dist --target bun --external '@stacksjs/*' --external 'bun-query-builder' && bunx --bun tsc -p tsconfig.json",
+    "typecheck": "bunx --bun tsc --noEmit -p tsconfig.typecheck.json",
     "test": "bun test ./tests",
-    "prepublishOnly": "bun run build && bun test ./tests"
+    "prepublishOnly": "test -f resources/dist/charts.js && test -f resources/dist/charts.css && test -f resources/dist/builder.js && bun run build && bun run typecheck && bun test ./tests"
   },
   "peerDependencies": {
     "@stacksjs/database": ">=0.70.0",

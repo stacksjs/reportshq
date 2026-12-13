@@ -7,6 +7,7 @@
  * and remove all share one contract across Stacks and Laravel.
  */
 import { defineProps } from 'stx'
+import { elementHtml } from '@reportshq/stacks'
 
 interface BuilderProps {
   report: { name: string, slug: string, description?: string, status?: string }
@@ -16,11 +17,17 @@ interface BuilderProps {
     title?: string
     body?: string
     query?: unknown
-    x: number
-    y: number
-    w: number
-    h: number
-    html: string
+    x?: number
+    y?: number
+    w?: number
+    h?: number
+    series?: any[]
+    total?: number
+    grain?: any
+    unit?: 'number' | 'currency'
+    currency?: string
+    invert?: boolean
+    comparison?: { change: number | null } | null
     error?: string | null
   }>
   choices: unknown
@@ -31,7 +38,44 @@ interface BuilderProps {
 
 const { report, tiles, choices, endpoint, assetPrefix = '/reportshq', csrf = '' } = defineProps<BuilderProps>()
 
+function safeUrlPrefix(value: string, fallback: string): string {
+  const trimmed = String(value ?? '').trim()
+  if (!trimmed)
+    return fallback
+  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed))
+    return trimmed.replace(/\/+$/, '')
+  return fallback
+}
+
+const safeAssets = safeUrlPrefix(assetPrefix, '/reportshq')
+const safeEndpoint = safeUrlPrefix(endpoint, '/reports')
 const choicesJson = JSON.stringify(choices ?? { models: [], grains: [] })
+
+const renderedTiles = (tiles ?? []).map((tile) => {
+  const x = Number.isFinite(Number(tile.x)) ? Math.max(0, Math.floor(Number(tile.x))) : 0
+  const y = Number.isFinite(Number(tile.y)) ? Math.max(0, Math.floor(Number(tile.y))) : 0
+  const w = Number.isFinite(Number(tile.w)) ? Math.max(1, Math.floor(Number(tile.w))) : 4
+  const h = Number.isFinite(Number(tile.h)) ? Math.max(1, Math.floor(Number(tile.h))) : 4
+  const html = elementHtml({
+    id: tile.id,
+    kind: tile.kind as any,
+    title: tile.title,
+    body: tile.body,
+    unit: tile.unit,
+    currency: tile.currency,
+    invert: tile.invert,
+    x,
+    y,
+    w,
+    h,
+    series: tile.series ?? [],
+    total: tile.total ?? 0,
+    grain: tile.grain,
+    comparison: tile.comparison ?? null,
+    error: tile.error ?? null,
+  })
+  return { ...tile, x, y, w, h, html }
+})
 
 const palette = [
   { kind: 'big_number', label: 'Big number', icon: 'i-hugeicons-chart-average' },
@@ -47,10 +91,10 @@ const palette = [
 </script>
 
 <template>
-  <div class="rhq-builder" data-endpoint="{{ endpoint }}" data-csrf="{{ csrf }}" data-choices="{{ choicesJson }}">
-    <link rel="stylesheet" href="{{ assetPrefix }}/charts.css">
-    <script type="module" src="{{ assetPrefix }}/charts.js"></script>
-    <script defer src="{{ assetPrefix }}/builder.js"></script>
+  <div class="rhq-builder" data-endpoint="{{ safeEndpoint }}" data-csrf="{{ csrf }}" data-choices="{{ choicesJson }}">
+    <link rel="stylesheet" href="{{ safeAssets }}/charts.css">
+    <script type="module" src="{{ safeAssets }}/charts.js"></script>
+    <script defer src="{{ safeAssets }}/builder.js"></script>
 
     <header class="rhq-builder-head">
       <div>
@@ -77,9 +121,9 @@ const palette = [
     </div>
 
     <div class="rhq-builder-workspace">
-      @if (tiles.length)
+      @if (renderedTiles.length)
         <div class="rhq-grid rhq-grid-edit" id="rhq-grid">
-          @foreach (tiles as tile)
+          @foreach (renderedTiles as tile)
             <div
               class="rhq-cell rhq-tile"
               data-id="{{ tile.id }}"
@@ -93,7 +137,7 @@ const palette = [
               data-h="{{ tile.h }}"
               tabindex="0"
               role="group"
-              aria-label="{{ tile.title || tile.kind }}"
+              aria-label="{{ tile.title || tile.kind }}, column {{ tile.x }}, row {{ tile.y }}"
               style="--x: {{ tile.x + 1 }}; --y: {{ tile.y + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}"
             >
               @if (tile.error)
@@ -118,31 +162,36 @@ const palette = [
       @endif
 
       <aside id="rhq-panel" class="rhq-panel" hidden>
-        <h2 id="rhq-panel-kind" class="rhq-panel-title">Block</h2>
+        <div class="rhq-panel-head">
+          <h2 id="rhq-panel-kind" class="rhq-panel-title">Block</h2>
+          <button id="rhq-close" type="button" class="rhq-panel-close" aria-label="Close settings">Close</button>
+        </div>
         <label class="rhq-field">
           <span>Title</span>
           <input id="rhq-title" type="text" />
         </label>
-        <label class="rhq-field rhq-note-only" hidden>
+        <label id="rhq-body-field" class="rhq-field" hidden>
           <span>Body</span>
           <textarea id="rhq-body" rows="4"></textarea>
         </label>
-        <label class="rhq-field rhq-query-only">
-          <span>Measure</span>
-          <select id="rhq-measure"></select>
-        </label>
-        <label class="rhq-field rhq-query-only">
-          <span>Group by</span>
-          <select id="rhq-dimension"></select>
-        </label>
-        <label class="rhq-field rhq-query-only">
-          <span>Time column</span>
-          <select id="rhq-time"></select>
-        </label>
-        <label class="rhq-field rhq-query-only">
-          <span>Grain</span>
-          <select id="rhq-grain"></select>
-        </label>
+        <div class="rhq-query">
+          <label class="rhq-field">
+            <span>Measure</span>
+            <select id="rhq-measure"></select>
+          </label>
+          <label class="rhq-field">
+            <span>Group by</span>
+            <select id="rhq-dimension"></select>
+          </label>
+          <label class="rhq-field">
+            <span>Time column</span>
+            <select id="rhq-time"></select>
+          </label>
+          <label class="rhq-field">
+            <span>Grain</span>
+            <select id="rhq-grain"></select>
+          </label>
+        </div>
         <button id="rhq-remove" type="button" class="rhq-button-danger">Remove block</button>
       </aside>
     </div>

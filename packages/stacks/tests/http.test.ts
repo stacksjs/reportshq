@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { Compiler } from '../src/compiler'
 import { elementHtml, tagFor } from '../src/elements'
-import { createHandlers, NotFound, ReadOnly, readQuery, type ReportStore } from '../src/http/handlers'
+import { BadRequest, createHandlers, NotFound, ReadOnly, readQuery, type ReportStore } from '../src/http/handlers'
 import { isNotFound, reportRoutes } from '../src/http/routes'
 import { Registry } from '../src/semantic'
 import { Runner } from '../src/runner'
@@ -62,6 +62,9 @@ describe('handlers', () => {
 
     expect(headers['Content-Type']).toContain('text/csv')
     expect(headers['Content-Disposition']).toContain('commerce-')
+    expect(headers['Cache-Control']).toBe('private, no-store')
+    expect(headers['X-Content-Type-Options']).toBe('nosniff')
+    expect(Number(headers['Content-Length'])).toBeGreaterThan(0)
     expect(body).toContain('Revenue')
 
     await expect(harness().handlers.download('commerce', 'pdf')).rejects.toThrow(NotFound)
@@ -120,7 +123,7 @@ describe('handlers', () => {
     })
 
     expect(handlers.editable).toBe(true)
-    await expect(handlers.addBlock('commerce', 'script')).rejects.toThrow(NotFound)
+    await expect(handlers.addBlock('commerce', 'script')).rejects.toThrow(BadRequest)
     expect((await handlers.addBlock('commerce', 'bar')).block.id).toBe(11)
 
     await handlers.saveBlock('commerce', 10, {
@@ -148,16 +151,30 @@ describe('handlers', () => {
   })
 
   it('normalizes builder queries before they reach storage', () => {
-    expect(readQuery({ model: 7, measure: null, from: 20260801, to: '', limit: '12' })).toEqual({
-      model: '7',
+    expect(readQuery({ model: 'order', measure: null, from: '2026-08-01', to: '', limit: '12', compare: true })).toEqual({
+      model: 'order',
       measure: '',
       dimension: undefined,
       time: undefined,
       grain: undefined,
-      from: '20260801',
+      from: '2026-08-01',
       to: undefined,
       filters: undefined,
       limit: 12,
+      compare: true,
+    })
+
+    // Non-string model/from/to objects are never coerced to "[object Object]"
+    expect(readQuery({ model: { bad: 1 }, measure: 7, from: { bad: 1 }, to: 123 })).toEqual({
+      model: '',
+      measure: '',
+      dimension: undefined,
+      time: undefined,
+      grain: undefined,
+      from: undefined,
+      to: undefined,
+      filters: undefined,
+      limit: undefined,
     })
   })
 })
@@ -192,9 +209,9 @@ describe('routes', () => {
       editable: true,
       index: async () => { calls.push(['index']); return { reports: [] } },
       schema: () => { calls.push(['schema']); return { models: [], grains: [] } },
-      show: async (slug, published) => { calls.push(['show', slug, published]); return { report: {}, blocks: [] } },
-      download: async (slug, format) => { calls.push(['download', slug, format]); return { body: '', headers: {} } },
-      saveLayout: async (slug, blocks) => { calls.push(['layout', slug, blocks]); return { blocks: [] } },
+      show: async (slug, published, range) => { calls.push(['show', slug, published, range]); return { report: { id: 1, name: 'Sales', slug }, blocks: [] } },
+      download: async (slug, format, range) => { calls.push(['download', slug, format, range]); return { body: '', headers: {} } },
+      saveLayout: async (slug, blocks) => { calls.push(['layout', slug, blocks]); return { layout: [] } },
       addBlock: async (slug, kind) => { calls.push(['add', slug, kind]); return { block: { kind: 'note' } } },
       saveBlock: async (slug, id, body) => { calls.push(['save', slug, id, body]); return { saved: true } },
       removeBlock: async (slug, id) => { calls.push(['remove', slug, id]); return { removed: true } },
@@ -204,27 +221,30 @@ describe('routes', () => {
 
     await routes.get('reportshq.index')!.handle({})
     await routes.get('reportshq.schema')!.handle({})
-    await routes.get('reportshq.download')!.handle({ params: { slug: 'sales', format: 'csv' } })
+    await routes.get('reportshq.download')!.handle({ params: { slug: 'sales', format: 'csv' }, query: { from: '2026-08-01' } })
     await routes.get('reportshq.draft')!.handle({ params: { slug: 'sales' } })
     await routes.get('reportshq.blocks.add')!.handle({ params: { slug: 'sales' }, body: { kind: 'bar' } })
     await routes.get('reportshq.blocks.save')!.handle({ params: { slug: 'sales', block: '42' }, body: { title: 'Sales' } })
     await routes.get('reportshq.blocks.remove')!.handle({ params: { slug: 'sales', block: '42' } })
     await routes.get('reportshq.publish')!.handle({ params: { slug: 'sales' } })
     await routes.get('reportshq.layout')!.handle({ params: { slug: 'sales' }, body: { blocks: [{ id: 42 }] } })
-    await routes.get('reportshq.show')!.handle({ params: { slug: 'sales' } })
+    await routes.get('reportshq.show')!.handle({ params: { slug: 'sales' }, query: { from: '2026-08-01', to: '2026-08-31' } })
 
     expect(calls).toEqual([
       ['index'],
       ['schema'],
-      ['download', 'sales', 'csv'],
-      ['show', 'sales', false],
+      ['download', 'sales', 'csv', { from: '2026-08-01', to: undefined }],
+      ['show', 'sales', false, undefined],
       ['add', 'sales', 'bar'],
       ['save', 'sales', 42, { title: 'Sales' }],
       ['remove', 'sales', 42],
       ['publish', 'sales'],
       ['layout', 'sales', [{ id: 42 }]],
-      ['show', 'sales', true],
+      ['show', 'sales', true, { from: '2026-08-01', to: '2026-08-31' }],
     ])
+
+    // Empty body on layout route fails with BadRequest rather than overwriting with []
+    await expect(routes.get('reportshq.layout')!.handle({ params: { slug: 'sales' }, body: {} })).rejects.toThrow(BadRequest)
   })
 })
 
@@ -260,5 +280,13 @@ describe('elements', () => {
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
     expect(JSON.parse(payload).total).toBe(15_000)
+  })
+
+  it('renders an escaped refusal figure directly when block.error is set', () => {
+    const html = elementHtml(block({ title: 'Broken <script>', error: 'Refused: <bad>' }))
+    expect(html).toContain('<figure class="rhq-error" role="status">')
+    expect(html).toContain('Broken &lt;script&gt;')
+    expect(html).toContain('Refused: &lt;bad&gt;')
+    expect(html).not.toContain('<stacks-bar-chart')
   })
 })

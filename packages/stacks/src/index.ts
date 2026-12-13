@@ -15,7 +15,7 @@ export {
   type ReportSummary,
 } from './http/handlers'
 export { isBadRequest, isNotFound, isReadOnly, reportRoutes, type RouteDescription } from './http/routes'
-export { COLUMNS, pack } from './layout'
+export { COLUMNS, defaultSize, nextRow, pack } from './layout'
 export { License, LICENSE_PREFIX } from './license'
 export { Registry, SemanticError } from './semantic'
 export { Runner, type RunnerOptions, type StoredBlock } from './runner'

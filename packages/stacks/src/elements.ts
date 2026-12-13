@@ -17,6 +17,11 @@ export function tagFor(kind: string): string {
 }
 
 export function elementHtml(block: RenderedBlock): string {
+  if (block.error) {
+    const title = block.title ? `<figcaption class="rhq-refusal-title">${escapeHtml(block.title)}</figcaption>` : ''
+    return `<figure class="rhq-error" role="status">${title}<p class="rhq-refusal-body">${escapeHtml(block.error)}</p></figure>`
+  }
+
   const tag = tagFor(block.kind)
   const payload = {
     kind: block.kind,
@@ -62,4 +67,8 @@ function escapeAttribute(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
+}
+
+function escapeHtml(value: string): string {
+  return escapeAttribute(value)
 }

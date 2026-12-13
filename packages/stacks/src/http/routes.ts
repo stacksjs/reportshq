@@ -1,3 +1,4 @@
+import type { RunRange } from '../types'
 import type { Handlers, LayoutItem } from './handlers'
 import { BadRequest, NotFound, ReadOnly } from './handlers'
 
@@ -7,7 +8,7 @@ export interface RouteDescription {
   name: string
   /** Whether this one is meant to be reachable without a session. */
   public?: boolean
-  handle: (context: { params?: Record<string, string>, body?: any }) => Promise<unknown>
+  handle: (context: { params?: Record<string, string>, body?: any, query?: Record<string, string> }) => Promise<unknown>
 }
 
 function param(params: Record<string, string> | undefined, key: string): string {
@@ -22,6 +23,14 @@ function blockIdParam(params: Record<string, string> | undefined): number {
   if (!/^\d+$/.test(raw))
     throw new NotFound(`Invalid block id '${raw}'.`)
   return Number(raw)
+}
+
+function rangeFromQuery(query: Record<string, string> | undefined): RunRange | undefined {
+  if (!query)
+    return undefined
+  const from = typeof query.from === 'string' && query.from.trim() ? query.from.trim() : undefined
+  const to = typeof query.to === 'string' && query.to.trim() ? query.to.trim() : undefined
+  return from || to ? { from, to } : undefined
 }
 
 export function reportRoutes(handlers: Handlers): RouteDescription[] {
@@ -43,13 +52,23 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       method: 'get',
       path: '/{slug}/download/{format}',
       name: 'reportshq.download',
-      handle: async ({ params }) => handlers.download(param(params, 'slug'), param(params, 'format')),
+      handle: async ({ params, query }) => {
+        const range = rangeFromQuery(query)
+        return range
+          ? handlers.download(param(params, 'slug'), param(params, 'format'), range)
+          : handlers.download(param(params, 'slug'), param(params, 'format'))
+      },
     },
     {
       method: 'get',
       path: '/{slug}/draft',
       name: 'reportshq.draft',
-      handle: async ({ params }) => handlers.show(param(params, 'slug'), false),
+      handle: async ({ params, query }) => {
+        const range = rangeFromQuery(query)
+        return range
+          ? handlers.show(param(params, 'slug'), false, range)
+          : handlers.show(param(params, 'slug'), false)
+      },
     },
     {
       method: 'post',
@@ -86,8 +105,12 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       path: '/{slug}/layout',
       name: 'reportshq.layout',
       handle: async ({ params, body }) => {
-        const items = (body?.layout ?? body?.blocks ?? []) as LayoutItem[]
-        const moved = body?.moved !== undefined && body?.moved !== null ? Number(body.moved) : undefined
+        const candidate = body?.layout ?? body?.blocks
+        if (!Array.isArray(candidate))
+          throw new BadRequest('Layout payload must provide a layout or blocks array.')
+        const items = candidate as LayoutItem[]
+        const hasMoved = body?.moved !== undefined && body?.moved !== null && body?.moved !== ''
+        const moved = hasMoved ? Number(body.moved) : undefined
         return moved !== undefined && Number.isInteger(moved)
           ? handlers.saveLayout(param(params, 'slug'), items, moved)
           : handlers.saveLayout(param(params, 'slug'), items)
@@ -97,7 +120,12 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       method: 'get',
       path: '/{slug}',
       name: 'reportshq.show',
-      handle: async ({ params }) => handlers.show(param(params, 'slug'), true),
+      handle: async ({ params, query }) => {
+        const range = rangeFromQuery(query)
+        return range
+          ? handlers.show(param(params, 'slug'), true, range)
+          : handlers.show(param(params, 'slug'), true)
+      },
     },
   ]
 }

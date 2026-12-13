@@ -4,6 +4,36 @@ export const COLUMNS = 12
 const MAX_Y = 10_000
 const MAX_H = 100
 
+const DEFAULT_SIZES: Record<string, { w: number, h: number }> = {
+  big_number: { w: 3, h: 2 },
+  note: { w: 4, h: 2 },
+  donut: { w: 4, h: 4 },
+  funnel: { w: 6, h: 4 },
+  heatmap: { w: 6, h: 4 },
+  table: { w: 6, h: 5 },
+  line: { w: 6, h: 4 },
+  area: { w: 6, h: 4 },
+  bar: { w: 6, h: 4 },
+}
+
+/** Default grid dimensions for a newly added block of `kind`. */
+export function defaultSize(kind: string): { w: number, h: number } {
+  const found = Object.hasOwn(DEFAULT_SIZES, kind) ? DEFAULT_SIZES[kind]! : { w: 4, h: 4 }
+  return { w: found.w, h: found.h }
+}
+
+/** The first empty grid row below all existing blocks. */
+export function nextRow(blocks: Array<Pick<RenderedBlock, 'y' | 'h'>>): number {
+  let maxBottom = 0
+  for (const block of blocks) {
+    const y = clamp(block.y, 0, MAX_Y)
+    const h = clamp(block.h, 1, MAX_H)
+    if (y + h > maxBottom)
+      maxBottom = y + h
+  }
+  return maxBottom
+}
+
 /**
  * Settling a grid after somebody moved something.
  *
@@ -59,16 +89,17 @@ export function pack<T extends Pick<RenderedBlock, 'x' | 'y' | 'w' | 'h'>>(
       y = ceiling
     }
 
-    // Jump straight past any overlapping block in O(n) per block (zero O(y) DoS).
-    let moved = true
-    while (moved) {
-      moved = false
+    // Jump straight past any overlapping block; cap iterations defensively.
+    let guard = placed.length + 1
+    while (guard-- > 0) {
+      let nextY = y
       for (const other of placed) {
-        if (overlaps({ x, y, w, h }, other)) {
-          y = other.y + other.h
-          moved = true
-        }
+        if (overlaps({ x, y: nextY, w, h }, other))
+          nextY = Math.max(nextY, other.y + other.h)
       }
+      if (nextY === y)
+        break
+      y = nextY
     }
 
     placed.push({ ...block, x, y, w, h })

@@ -8,7 +8,7 @@ import { resolveConfig } from '../src/config'
 import { elementHtml } from '../src/elements'
 import { createHandlers } from '../src/http/handlers'
 import { isBadRequest, isReadOnly, reportRoutes } from '../src/http/routes'
-import { pack } from '../src/layout'
+import { defaultSize, nextRow, pack } from '../src/layout'
 import { License } from '../src/license'
 import { Runner } from '../src/runner'
 import { Registry } from '../src/semantic'
@@ -440,6 +440,10 @@ describe('@reportshq/stacks hardening', () => {
       const blockA = packed.find(b => b.id === 'a')!
       expect(blockB.y).toBe(1)
       expect(blockA.y).toBe(4)
+
+      expect(defaultSize('big_number')).toEqual({ w: 3, h: 2 })
+      expect(defaultSize('unknown')).toEqual({ w: 4, h: 4 })
+      expect(nextRow(packed)).toBe(7)
     })
   })
 
@@ -542,28 +546,31 @@ describe('@reportshq/stacks hardening', () => {
       }
       expect(isReadOnly(roError)).toBe(true)
 
-      let savedLayout: StoredBlock[] = []
-      let deletedId: number | null = null
+      let savedLayout: Array<{ id: number, x: number, y: number, w: number, h: number }> = []
+      let deletedId = 0
       const writableStore: ReportStore = {
         async list() { return [{ id: 1, name: 'R', slug: 'r' }] },
         async find(slug) { return slug === 'r' ? { id: 1, name: 'R', slug: 'r' } : null },
         async blocks() { return blocks },
-        async addBlock(_rid, kind) { return { id: 99, kind, x: 0, y: 0, w: 4, h: 4 } },
-        async saveBlock(_rid, bid, patch) { return { ...blocks[0]!, id: bid, ...patch } },
+        async addBlock(_rid, kind) { return { id: 99, kind: kind as StoredBlock['kind'], x: 0, y: 0, w: 4, h: 4 } },
+        async saveBlock(_rid, _bid, _patch) {},
         async removeBlock(_rid, bid) { deletedId = bid },
         async publish() {},
         async saveLayout(_id, layout) { savedLayout = layout },
       }
       const handlers = createHandlers(writableStore, runner, registry)
 
-      // Partial layout preserves omitted block 2 and pins moved block 1
+      // Partial layout preserves omitted block 2 and pins moved block 1 without re-running SQL
       const res = await handlers.saveLayout('r', [
         { id: 1, x: 0, y: 0, w: 6, h: 4 },
         { id: 1, x: 2, y: 0, w: 6, h: 4 }, // duplicate id takes last
       ], 1)
       expect(res.layout).toHaveLength(2)
-      expect(res.blocks).toHaveLength(2)
       expect(savedLayout.find(b => b.id === 1)?.x).toBe(2)
+
+      // Oversized title/body rejected with BadRequest
+      await expect(handlers.saveBlock('r', 1, { title: 'x'.repeat(201) })).rejects.toThrow(/at most 200/i)
+      await expect(handlers.saveBlock('r', 1, { body: 'x'.repeat(10_001) })).rejects.toThrow(/at most 10000/i)
 
       // Non-array layout returns BadRequest
       let badReqErr: unknown

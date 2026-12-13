@@ -9,6 +9,40 @@ const PRIVATE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 }
 
+function readQuery(request: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  const req = request as { query?: unknown, url?: string }
+  if (req?.query && typeof req.query === 'object') {
+    if (typeof (req.query as URLSearchParams).forEach === 'function') {
+      ;(req.query as URLSearchParams).forEach((value, key) => {
+        if (value !== '')
+          out[key] = value
+      })
+      return out
+    }
+    for (const [key, value] of Object.entries(req.query as Record<string, unknown>)) {
+      const first = Array.isArray(value) ? value[0] : value
+      if (first !== undefined && first !== null && first !== '')
+        out[key] = String(first)
+    }
+    if (Object.keys(out).length > 0)
+      return out
+  }
+  if (typeof req?.url === 'string' && req.url.includes('?')) {
+    try {
+      const parsed = new URL(req.url, 'http://localhost')
+      parsed.searchParams.forEach((value, key) => {
+        if (value !== '')
+          out[key] = value
+      })
+    }
+    catch {
+      // Ignore synthetic non-URL request strings in tests.
+    }
+  }
+  return out
+}
+
 /**
  * One report route, as `reportRoutes()` describes it. The package's own type,
  * so a change to what it hands a handler is a type error here and not a
@@ -35,6 +69,7 @@ export function reportRouteAction(description: ReportRouteDescription) {
         const result = await description.handle({
           params: (request?.params ?? {}) as Record<string, string>,
           body,
+          query: readQuery(request),
         })
 
         if (description.name === 'reportshq.download') {
