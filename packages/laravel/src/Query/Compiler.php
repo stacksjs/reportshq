@@ -114,6 +114,9 @@ final class Compiler
 
         // ---- The number ----------------------------------------------------
         $selects[] = $this->aggregate($measure).' AS '.$this->dialect->quote('value');
+        if ($measure->aggregate === 'avg' && $groups !== [] && $measure->column !== null) {
+            $selects[] = 'COUNT('.$this->dialect->qualify($base->table, $measure->column).') AS '.$this->dialect->quote('weight');
+        }
 
         // ---- The range -----------------------------------------------------
         if ($time !== null && $timeTable !== null) {
@@ -121,14 +124,14 @@ final class Compiler
 
             if ($query->from !== null) {
                 $wheres[] = "{$column} >= ?";
-                $whereBindings[] = $query->from;
+                $whereBindings[] = $this->dialect->normalizeTimestamp($query->from);
             }
 
             if ($query->to !== null) {
                 // Half open, so a row at exactly midnight belongs to one day
                 // rather than to two.
                 $wheres[] = "{$column} < ?";
-                $whereBindings[] = $query->to;
+                $whereBindings[] = $this->dialect->normalizeTimestamp($query->to);
             }
         }
 
@@ -165,7 +168,7 @@ final class Compiler
             if ($hasBucket) {
                 $sql .= ' ORDER BY '.implode(', ', $groups);
             } else {
-                $sql .= ' ORDER BY '.$this->dialect->quote('value').' DESC, '.implode(', ', $groups);
+                $sql .= ' ORDER BY '.$this->dialect->orderByDesc($this->dialect->quote('value')).', '.implode(', ', $groups);
             }
         }
 

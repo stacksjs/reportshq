@@ -337,7 +337,7 @@ $run->test('a daily bucket groups and orders by the bucket', function (Runner $r
     $run->contains('AS "bucket"', $compiled->sql, 'expected a bucket column');
     $run->contains('GROUP BY strftime', $compiled->sql, 'expected the bucket grouped');
     $run->contains('ORDER BY strftime', $compiled->sql, 'expected the bucket ordered');
-    $run->same(['2026-08-01T00:00:00Z', '2026-09-01T00:00:00Z'], $compiled->bindings, 'expected the range bound');
+    $run->same(['2026-08-01 00:00:00', '2026-09-01 00:00:00'], $compiled->bindings, 'expected normalized UTC range bounds on SQLite');
 });
 
 $run->test('the range is half open', function (Runner $run): void {
@@ -699,6 +699,42 @@ $run->test('an unparseable from timestamp falls back to UTC offset cleanly', fun
     ));
 
     $run->assert(! str_contains($compiled->sql, 'minutes'), 'expected fallback to UTC on bad anchor date');
+});
+
+$run->test('Postgres dialect casts ILIKE to TEXT, sorts NULLS LAST, avoids AT TIME ZONE on naive timestamps, and keeps ISO bounds', function (Runner $run): void {
+    $compiled = (new Compiler(registry(), new PostgresDialect))->compile(new Query(
+        measureModel: 'order',
+        measure: 'revenue',
+        dimension: ['model' => 'order', 'key' => 'status'],
+        time: ['model' => 'order', 'key' => 'created_at'],
+        from: '2026-08-01T00:00:00Z',
+        filters: [new Filter('order', 'status', 'contains', 'paid')],
+    ));
+
+    $run->contains('CAST("orders"."status" AS TEXT) ILIKE ? ESCAPE \'!\'', $compiled->sql, 'expected CAST(... AS TEXT) ILIKE');
+    $run->contains('ORDER BY "value" DESC NULLS LAST', $compiled->sql, 'expected NULLS LAST on Postgres');
+    $run->same(['2026-08-01T00:00:00Z', '%paid%'], $compiled->bindings, 'expected ISO-8601 UTC binding on Postgres');
+
+    $bucketed = (new Compiler(registry(), new PostgresDialect))->compile(new Query(
+        measureModel: 'order',
+        measure: 'revenue',
+        time: ['model' => 'order', 'key' => 'created_at'],
+        grain: 'day',
+        from: '2026-08-01T00:00:00Z',
+        timezone: 'America/New_York',
+    ));
+
+    $run->assert(! str_contains($bucketed->sql, 'AT TIME ZONE'), 'expected interval shift without AT TIME ZONE');
+    $run->contains("INTERVAL '-240 minutes'", $bucketed->sql, 'expected interval shift in minutes');
+});
+
+$run->test('negative Query limit is refused at construction', function (Runner $run): void {
+    try {
+        new Query(measureModel: 'order', measure: 'count', limit: -5);
+        $run->assert(false, 'expected a refusal');
+    } catch (InvalidArgumentException $error) {
+        $run->contains('negative', $error->getMessage(), 'expected negative limit message');
+    }
 });
 
 echo "\n";

@@ -80,6 +80,11 @@ final class Discovery
             return null;
         }
 
+        $reflection = new \ReflectionClass($class);
+        if ($reflection->isAbstract() || $reflection->isInterface() || $reflection->isTrait()) {
+            return null;
+        }
+
         $instance = new $class;
         $table = $instance->getTable();
         $schema = Schema::connection($instance->getConnectionName());
@@ -178,7 +183,7 @@ final class Discovery
         $relations = [];
 
         foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-            if ($method->class !== $class || $method->getNumberOfParameters() > 0 || $method->isStatic()) {
+            if ($method->class !== $class || $method->getNumberOfRequiredParameters() > 0 || $method->isStatic()) {
                 continue;
             }
 
@@ -327,17 +332,27 @@ final class Discovery
             }
         }
 
-        $databaseType = Str::lower($databaseType);
+        $databaseType = Str::lower(trim($databaseType));
 
         if (str_contains($databaseType, 'date') || str_contains($databaseType, 'time')) {
             return 'date';
         }
 
-        if (in_array($databaseType, ['boolean', 'bool'], true)) {
+        if ($databaseType === 'tinyint(1)' || in_array($databaseType, ['boolean', 'bool', 'bit'], true)) {
             return 'boolean';
         }
 
-        if (in_array($databaseType, ['integer', 'bigint', 'smallint', 'decimal', 'float', 'double', 'numeric'], true)) {
+        // Normalize native driver type names (e.g. `int(11) unsigned`, `decimal(10,2)`, `int4`, `float8`).
+        $baseType = trim((string) preg_replace('/\s*\([^)]*\).*$/', '', $databaseType));
+        $baseType = trim((string) preg_replace('/\s+(unsigned|signed|zerofill)\b.*$/', '', $baseType));
+
+        if (in_array($baseType, [
+            'int', 'integer', 'tinyint', 'smallint', 'mediumint', 'bigint',
+            'int2', 'int4', 'int8',
+            'float', 'float4', 'float8', 'double', 'double precision', 'real',
+            'decimal', 'numeric', 'money',
+            'serial', 'smallserial', 'bigserial',
+        ], true)) {
             return 'number';
         }
 

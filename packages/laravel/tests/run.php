@@ -570,7 +570,6 @@ $run->test('the built-in sender reports a refusal rather than throwing', functio
     } finally {
         proc_terminate($server);
         proc_close($server);
-        @unlink($record);
     }
 });
 

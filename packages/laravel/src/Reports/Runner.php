@@ -10,6 +10,7 @@ use ReportsHQ\Laravel\Query\Dialect;
 use ReportsHQ\Laravel\Query\Filter;
 use ReportsHQ\Laravel\Query\Query;
 use ReportsHQ\Laravel\Semantic\GrainMismatch;
+use ReportsHQ\Laravel\Semantic\Measure;
 use ReportsHQ\Laravel\Semantic\Registry;
 
 /**
@@ -66,7 +67,9 @@ final class Runner
         }
 
         $config = is_array($block['query'] ?? null) ? $block['query'] : [];
-        if (($config['model'] ?? '') === '' || ($config['measure'] ?? '') === '') {
+        $modelKey = is_string($config['model'] ?? null) ? trim($config['model']) : '';
+        $measureKey = is_string($config['measure'] ?? null) ? trim($config['measure']) : '';
+        if ($modelKey === '' || $measureKey === '') {
             return $rendered;
         }
 
@@ -75,16 +78,18 @@ final class Runner
             $compiler = new Compiler($this->registry, $this->dialect ?? $this->dialectForConnection());
             $compiled = $compiler->compile($query);
             $rows = $this->connection->select($compiled->sql, $compiled->bindings);
-            $cast = $this->castFor($block);
+            $measure = $this->measureFor($block);
+            $aggregate = $measure?->aggregate ?? 'sum';
+            $cast = $this->castForMeasure($measure);
 
             if ($query->grain !== null) {
                 $rendered['grain'] = $query->grain;
             }
 
-            $rendered['series'] = $this->shape($rows, $cast);
+            $series = $this->shape($rows, $cast, $aggregate);
 
             // When the primary query is already ungrouped (no dimension, no grain),
-            // its single row is the exact headline total — skip a redundant second SQL round-trip.
+            // its single row is the exact headline total, skipping a redundant SQL round-trip.
             if ($query->dimension === null && $query->grain === null) {
                 if ($rows === []) {
                     $rendered['total'] = null;
@@ -95,6 +100,22 @@ final class Runner
             } else {
                 $rendered['total'] = $this->total($block, $timezone, $from, $to);
             }
+
+            // `count_distinct` over multiple time buckets cannot be summed from daily buckets.
+            if ($aggregate === 'count_distinct' && $query->grain !== null) {
+                if ($query->dimension === null && isset($series[0])) {
+                    $series[0]['total'] = $rendered['total'] ?? 0;
+                } elseif ($query->dimension !== null) {
+                    $perSeriesTotals = $this->seriesTotals($block, $timezone, $from, $to, $cast);
+                    foreach ($series as $idx => $entry) {
+                        if (array_key_exists($entry['key'], $perSeriesTotals)) {
+                            $series[$idx]['total'] = $perSeriesTotals[$entry['key']];
+                        }
+                    }
+                }
+            }
+
+            $rendered['series'] = $series;
         } catch (GrainMismatch $error) {
             // The one error a person can act on without knowing any SQL, and
             // the message is already written for them, so it is passed through
@@ -137,14 +158,47 @@ final class Runner
 
         $value = ((array) $rows[0])['value'] ?? null;
 
-        return $value === null ? null : $this->cast($value, $this->castFor($block));
+        return $value === null ? null : $this->cast($value, $this->castForMeasure($this->measureFor($block)));
+    }
+
+    /**
+     * Per-series totals over the whole range (no time grain) for non-additive
+     * aggregates such as `count_distinct` when both time and dimension are set.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array<string, float|int|null>
+     */
+    private function seriesTotals(array $block, string $timezone, ?string $from, ?string $to, string $cast): array
+    {
+        $query = $this->queryFor($block, $timezone, $from, $to, dropGrain: true);
+        $compiled = (new Compiler($this->registry, $this->dialect ?? $this->dialectForConnection()))->compile($query);
+        $rows = $this->connection->select($compiled->sql, $compiled->bindings);
+        $totals = [];
+
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $key = array_key_exists('series', $row) ? (string) ($row['series'] ?? '') : 'total';
+            if ($key === '') {
+                $key = '(none)';
+            }
+            $raw = $row['value'] ?? null;
+            $totals[$key] = $raw === null ? null : $this->cast($raw, $cast);
+        }
+
+        return $totals;
     }
 
     /**
      * @param  array<string, mixed>  $block
      */
-    private function queryFor(array $block, string $timezone, ?string $from, ?string $to, bool $headline = false): Query
-    {
+    private function queryFor(
+        array $block,
+        string $timezone,
+        ?string $from,
+        ?string $to,
+        bool $headline = false,
+        bool $dropGrain = false,
+    ): Query {
         $config = is_array($block['query'] ?? null) ? $block['query'] : [];
 
         $filters = [];
@@ -159,15 +213,23 @@ final class Runner
                 continue;
             }
 
+            $filterModel = is_string($filter['model'] ?? null) ? trim($filter['model']) : '';
+            $filterField = is_string($filter['field'] ?? null) ? trim($filter['field']) : '';
+            $filterOp = is_string($filter['operator'] ?? null) ? trim($filter['operator']) : 'is';
+            if ($filterModel === '' || $filterField === '') {
+                continue;
+            }
+
             $filters[] = new Filter(
-                model: (string) ($filter['model'] ?? ''),
-                dimension: (string) ($filter['field'] ?? ''),
-                operator: (string) ($filter['operator'] ?? 'is'),
+                model: $filterModel,
+                dimension: $filterField,
+                operator: $filterOp,
                 value: $rawValue,
             );
         }
 
-        $time = isset($config['time']) && is_array($config['time']) ? $config['time'] : null;
+        $time = $this->normalizeRef($config['time'] ?? null);
+        $dimension = $this->normalizeRef($config['dimension'] ?? null);
         $rawFrom = $from ?? (isset($config['from']) && is_string($config['from']) ? $config['from'] : null);
         $rawTo = $to ?? (isset($config['to']) && is_string($config['to']) ? $config['to'] : null);
         $resolvedFrom = $time !== null && is_string($rawFrom) && trim($rawFrom) !== '' ? trim($rawFrom) : null;
@@ -175,41 +237,60 @@ final class Runner
         $rawGrain = isset($config['grain']) && is_string($config['grain']) && trim($config['grain']) !== ''
             ? trim($config['grain'])
             : null;
+        $rawLimit = isset($config['limit']) && is_numeric($config['limit']) ? (int) $config['limit'] : 0;
 
         return new Query(
-            measureModel: (string) ($config['model'] ?? ''),
-            measure: (string) ($config['measure'] ?? ''),
+            measureModel: is_string($config['model'] ?? null) ? trim($config['model']) : '',
+            measure: is_string($config['measure'] ?? null) ? trim($config['measure']) : '',
             // A headline is one number: no split and no bucket, whatever the
             // chart above it is drawn with.
-            dimension: $headline ? null : (isset($config['dimension']) && is_array($config['dimension']) ? $config['dimension'] : null),
+            dimension: $headline ? null : $dimension,
             time: $time,
-            grain: $headline ? null : $rawGrain,
+            grain: ($headline || $dropGrain) ? null : $rawGrain,
             from: $resolvedFrom,
             to: $resolvedTo,
             filters: $filters,
-            limit: $headline ? 0 : (int) ($config['limit'] ?? 0),
+            limit: ($headline || $dropGrain) ? 0 : max(0, $rawLimit),
             timezone: $timezone,
         );
     }
 
     /**
-     * Whether a measure's values are whole numbers or not.
+     * Validate a `{ model: string, key: string }` dimension/time reference.
      *
-     * Decided by what the measure means rather than by what the driver handed
-     * back, and that is not fussiness. SQLite returns an integer for a SUM over
-     * integer columns, Postgres returns a numeric string, and MySQL returns
-     * something else again: a chart component asking `is_float` would branch
-     * differently depending on which database an application happens to run.
-     * A count is whole and everything else is not, everywhere.
-     *
+     * @return array{model: string, key: string}|null
+     */
+    private function normalizeRef(mixed $value): ?array
+    {
+        if (! is_array($value)) {
+            return null;
+        }
+
+        $model = is_string($value['model'] ?? null) ? trim($value['model']) : '';
+        $key = is_string($value['key'] ?? null) ? trim($value['key']) : '';
+
+        if ($model === '' || $key === '') {
+            return null;
+        }
+
+        return ['model' => $model, 'key' => $key];
+    }
+
+    /**
      * @param  array<string, mixed>  $block
      */
-    private function castFor(array $block): string
+    private function measureFor(array $block): ?Measure
     {
         $config = is_array($block['query'] ?? null) ? $block['query'] : [];
-        $model = $this->registry->model((string) ($config['model'] ?? ''));
-        $measure = $model?->measure((string) ($config['measure'] ?? ''));
+        $modelKey = is_string($config['model'] ?? null) ? trim($config['model']) : '';
+        $measureKey = is_string($config['measure'] ?? null) ? trim($config['measure']) : '';
+        $model = $this->registry->model($modelKey);
 
+        return $model?->measure($measureKey);
+    }
+
+    private function castForMeasure(?Measure $measure): string
+    {
         return match ($measure?->aggregate) {
             'count', 'count_distinct' => 'int',
             default => 'float',
@@ -225,16 +306,17 @@ final class Runner
      * Rows into series, the shape every chart component expects.
      *
      * One series when there is no split, one per distinct value when there is.
-     * A missing series key becomes `(none)` rather than an empty label, so a
-     * row for records with no value is visibly that rather than looking like a
-     * rendering fault.
+     * A missing series or bucket key becomes `(none)` rather than an empty label.
+     * Per-series totals respect the measure's aggregate (`sum`, `count`, `avg`,
+     * `min`, `max`) and preserve SQL NULL values rather than coercing them to 0.
      *
      * @param  list<mixed>  $rows
-     * @return list<array{key: string, total: float|int, points: list<array{t: string|null, value: float|int}>}>
+     * @return list<array{key: string, total: float|int|null, points: list<array{t: string|null, value: float|int|null}>}>
      */
-    private function shape(array $rows, string $cast = 'float'): array
+    private function shape(array $rows, string $cast = 'float', string $aggregate = 'sum'): array
     {
         $series = [];
+        $weights = [];
 
         foreach ($rows as $row) {
             $row = (array) $row;
@@ -244,12 +326,44 @@ final class Runner
                 $key = '(none)';
             }
 
-            $value = $this->cast($row['value'] ?? 0, $cast);
+            $rawValue = $row['value'] ?? null;
+            $value = $rawValue === null ? null : $this->cast($rawValue, $cast);
+            $weight = array_key_exists('weight', $row) && is_numeric($row['weight'])
+                ? max(0, (int) $row['weight'])
+                : ($value === null ? 0 : 1);
 
-            $series[$key] ??= ['key' => $key, 'total' => $cast === 'int' ? 0 : 0.0, 'points' => []];
-            $series[$key]['total'] += $value;
+            $bucket = null;
+            if (array_key_exists('bucket', $row)) {
+                $rawBucket = $row['bucket'];
+                $bucket = ($rawBucket === null || (string) $rawBucket === '') ? '(none)' : (string) $rawBucket;
+            }
+
+            $series[$key] ??= ['key' => $key, 'total' => null, 'points' => []];
+            $weights[$key] ??= ['sum' => 0.0, 'weight' => 0];
+
+            if ($value !== null) {
+                if ($aggregate === 'min') {
+                    $series[$key]['total'] = $series[$key]['total'] === null
+                        ? $value
+                        : min($series[$key]['total'], $value);
+                } elseif ($aggregate === 'max') {
+                    $series[$key]['total'] = $series[$key]['total'] === null
+                        ? $value
+                        : max($series[$key]['total'], $value);
+                } elseif ($aggregate === 'avg') {
+                    if ($weight > 0) {
+                        $weights[$key]['sum'] += ((float) $value) * $weight;
+                        $weights[$key]['weight'] += $weight;
+                        $series[$key]['total'] = $weights[$key]['sum'] / $weights[$key]['weight'];
+                    }
+                } else {
+                    $prev = $series[$key]['total'] ?? ($cast === 'int' ? 0 : 0.0);
+                    $series[$key]['total'] = $prev + $value;
+                }
+            }
+
             $series[$key]['points'][] = [
-                't' => array_key_exists('bucket', $row) ? (string) $row['bucket'] : null,
+                't' => $bucket,
                 'value' => $value,
             ];
         }

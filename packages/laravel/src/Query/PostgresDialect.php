@@ -8,9 +8,10 @@ namespace ReportsHQ\Laravel\Query;
  * Postgres, which has `date_trunc` and means it.
  *
  * The offset is applied as an interval rather than through `AT TIME ZONE`,
- * because the column may be `timestamp` or `timestamptz` and the two behave
- * differently under that operator. Adding an interval is the same arithmetic
- * either way.
+ * because Laravel's default `timestamps()` creates `timestamp without time zone`
+ * columns where `AT TIME ZONE 'UTC'` flips the type to `timestamptz` and shifts
+ * buckets by the session `TimeZone` while disabling expression indexes. Adding
+ * an interval is the same arithmetic either way.
  */
 final class PostgresDialect extends Dialect
 {
@@ -24,12 +25,9 @@ final class PostgresDialect extends Dialect
         $this->assertGrain($grain);
 
         $minutes = (int) round($offsetHours * 60);
-        // Normalize to UTC wall-clock before adding the offset so timestamptz columns
-        // are not shifted twice by the Postgres session timezone.
-        $base = "({$column} AT TIME ZONE 'UTC')";
         $shifted = $minutes === 0
-            ? $base
-            : "({$base} + INTERVAL '{$minutes} minutes')";
+            ? $column
+            : "({$column} + INTERVAL '{$minutes} minutes')";
 
         $format = match ($grain) {
             'hour' => 'YYYY-MM-DD"T"HH24:00:00"Z"',
@@ -42,8 +40,28 @@ final class PostgresDialect extends Dialect
 
     public function contains(string $column): string
     {
-        // ILIKE rather than LOWER() on both sides, so an index on the column
-        // still has a chance of being used.
-        return "{$column} ILIKE ? ESCAPE '!'";
+        // Cast to TEXT so ILIKE also works safely on UUID, integer, and enum columns.
+        return "CAST({$column} AS TEXT) ILIKE ? ESCAPE '!'";
+    }
+
+    public function normalizeTimestamp(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return $value;
+        }
+
+        try {
+            $parsed = new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
+
+            return $parsed->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        } catch (\Throwable) {
+            return $value;
+        }
+    }
+
+    public function orderByDesc(string $column): string
+    {
+        return "{$column} DESC NULLS LAST";
     }
 }

@@ -42,6 +42,10 @@ final class Relation
         public readonly string $targetColumn,
         public readonly ?Pivot $pivot = null,
     ) {
+        if (trim($name) === '' || trim($target) === '') {
+            throw new \InvalidArgumentException('Relation name and target must be non-empty strings.');
+        }
+
         if ($cardinality !== self::ONE && $cardinality !== self::MANY) {
             throw new \InvalidArgumentException("Cardinality is 'one' or 'many', not '{$cardinality}'.");
         }

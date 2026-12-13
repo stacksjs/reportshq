@@ -39,6 +39,32 @@ abstract class Dialect
         return $this->quote($table).'.'.$this->quote($column);
     }
 
+    /**
+     * Format a range bound for comparison against this database's default
+     * timestamp storage (`Y-m-d H:i:s` in UTC for SQLite and MySQL).
+     */
+    public function normalizeTimestamp(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return $value;
+        }
+
+        try {
+            $parsed = new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
+
+            return $parsed->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } catch (\Throwable) {
+            return $value;
+        }
+    }
+
+    /** Descending order clause for grouped metric totals. */
+    public function orderByDesc(string $column): string
+    {
+        return "{$column} DESC";
+    }
+
     protected function assertGrain(string $grain): void
     {
         if (! in_array($grain, self::GRAINS, true)) {

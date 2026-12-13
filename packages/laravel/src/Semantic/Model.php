@@ -44,6 +44,10 @@ final class Model
         array $relations = [],
         public readonly string $primaryKey = 'id',
     ) {
+        if (trim($key) === '' || trim($table) === '' || trim($label) === '') {
+            throw new \InvalidArgumentException('Model key, table, and label must be non-empty strings.');
+        }
+
         $byKey = [];
 
         foreach ($dimensions as $dimension) {

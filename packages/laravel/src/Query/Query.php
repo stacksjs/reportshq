@@ -39,5 +39,9 @@ final class Query
         if (($from !== null || $to !== null) && $time === null) {
             throw new \InvalidArgumentException('A range needs a time dimension to apply to.');
         }
+
+        if ($limit < 0) {
+            throw new \InvalidArgumentException('Limit cannot be negative.');
+        }
     }
 }
