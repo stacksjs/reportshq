@@ -35,6 +35,7 @@ const DEFAULT_SIZE = 220
 const { result, title, size } = withDefaults(defineProps<DonutChartProps>(), { size: DEFAULT_SIZE })
 const side = size ?? DEFAULT_SIZE
 
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [] }
 const radius = side / 2 - 6
 const slices = donut(safeResult, radius, Math.max(18, radius * 0.32)).map((slice: any) => ({
@@ -55,18 +56,22 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">
     <div class="flex items-center justify-center h-full">
-      <svg viewBox="-{{ side / 2 }} -{{ side / 2 }} {{ side }} {{ side }}" class="max-h-full" width="{{ side }}" height="{{ side }}" role="img" aria-label="{{ title ?? 'Share of total' }}">
+      <svg viewBox="-{{ side / 2 }} -{{ side / 2 }} {{ side }} {{ side }}" class="max-h-full" width="{{ side }}" height="{{ side }}" role="graphics-document" aria-label="{{ title ?? 'Share of total' }}">
         @foreach (slices as slice)
-          <path d="{{ slice.path }}" fill="{{ slice.color }}" class="chart-slice">
+          <path d="{{ slice.path }}" fill="{{ slice.color }}" tabindex="0" role="img" aria-label="{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})" class="chart-slice">
             <title>{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})</title>
           </path>
         @endforeach
@@ -101,15 +106,15 @@ const emptyMessage = 'No data in this range'
 
 <style>
 .donut-total {
-  font-family: var(--mono);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 20px;
   font-weight: 600;
-  fill: var(--text);
+  fill: var(--text, #14161c);
 }
 
 .donut-caption {
   font-size: 11px;
-  fill: var(--text-3);
+  fill: var(--text-3, #6b7180);
 }
 
 .chart-slice {

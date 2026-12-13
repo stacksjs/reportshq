@@ -24,7 +24,6 @@ stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block
 stacks-big-number > div, stacks-text-block > div { display: flex; flex-direction: column; justify-content: center; height: 100%; }
 stacks-big-number p, stacks-text-block p { margin: 0; }
 stacks-big-number p + p { margin-top: 0.35rem; }
-stacks-big-number .rhq-big-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
 stacks-big-number .text-muted, stacks-text-block .text-muted { font-size: 0.8rem; color: var(--text-3, #6b7180); }
 stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
 stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }

@@ -84,11 +84,14 @@ export interface PlotArea {
  * because a folded tail is not an identity and colouring it makes it compete
  * with the categories it is hiding.
  */
+const SERIES_FALLBACKS = ['#6860f2', '#128c7e', '#d97706', '#b8336a', '#0284c7'] as const
+
 export function seriesColor(index: number, key?: string): string {
   if (key === 'Other')
-    return 'var(--series-other)'
+    return 'var(--series-other, #8a8f9c)'
 
-  return `var(--series-${(index % SERIES_SLOTS) + 1})`
+  const slot = ((index % SERIES_SLOTS) + SERIES_SLOTS) % SERIES_SLOTS
+  return `var(--series-${slot + 1}, ${SERIES_FALLBACKS[slot]})`
 }
 
 /** Numbers a person reads at a glance: 1.2k, 3.4M, 12.3%. */
@@ -321,6 +324,99 @@ export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): Bar
       label: point.t,
     }
   })
+}
+
+export interface GroupedBarRect extends BarRect {
+  seriesKey: string
+  color: string
+}
+
+/**
+ * Bar geometry supporting single-series, categorical (1 point per series),
+ * and multi-series grouped time charts.
+ */
+export function groupedBars(result: EngineResult, plot: PlotArea): {
+  rects: GroupedBarRect[]
+  xLabels: Array<{ x: number, label: string }>
+  categorical: boolean
+} {
+  const list = Array.isArray(result?.series) ? result.series : []
+  if (list.length === 0)
+    return { rects: [], xLabels: [], categorical: false }
+
+  const baseline = plot.y(0)
+  const isCategorical = list.length > 1 && list.every(s => Array.isArray(s.points) && s.points.length <= 1)
+
+  if (isCategorical) {
+    const slot = plot.innerWidth / Math.max(1, list.length)
+    const width = Math.max(1, slot - 4)
+    const rects: GroupedBarRect[] = list.map((series, index) => {
+      const raw = series.points[0]?.value ?? series.total ?? 0
+      const val = Number.isFinite(raw) ? raw : 0
+      const py = plot.y(val)
+      const top = Math.min(py, baseline)
+      const rawHeight = Math.abs(baseline - py)
+      return {
+        x: plot.box.left + index * slot + 2,
+        y: top,
+        width,
+        height: val === 0 ? 0 : Math.max(1, rawHeight),
+        value: val,
+        label: series.key,
+        seriesKey: series.key,
+        color: seriesColor(index, series.key),
+      }
+    })
+    const stride = Math.max(1, Math.ceil(list.length / Math.max(2, Math.floor(plot.innerWidth / 64))))
+    const xLabels: Array<{ x: number, label: string }> = []
+    for (let i = 0; i < list.length; i += stride)
+      xLabels.push({ x: plot.box.left + (i + 0.5) * slot, label: list[i]!.key })
+    return { rects, xLabels, categorical: true }
+  }
+
+  if (list.length === 1) {
+    const color = seriesColor(0, list[0]!.key)
+    const rects: GroupedBarRect[] = bars(result, plot, 0).map(rect => ({
+      ...rect,
+      seriesKey: list[0]!.key,
+      color,
+    }))
+    return { rects, xLabels: [], categorical: false }
+  }
+
+  // Multi-series time bars: cluster one sub-bar per series inside each time slot.
+  const bucketCount = Math.max(1, ...list.map(s => (Array.isArray(s.points) ? s.points.length : 0)))
+  const slot = plot.innerWidth / bucketCount
+  const groupPad = Math.min(6, slot * 0.12)
+  const groupWidth = Math.max(2, slot - groupPad)
+  const subSlot = groupWidth / list.length
+  const barWidth = Math.max(1, subSlot - 2)
+  const rects: GroupedBarRect[] = []
+
+  for (let sIdx = 0; sIdx < list.length; sIdx++) {
+    const series = list[sIdx]!
+    const color = seriesColor(sIdx, series.key)
+    const pts = Array.isArray(series.points) ? series.points : []
+    for (let bIdx = 0; bIdx < pts.length; bIdx++) {
+      const point = pts[bIdx]!
+      const val = Number.isFinite(point.value) ? point.value : 0
+      const py = plot.y(val)
+      const top = Math.min(py, baseline)
+      const rawHeight = Math.abs(baseline - py)
+      rects.push({
+        x: plot.box.left + bIdx * slot + groupPad / 2 + sIdx * subSlot + 1,
+        y: top,
+        width: barWidth,
+        height: val === 0 ? 0 : Math.max(1, rawHeight),
+        value: val,
+        label: point.t,
+        seriesKey: series.key,
+        color,
+      })
+    }
+  }
+
+  return { rects, xLabels: [], categorical: false }
 }
 
 export interface DonutSlice {

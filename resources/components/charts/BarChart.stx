@@ -1,6 +1,6 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { DEFAULT_BOX, bars, compact, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
+import { DEFAULT_BOX, compact, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
 
 /**
  * Counts per bucket.
@@ -32,17 +32,27 @@ interface BarChartProps {
 const DEFAULT_HEIGHT = 260
 const { result, title, height } = withDefaults(defineProps<BarChartProps>(), { height: DEFAULT_HEIGHT })
 
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
 const box = { ...DEFAULT_BOX, height: height ?? DEFAULT_HEIGHT }
 const plot = plotArea(safeResult, box)
 const gridlines = ticks(safeResult, plot)
-const xLabels = timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain), true)
-const rects = bars(safeResult, plot).map((rect: any) => ({
+const grouped = groupedBars(safeResult, plot)
+const xLabels = grouped.categorical
+  ? grouped.xLabels
+  : timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain), true)
+const rects = grouped.rects.map((rect: any) => ({
   ...rect,
   display: compact(rect.value),
-  when: longDate(rect.label, safeResult.grain),
+  when: grouped.categorical ? rect.label : longDate(rect.label, safeResult.grain),
 }))
-const color = seriesColor(0, safeResult.series[0]?.key)
+const legend = !grouped.categorical && safeResult.series.length > 1
+  ? safeResult.series.map((entry: any, index: number) => ({
+      key: entry.key,
+      color: seriesColor(index, entry.key),
+      value: compact(entry.total ?? 0),
+    }))
+  : []
 const empty = rects.length === 0 || rects.every((rect: any) => rect.value === 0)
 const emptyMessage = 'No data in this range'
 </script>
@@ -53,17 +63,21 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">
-    <svg viewBox="0 0 {{ box.width }} {{ box.height }}" class="h-full w-full" role="img" aria-label="{{ title ?? 'Bar chart' }}">
+    <svg viewBox="0 0 {{ box.width }} {{ box.height }}" class="h-full w-full" role="graphics-document" aria-label="{{ title ?? 'Bar chart' }}">
       @foreach (gridlines as tick)
-        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="var(--grid)" stroke-width="1" />
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
         <text x="{{ box.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="chart-tick">{{ tick.label }}</text>
       @endforeach
 
@@ -78,14 +92,31 @@ const emptyMessage = 'No data in this range'
           x="{{ rect.x }}" y="{{ rect.y }}"
           width="{{ rect.width }}" height="{{ rect.height }}"
           rx="4"
-          fill="{{ color }}"
+          fill="{{ rect.color }}"
+          tabindex="0"
+          role="img"
+          aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
           class="chart-bar"
         >
-          <title>{{ rect.when }}: {{ rect.display }}</title>
+          <title>{{ rect.seriesKey }} ({{ rect.when }}): {{ rect.display }}</title>
         </rect>
       @endforeach
     </svg>
       </div>
+
+      @if (legend.length > 1)
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
+          @foreach (legend as entry)
+            <li class="flex gap-2 items-center text-muted text-xs">
+              <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ entry.color }}"></span>
+              <span>{{ entry.key }}</span>
+              @if (entry.value)
+                <span class="text-subtle num">{{ entry.value }}</span>
+              @endif
+            </li>
+          @endforeach
+        </ul>
+      @endif
     @endif
   </figure>
 </template>

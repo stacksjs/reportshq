@@ -50,29 +50,31 @@
     })
 
     const dimensions = []
+    const timeDimensions = []
     if (Array.isArray(src.dimensions)) {
       src.dimensions.forEach((entry) => {
         if (!entry || typeof entry !== 'object') return
-        dimensions.push({
+        const item = {
           model: String(entry.model || ''),
           key: String(entry.key || ''),
           label: String(entry.label || entry.key || ''),
           type: String(entry.type || 'string'),
-        })
+        }
+        dimensions.push(item)
+        if (item.type === 'date') timeDimensions.push(item)
       })
     }
     else {
       rawModels.forEach((model) => {
         const mKey = String(model.key || '')
-        const seen = new Set()
         ;(Array.isArray(model.time) ? model.time : []).forEach((tKey) => {
           const key = String(tKey)
-          seen.add(key)
-          dimensions.push({ model: mKey, key, label: mKey + ': ' + key, type: 'date' })
+          if (!key) return
+          timeDimensions.push({ model: mKey, key, label: mKey + ': ' + key, type: 'date' })
         })
         ;(Array.isArray(model.dimensions) ? model.dimensions : []).forEach((dEntry) => {
           const key = typeof dEntry === 'string' ? dEntry : String(dEntry.key || '')
-          if (!key || seen.has(key)) return
+          if (!key) return
           dimensions.push({
             model: mKey,
             key,
@@ -87,7 +89,7 @@
       ? src.grains.map(String)
       : ['hour', 'day', 'week', 'month']
 
-    return { models, dimensions, grains }
+    return { models, dimensions, timeDimensions, grains }
   }
 
   // stx-strict-ignore-next-line document.getElementById
@@ -487,7 +489,10 @@
 
   choices.dimensions.forEach((entry) => {
     option(dimension, entry.model + '::' + entry.key, entry.label)
-    if (entry.type === 'date') option(time, entry.model + '::' + entry.key, entry.label)
+  })
+
+  choices.timeDimensions.forEach((entry) => {
+    option(time, entry.model + '::' + entry.key, entry.label)
   })
 
   choices.grains.forEach((value) => {
@@ -500,6 +505,12 @@
     panel.hidden = false
 
     const isNote = tile.dataset.kind === 'note'
+    // stx-strict-ignore-next-line document.getElementById
+    const panelKind = document.getElementById('rhq-panel-kind')
+    if (panelKind) {
+      const label = String(tile.dataset.kind || 'Block').replace(/_/g, ' ')
+      panelKind.textContent = label.charAt(0).toUpperCase() + label.slice(1)
+    }
     if (query) query.hidden = isNote
     if (bodyField) bodyField.hidden = !isNote
 

@@ -39,6 +39,7 @@ interface HeatmapProps {
 // JavaScript, which the component-library build needs.
 const { result, title, rowLabels } = withDefaults(defineProps<HeatmapProps>(), { rowLabels: [] })
 
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const list = Array.isArray(result?.series) ? result.series : []
 let max = 1
 for (const series of list) {
@@ -72,9 +73,13 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -91,8 +96,9 @@ const emptyMessage = 'No data in this range'
               <div
                 class="flex-1 h-6 border border-line rounded-sm heat-cell"
                 role="gridcell"
+                tabindex="0"
                 aria-label="{{ row.label }} {{ cell.when }}: {{ cell.value }}"
-                style="background: color-mix(in srgb, var(--series-1) {{ cell.opacity * 100 }}%, transparent)"
+                style="background: color-mix(in srgb, var(--series-1, #6860f2) {{ cell.opacity * 100 }}%, transparent)"
                 title="{{ cell.when }}: {{ cell.value }}"
               ></div>
             @endforeach
@@ -103,10 +109,10 @@ const emptyMessage = 'No data in this range'
       <div class="flex gap-2 items-center justify-end mt-1 text-subtle text-xs">
         <span>0</span>
         <div class="flex gap-0.5">
-          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1) 15%, transparent)"></div>
-          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1) 40%, transparent)"></div>
-          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1) 70%, transparent)"></div>
-          <div class="h-2.5 w-4 rounded-sm" style="background: var(--series-1)"></div>
+          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 15%, transparent)"></div>
+          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 40%, transparent)"></div>
+          <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 70%, transparent)"></div>
+          <div class="h-2.5 w-4 rounded-sm" style="background: var(--series-1, #6860f2)"></div>
         </div>
         <span class="num">{{ compact(max) }}</span>
       </div>
@@ -122,8 +128,9 @@ const emptyMessage = 'No data in this range'
   outline: 2px solid transparent;
 }
 
-.heat-cell:hover {
-  outline-color: var(--accent);
+.heat-cell:hover,
+.heat-cell:focus-visible {
+  outline-color: var(--accent, #3a4fd0);
 }
 
 @media (prefers-reduced-motion: reduce) {

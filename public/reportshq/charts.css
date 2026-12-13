@@ -1,211 +1,81 @@
-@scope (stacks-bar-chart){.chart-bar{transition:opacity 0.12s ease}.chart-bar:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-bar{transition:none}}}@scope (stacks-donut-chart){.donut-total{font-family:var(--mono);font-size:20px;font-weight:600;fill:var(--text)}.donut-caption{font-size:11px;fill:var(--text-3)}.chart-slice{transition:opacity 0.12s ease}.chart-slice:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-slice{transition:none}}}@scope (stacks-heatmap-chart){.heat-cell{transition:outline-color 0.12s ease;outline:2px solid transparent}.heat-cell:hover{outline-color:var(--accent)}@media (prefers-reduced-motion:reduce){.heat-cell{transition:none}}}@scope (stacks-line-chart){.chart-dot{opacity:0;transition:opacity 0.12s ease;pointer-events:none}.chart-dot-visible,.chart-hit:hover + .chart-dot,.chart-hit:focus + .chart-dot,.chart-hit:focus-visible + .chart-dot{opacity:1}@media (prefers-reduced-motion:reduce){.chart-dot{transition:none}}}
+@scope (stacks-bar-chart){.chart-bar{transition:opacity 0.12s ease}.chart-bar:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-bar{transition:none}}}@scope (stacks-donut-chart){.donut-total{font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:20px;font-weight:600;fill:var(--text,#14161c)}.donut-caption{font-size:11px;fill:var(--text-3,#6b7180)}.chart-slice{transition:opacity 0.12s ease}.chart-slice:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-slice{transition:none}}}@scope (stacks-heatmap-chart){.heat-cell{transition:outline-color 0.12s ease;outline:2px solid transparent}.heat-cell:hover,.heat-cell:focus-visible{outline-color:var(--accent,#3a4fd0)}@media (prefers-reduced-motion:reduce){.heat-cell{transition:none}}}@scope (stacks-line-chart){.chart-dot{opacity:0;transition:opacity 0.12s ease;pointer-events:none}.chart-dot-visible,.chart-hit:hover + .chart-dot,.chart-hit:focus + .chart-dot,.chart-hit:focus-visible + .chart-dot{opacity:1}@media (prefers-reduced-motion:reduce){.chart-dot{transition:none}}}
 
 /*
  * The chart components' own styles.
  *
- * These components are compiled to web components and shipped to applications
- * that have never heard of Crosswind: the Laravel package installs into Laravel
- * apps, and the bundle is dropped into pages with any stylesheet at all. Every
- * utility class the templates use therefore has to be defined here rather than
- * assumed.
- *
- * It is not only a portability question. Crosswind extracts utilities from
- * rendered HTML, and these elements render in the browser after that pass has
- * run, so even inside this application the classes were never emitted. The
- * symptom was a table whose value and share columns collided, which reads as a
- * markup bug and is a missing stylesheet.
- *
- * Scoped to the elements so nothing here can leak into a host page's own
- * layout. Colours come from the tokens the host sets, with fallbacks, so a page
- * that themes the charts still can and a page that does nothing still gets
- * something readable.
+ * Scoped to the custom elements so nothing leaks into a host page's layout.
+ * Colours read host design tokens through `var(--..., fallback)` so themed
+ * pages override them seamlessly and standalone consumers without Crosswind
+ * still render crisp, readable charts.
  */
 
-stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
-stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block {
+:is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
   --rhq-ink: var(--text, #14161c);
   --rhq-muted: var(--text-2, #4a4f5c);
   --rhq-subtle: var(--text-3, #6b7180);
   --rhq-line: var(--border, rgba(20, 22, 28, .12));
+  --rhq-grid: var(--grid, rgba(20, 22, 28, .08));
+  --rhq-panel: var(--panel, #ffffff);
+  --rhq-accent: var(--accent, #3a4fd0);
+  --rhq-mono: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 
   display: block;
   height: 100%;
   min-height: 0;
   font-variant-numeric: tabular-nums;
-}
 
-/* The wrapper every component opens with. A percentage height resolves against
-   a parent with a definite one, so without this the SVG falls back to its
-   natural size and a wide cell renders a chart taller than its card. */
-stacks-big-number > figure, stacks-bar-chart > figure, stacks-line-chart > figure,
-stacks-donut-chart > figure, stacks-table-chart > figure, stacks-funnel-chart > figure,
-stacks-heatmap-chart > figure, stacks-text-block > figure,
-stacks-big-number > div, stacks-text-block > div {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  margin: 0;
-}
+  & > figure, & > div {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+  }
 
-stacks-big-number :is(.flex), stacks-bar-chart :is(.flex), stacks-line-chart :is(.flex),
-stacks-donut-chart :is(.flex), stacks-table-chart :is(.flex), stacks-funnel-chart :is(.flex),
-stacks-heatmap-chart :is(.flex), stacks-text-block :is(.flex) { display: flex; }
+  & svg { width: 100%; height: auto; max-height: 100%; display: block; }
 
-stacks-big-number :is(.flex-col), stacks-bar-chart :is(.flex-col), stacks-line-chart :is(.flex-col),
-stacks-donut-chart :is(.flex-col), stacks-table-chart :is(.flex-col), stacks-funnel-chart :is(.flex-col),
-stacks-heatmap-chart :is(.flex-col), stacks-text-block :is(.flex-col) { flex-direction: column; }
+  /* Layout */
+  & .flex { display: flex; }
+  & .flex-col { flex-direction: column; }
+  & .flex-1 { flex: 1 1 0%; min-width: 0; min-height: 0; }
+  & .flex-wrap { flex-wrap: wrap; }
+  & .items-center { align-items: center; }
+  & .items-baseline { align-items: baseline; }
+  & .justify-center { justify-content: center; }
+  & .justify-between { justify-content: space-between; }
+  & .justify-end { justify-content: flex-end; }
+  & .shrink-0 { flex-shrink: 0; }
+  & .min-h-0 { min-height: 0; }
+  & .w-full { width: 100%; }
+  & .h-full { height: 100%; }
+  & .max-h-full { max-height: 100%; }
+  & .max-w-\[65ch\] { max-width: 65ch; }
+  & .overflow-hidden { overflow: hidden; }
+  & .overflow-auto { overflow: auto; }
+  & .list-none { list-style: none; margin: 0; padding: 0; }
 
-stacks-big-number :is(.flex-1), stacks-bar-chart :is(.flex-1), stacks-line-chart :is(.flex-1),
-stacks-donut-chart :is(.flex-1), stacks-table-chart :is(.flex-1), stacks-funnel-chart :is(.flex-1),
-stacks-heatmap-chart :is(.flex-1), stacks-text-block :is(.flex-1) { flex: 1 1 0%; min-height: 0; }
-
-stacks-big-number :is(.flex-wrap), stacks-donut-chart :is(.flex-wrap),
-stacks-funnel-chart :is(.flex-wrap), stacks-bar-chart :is(.flex-wrap),
-stacks-line-chart :is(.flex-wrap) { flex-wrap: wrap; }
-
-stacks-big-number :is(.items-center), stacks-bar-chart :is(.items-center), stacks-line-chart :is(.items-center),
-stacks-donut-chart :is(.items-center), stacks-table-chart :is(.items-center), stacks-funnel-chart :is(.items-center),
-stacks-heatmap-chart :is(.items-center), stacks-text-block :is(.items-center) { align-items: center; }
-
-stacks-funnel-chart :is(.items-baseline), stacks-big-number :is(.items-baseline),
-stacks-table-chart :is(.items-baseline) { align-items: baseline; }
-
-stacks-big-number :is(.justify-center), stacks-bar-chart :is(.justify-center),
-stacks-line-chart :is(.justify-center), stacks-donut-chart :is(.justify-center),
-stacks-table-chart :is(.justify-center), stacks-funnel-chart :is(.justify-center),
-stacks-heatmap-chart :is(.justify-center), stacks-text-block :is(.justify-center) { justify-content: center; }
-
-stacks-funnel-chart :is(.justify-between), stacks-table-chart :is(.justify-between),
-stacks-heatmap-chart :is(.justify-between) { justify-content: space-between; }
-stacks-heatmap-chart :is(.justify-end), stacks-funnel-chart :is(.justify-end) { justify-content: flex-end; }
-
-/* Spacing. The gap and padding scale the templates actually reference, and
-   nothing else: an unused rule in a shipped bundle is dead weight in somebody
-   else's page. */
-stacks-big-number :is(.gap-0\.5), stacks-donut-chart :is(.gap-0\.5), stacks-funnel-chart :is(.gap-0\.5) { gap: .125rem; }
-stacks-big-number :is(.gap-1), stacks-donut-chart :is(.gap-1), stacks-funnel-chart :is(.gap-1),
-stacks-bar-chart :is(.gap-1), stacks-line-chart :is(.gap-1), stacks-heatmap-chart :is(.gap-1) { gap: .25rem; }
-stacks-big-number :is(.gap-1\.5), stacks-donut-chart :is(.gap-1\.5), stacks-funnel-chart :is(.gap-1\.5),
-stacks-bar-chart :is(.gap-1\.5), stacks-line-chart :is(.gap-1\.5) { gap: .375rem; }
-stacks-big-number :is(.gap-2), stacks-donut-chart :is(.gap-2), stacks-funnel-chart :is(.gap-2),
-stacks-table-chart :is(.gap-2), stacks-heatmap-chart :is(.gap-2) { gap: .5rem; }
-stacks-donut-chart :is(.gap-3), stacks-funnel-chart :is(.gap-3), stacks-bar-chart :is(.gap-3) { gap: .75rem; }
-stacks-donut-chart :is(.gap-x-4), stacks-funnel-chart :is(.gap-x-4), stacks-bar-chart :is(.gap-x-4),
-stacks-line-chart :is(.gap-x-4) { column-gap: 1rem; }
-stacks-donut-chart :is(.gap-y-1), stacks-funnel-chart :is(.gap-y-1), stacks-bar-chart :is(.gap-y-1),
-stacks-line-chart :is(.gap-y-1) { row-gap: .25rem; }
-
-stacks-table-chart :is(.pr-3), stacks-funnel-chart :is(.pr-3) { padding-right: .75rem; }
-stacks-table-chart :is(.pl-3), stacks-funnel-chart :is(.pl-3) { padding-left: .75rem; }
-stacks-table-chart :is(.px-3), stacks-funnel-chart :is(.px-3) { padding-left: .75rem; padding-right: .75rem; }
-stacks-table-chart :is(.py-1), stacks-funnel-chart :is(.py-1) { padding-top: .25rem; padding-bottom: .25rem; }
-stacks-table-chart :is(.py-2), stacks-funnel-chart :is(.py-2) { padding-top: .5rem; padding-bottom: .5rem; }
-stacks-table-chart :is(.pt-3), stacks-funnel-chart :is(.pt-3) { padding-top: .75rem; }
-stacks-big-number :is(.py-8), stacks-donut-chart :is(.py-8), stacks-funnel-chart :is(.py-8),
-stacks-bar-chart :is(.py-8), stacks-line-chart :is(.py-8), stacks-table-chart :is(.py-8),
-stacks-heatmap-chart :is(.py-8) { padding-top: 2rem; padding-bottom: 2rem; }
-
-stacks-big-number :is(.mt-1), stacks-donut-chart :is(.mt-1), stacks-funnel-chart :is(.mt-1),
-stacks-text-block :is(.mt-1), stacks-heatmap-chart :is(.mt-1) { margin-top: .25rem; }
-stacks-big-number :is(.mt-2), stacks-donut-chart :is(.mt-2), stacks-funnel-chart :is(.mt-2) { margin-top: .5rem; }
-stacks-donut-chart :is(.mt-3), stacks-funnel-chart :is(.mt-3), stacks-bar-chart :is(.mt-3),
-stacks-line-chart :is(.mt-3), stacks-heatmap-chart :is(.mt-3) { margin-top: .75rem; }
-stacks-big-number :is(.mb-1), stacks-text-block :is(.mb-1) { margin-bottom: .25rem; }
-stacks-big-number :is(.mb-3), stacks-bar-chart :is(.mb-3), stacks-line-chart :is(.mb-3),
-stacks-donut-chart :is(.mb-3), stacks-table-chart :is(.mb-3), stacks-funnel-chart :is(.mb-3),
-stacks-heatmap-chart :is(.mb-3), stacks-text-block :is(.mb-3) { margin-bottom: .75rem; }
-stacks-big-number :is(.m-0), stacks-text-block :is(.m-0) { margin: 0; }
-
-/* Type. The numbers are tabular so a column of them lines up, which is most of
-   why a table reads as a table. */
-stacks-big-number :is(.text-2xl),
-stacks-big-number .rhq-big-value { font-size: 1.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
-stacks-big-number :is(.text-sm), stacks-bar-chart :is(.text-sm), stacks-line-chart :is(.text-sm),
-stacks-donut-chart :is(.text-sm), stacks-table-chart :is(.text-sm), stacks-funnel-chart :is(.text-sm),
-stacks-heatmap-chart :is(.text-sm), stacks-text-block :is(.text-sm) { font-size: .875rem; line-height: 1.45; }
-stacks-big-number :is(.text-xs), stacks-bar-chart :is(.text-xs), stacks-line-chart :is(.text-xs),
-stacks-donut-chart :is(.text-xs), stacks-table-chart :is(.text-xs), stacks-funnel-chart :is(.text-xs),
-stacks-heatmap-chart :is(.text-xs), stacks-text-block :is(.text-xs) { font-size: .75rem; line-height: 1.4; }
-
-stacks-big-number :is(.font-semibold) { font-weight: 600; }
-stacks-big-number :is(.font-medium), stacks-bar-chart :is(.font-medium), stacks-line-chart :is(.font-medium),
-stacks-donut-chart :is(.font-medium), stacks-table-chart :is(.font-medium), stacks-funnel-chart :is(.font-medium),
-stacks-heatmap-chart :is(.font-medium), stacks-text-block :is(.font-medium) { font-weight: 500; }
-stacks-big-number :is(.tracking-tight) { letter-spacing: -.015em; }
-stacks-text-block :is(.leading-relaxed) { line-height: 1.65; }
-
-stacks-big-number :is(.text-ink), stacks-bar-chart :is(.text-ink), stacks-line-chart :is(.text-ink),
-stacks-donut-chart :is(.text-ink), stacks-table-chart :is(.text-ink), stacks-funnel-chart :is(.text-ink),
-stacks-heatmap-chart :is(.text-ink), stacks-text-block :is(.text-ink) { color: var(--rhq-ink); }
-stacks-big-number :is(.text-muted), stacks-bar-chart :is(.text-muted), stacks-line-chart :is(.text-muted),
-stacks-donut-chart :is(.text-muted), stacks-table-chart :is(.text-muted), stacks-funnel-chart :is(.text-muted),
-stacks-heatmap-chart :is(.text-muted), stacks-text-block :is(.text-muted) { color: var(--rhq-muted); }
-stacks-big-number :is(.text-subtle), stacks-bar-chart :is(.text-subtle), stacks-line-chart :is(.text-subtle),
-stacks-donut-chart :is(.text-subtle), stacks-table-chart :is(.text-subtle), stacks-funnel-chart :is(.text-subtle),
-stacks-heatmap-chart :is(.text-subtle), stacks-text-block :is(.text-subtle) { color: var(--rhq-subtle); }
-
-stacks-table-chart :is(.text-right), stacks-funnel-chart :is(.text-right) { text-align: right; }
-stacks-table-chart :is(.text-left) { text-align: left; }
-stacks-big-number :is(.text-center), stacks-donut-chart :is(.text-center), stacks-funnel-chart :is(.text-center),
-stacks-bar-chart :is(.text-center), stacks-line-chart :is(.text-center), stacks-table-chart :is(.text-center),
-stacks-heatmap-chart :is(.text-center) { text-align: center; }
-
-/* Table mechanics. Without these the header and body columns disagree and the
-   value and share columns run together. */
-stacks-table-chart table { width: 100%; border-collapse: collapse; }
-stacks-table-chart :is(.border-collapse) { border-collapse: collapse; }
-stacks-table-chart :is(.border-b) { border-bottom: 1px solid var(--rhq-line); }
-stacks-table-chart :is(.border-t), stacks-funnel-chart :is(.border-t) { border-top: 1px solid var(--rhq-line); }
-stacks-table-chart :is(.border-line), stacks-funnel-chart :is(.border-line) { border-color: var(--rhq-line); }
-stacks-table-chart :is(.last\:border-0):last-child { border: 0; }
-stacks-table-chart :is(.overflow-auto) { overflow: auto; }
-stacks-table-chart :is(.truncate), stacks-funnel-chart :is(.truncate), stacks-donut-chart :is(.truncate) {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-stacks-table-chart :is(.w-24) { width: 6rem; }
-stacks-table-chart :is(.list-none), stacks-donut-chart :is(.list-none), stacks-funnel-chart :is(.list-none),
-stacks-bar-chart :is(.list-none), stacks-line-chart :is(.list-none) { list-style: none; margin: 0; padding: 0; }
-
-/* Swatches and icons. */
-stacks-donut-chart :is(.w-2\.5), stacks-funnel-chart :is(.w-2\.5), stacks-bar-chart :is(.w-2\.5),
-stacks-line-chart :is(.w-2\.5) { width: .625rem; }
-stacks-donut-chart :is(.h-2\.5), stacks-funnel-chart :is(.h-2\.5), stacks-bar-chart :is(.h-2\.5),
-stacks-line-chart :is(.h-2\.5) { height: .625rem; }
-stacks-donut-chart :is(.rounded-full), stacks-funnel-chart :is(.rounded-full), stacks-bar-chart :is(.rounded-full),
-stacks-line-chart :is(.rounded-full) { border-radius: 9999px; }
-stacks-funnel-chart :is(.rounded-sm) { border-radius: .25rem; }
-stacks-donut-chart :is(.shrink-0), stacks-funnel-chart :is(.shrink-0), stacks-bar-chart :is(.shrink-0),
-stacks-line-chart :is(.shrink-0) { flex-shrink: 0; }
-
-stacks-big-number :is(.w-full), stacks-bar-chart :is(.w-full), stacks-line-chart :is(.w-full),
-stacks-donut-chart :is(.w-full), stacks-table-chart :is(.w-full), stacks-funnel-chart :is(.w-full),
-stacks-heatmap-chart :is(.w-full) { width: 100%; }
-stacks-big-number :is(.h-full), stacks-bar-chart :is(.h-full), stacks-line-chart :is(.h-full),
-stacks-donut-chart :is(.h-full), stacks-table-chart :is(.h-full), stacks-funnel-chart :is(.h-full),
-stacks-heatmap-chart :is(.h-full), stacks-text-block :is(.h-full) { height: 100%; }
-stacks-big-number :is(.min-h-0), stacks-bar-chart :is(.min-h-0), stacks-line-chart :is(.min-h-0),
-stacks-donut-chart :is(.min-h-0), stacks-table-chart :is(.min-h-0) { min-height: 0; }
-stacks-donut-chart :is(.max-h-full), stacks-bar-chart :is(.max-h-full), stacks-line-chart :is(.max-h-full),
-stacks-funnel-chart :is(.max-h-full), stacks-heatmap-chart :is(.max-h-full) { max-height: 100%; }
-stacks-text-block :is(.max-w-\[65ch\]) { max-width: 65ch; }
-stacks-donut-chart :is(.overflow-hidden), stacks-bar-chart :is(.overflow-hidden),
-stacks-line-chart :is(.overflow-hidden) { overflow: hidden; }
-
-/* An SVG sizes to its box, never past it. */
-stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
-stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
-
-/*
- * The rest, written against every element at once.
- *
- * The rules above name each element individually, which is verbose and, worse,
- * easy to get wrong by omission: `h-6` was defined for nothing, so the heatmap
- * cells had no height and drew as a hairline. The grouped form below is how the
- * remainder is written, and how anything new should be added.
- */
-:is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
-    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+  /* Spacing & sizing */
+  & .gap-0\.5 { gap: .125rem; }
+  & .gap-1 { gap: .25rem; }
+  & .gap-1\.5 { gap: .375rem; }
+  & .gap-2 { gap: .5rem; }
+  & .gap-3 { gap: .75rem; }
+  & .gap-x-4 { column-gap: 1rem; }
+  & .gap-y-1 { row-gap: .25rem; }
+  & .pr-3 { padding-right: .75rem; }
+  & .pl-3 { padding-left: .75rem; }
+  & .px-3 { padding-left: .75rem; padding-right: .75rem; }
+  & .py-1 { padding-top: .25rem; padding-bottom: .25rem; }
+  & .py-2 { padding-top: .5rem; padding-bottom: .5rem; }
+  & .pt-3 { padding-top: .75rem; }
+  & .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+  & .mt-1 { margin-top: .25rem; }
+  & .mt-2 { margin-top: .5rem; }
+  & .mt-3 { margin-top: .75rem; }
+  & .mb-1 { margin-bottom: .25rem; }
+  & .mb-3 { margin-bottom: .75rem; }
+  & .m-0 { margin: 0; }
   & .h-2\.5 { height: .625rem; }
   & .h-4 { height: 1rem; }
   & .h-5 { height: 1.25rem; }
@@ -215,63 +85,50 @@ stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; m
   & .w-5 { width: 1.25rem; }
   & .w-6 { width: 1.5rem; }
   & .w-24 { width: 6rem; }
-  & .gap-0\.5 { gap: .125rem; }
-  & .gap-1 { gap: .25rem; }
-  & .gap-2 { gap: .5rem; }
-  & .gap-3 { gap: .75rem; }
-  & .pt-3 { padding-top: .75rem; }
-  & .border { border: 1px solid var(--rhq-line); }
-  & .border-t { border-top: 1px solid var(--rhq-line); }
-  & .border-line { border-color: var(--rhq-line); }
-  & .rounded-sm { border-radius: .25rem; }
-  & .rounded-full { border-radius: 9999px; }
-  & .flex-1 { flex: 1 1 0%; min-width: 0; }
-  & .min-h-0 { min-height: 0; }
-  & .shrink-0 { flex-shrink: 0; }
-  & .justify-end { justify-content: flex-end; }
-  & .justify-between { justify-content: space-between; }
-  & .items-center { align-items: center; }
-  & .text-center { text-align: center; }
-  & .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .mt-1 { margin-top: .25rem; }
 
-  /* Axis tick labels inside SVG charts. */
-  & .chart-tick {
-    fill: var(--rhq-subtle);
-    font-size: 11px;
-    font-family: inherit;
-  }
-
-  /* The icon font's glyphs come from the host. A missing icon should leave a
-     gap rather than a broken-image box, since the empty state around it is
-     already saying what happened in words. */
-  & .icon, & [class*='i-hugeicons-'] { display: inline-block; }
-}
-
-/* A heatmap cell has to have a height of its own: it is a coloured box, so
-   with none it is a hairline, which reads as no data rather than as a
-   stylesheet gap. */
-stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
-
-:is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
-    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
-  /* The track a funnel bar sits in. Without it the bar floats with no sense of
-     what it is a fraction of. */
-  & .bg-canvas { background: var(--bg, #f6f5f3); }
-
-  /* A headline number is smaller on a narrow screen, because at 30px a
-     formatted currency total is wider than a block on a 375px viewport, and
-     half a number is worse than a small one. */
-  @media (min-width: 640px) {
-    & .sm\:text-3xl { font-size: 1.875rem; line-height: 1.1; }
-  }
-
-  /* The direction a number moved. Interpolated into the template as `tone`, so
-     these never appear as literal classes in the markup and an extractor
-     scanning for them finds nothing. */
+  /* Typography */
+  & .text-2xl, & .rhq-big-value { font-size: 1.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
+  & .text-sm { font-size: .875rem; line-height: 1.45; }
+  & .text-xs { font-size: .75rem; line-height: 1.4; }
+  & .font-semibold { font-weight: 600; }
+  & .font-medium { font-weight: 500; }
+  & .tracking-tight { letter-spacing: -.015em; }
+  & .leading-relaxed { line-height: 1.65; }
+  & .text-ink { color: var(--rhq-ink); }
+  & .text-muted { color: var(--rhq-muted); }
+  & .text-subtle { color: var(--rhq-subtle); }
   & .text-pos { color: var(--pos, #15803d); }
   & .text-neg { color: var(--neg, #be123c); }
+  & .text-right { text-align: right; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Borders, surfaces & tables */
+  & table { width: 100%; border-collapse: collapse; }
+  & .border-collapse { border-collapse: collapse; }
+  & .border { border: 1px solid var(--rhq-line); }
+  & .border-b { border-bottom: 1px solid var(--rhq-line); }
+  & .border-t { border-top: 1px solid var(--rhq-line); }
+  & .border-line { border-color: var(--rhq-line); }
+  & .last\:border-0:last-child { border: 0; }
+  & .rounded-sm { border-radius: .25rem; }
+  & .rounded-full { border-radius: 9999px; }
+  & .bg-canvas { background: var(--bg, #f6f5f3); }
+
+  /* Axis ticks & icons */
+  & .chart-tick { fill: var(--rhq-subtle); font-size: 11px; font-family: inherit; }
+  & .icon, & [class*='i-hugeicons-'] { display: inline-block; }
+
+  @media (min-width: 640px) {
+    & .sm\:text-3xl, & .rhq-big-value { font-size: 1.875rem; line-height: 1.1; }
+  }
 }
+
+stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
+stacks-heatmap-chart .heat-cell:focus-visible { outline-color: var(--rhq-accent); }
+stacks-bar-chart .chart-bar:focus-visible,
+stacks-donut-chart .chart-slice:focus-visible { opacity: 0.82; outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
 
 @media print {
   .rhq-palette, .rhq-panel, .rhq-actions, .rhq-downloads, .rhq-resize, .rhq-remove {
@@ -306,7 +163,6 @@ stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block
 stacks-big-number > div, stacks-text-block > div { display: flex; flex-direction: column; justify-content: center; height: 100%; }
 stacks-big-number p, stacks-text-block p { margin: 0; }
 stacks-big-number p + p { margin-top: 0.35rem; }
-stacks-big-number .rhq-big-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
 stacks-big-number .text-muted, stacks-text-block .text-muted { font-size: 0.8rem; color: var(--text-3, #6b7180); }
 stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
 stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
@@ -373,3 +229,43 @@ stacks-funnel-chart > div, stacks-table-chart > div, stacks-heatmap-chart > div 
   border-radius: 12px; margin-top: 1.25rem; }
 .rhq-empty-page h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--text, #14161c); }
 .rhq-empty-page p { margin: .35rem 0 0; font-size: .875rem; color: var(--text-3, #6b7180); }
+
+/* Standalone package views (reports index, single report, and builder panel). */
+.rhq { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem; color: var(--text, #14161c); }
+.rhq-header h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; }
+.rhq-lede { margin: .45rem 0 0; font-size: .95rem; color: var(--text-2, #4a4f5c); }
+.rhq-meta { margin: .65rem 0 0; font-size: .82rem; color: var(--text-3, #6b7180); display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.rhq-meta a { color: var(--accent, #3a4fd0); text-decoration: none; }
+.rhq-meta a:hover { text-decoration: underline; }
+.rhq-license { margin-top: 2rem; font-size: .8rem; color: var(--text-3, #6b7180); }
+
+.rhq-list { list-style: none; margin: 1.75rem 0 0; padding: 0; border-top: 1px solid var(--border, rgba(20,22,28,.12)); }
+.rhq-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--border, rgba(20,22,28,.12)); }
+.rhq-list a { display: flex; flex-direction: column; gap: .2rem; text-decoration: none; color: inherit; min-width: 0; }
+.rhq-list-name { font-size: .95rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-list a:hover .rhq-list-name { color: var(--accent, #3a4fd0); }
+.rhq-list-desc { font-size: .85rem; color: var(--text-3, #6b7180); }
+
+.rhq-refusal, .rhq-error { margin: 0; display: flex; flex-direction: column; justify-content: center; height: 100%; }
+.rhq-refusal-title { margin: 0; font-size: .85rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-refusal-body { margin: .35rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--text-3, #6b7180); }
+
+.rhq-builder-workspace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.25rem; align-items: start; }
+.rhq-panel { width: 19rem; padding: 1rem; margin-top: 2rem; border-radius: 12px; background: var(--panel, #fff);
+  border: 1px solid var(--border, rgba(20,22,28,.12)); display: flex; flex-direction: column; gap: .85rem; }
+.rhq-panel[hidden] { display: none; }
+.rhq-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.rhq-panel-title { margin: 0; font-size: .95rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-panel-close { padding: .2rem .5rem; font-size: .78rem; border-radius: .4rem; border: 1px solid var(--border, rgba(20,22,28,.12));
+  background: transparent; color: var(--text-2, #4a4f5c); cursor: pointer; }
+.rhq-panel-close:hover { color: var(--text, #14161c); }
+.rhq-query { display: flex; flex-direction: column; gap: .75rem; }
+.rhq-query[hidden] { display: none; }
+.rhq-field { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--text-2, #4a4f5c); }
+.rhq-field[hidden] { display: none; }
+.rhq-field input, .rhq-field textarea, .rhq-field select { width: 100%; padding: .45rem .6rem; font-size: .85rem;
+  border-radius: .45rem; border: 1px solid var(--border, rgba(20,22,28,.12)); background: var(--bg, #f6f5f3); color: var(--text, #14161c); }
+.rhq-button-danger { margin-top: .25rem; padding: .5rem .75rem; font-size: .82rem; font-weight: 500; border-radius: .5rem;
+  border: 1px solid var(--neg, #b8336a); background: transparent; color: var(--neg, #b8336a); cursor: pointer; }
+.rhq-button-danger:hover { background: var(--neg, #b8336a); color: #fff; }
+@media (max-width: 900px) { .rhq-builder-workspace { grid-template-columns: 1fr; } .rhq-panel { width: auto; margin-top: 0; } }

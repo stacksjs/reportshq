@@ -55,6 +55,7 @@ interface TableChartProps {
 
 const { result, title, label } = withDefaults(defineProps<TableChartProps>(), { label: 'Series' })
 
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const list = Array.isArray(result?.series) ? result.series : []
 const total = list.reduce((sum: number, series: any) => sum + (Number.isFinite(series.total) ? series.total : 0), 0)
 const rows = list
@@ -81,9 +82,13 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -93,9 +98,9 @@ const emptyMessage = 'No data in this range'
       <table class="w-full text-sm border-collapse">
         <thead>
           <tr class="text-left border-b border-line">
-            <th class="pr-3 py-2 font-medium text-subtle text-xs">{{ label }}</th>
-            <th class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>
-            <th class="pl-3 py-2 font-medium text-right text-subtle text-xs">Share</th>
+            <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">{{ label }}</th>
+            <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>
+            <th scope="col" class="pl-3 py-2 font-medium text-right text-subtle text-xs">Share</th>
           </tr>
         </thead>
         <tbody>

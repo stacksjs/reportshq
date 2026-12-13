@@ -40,7 +40,8 @@ const { result, title } = defineProps<FunnelChartProps>()
  * at all. Both halves were invisible to the unit tests, which assert numbers
  * and never look at what a component draws.
  */
-const raw = (result.series ?? []).map((series: any) => ({
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
+const raw = (Array.isArray(result?.series) ? result.series : []).map((series: any) => ({
   name: series.key,
   value: series.total ?? 0,
 }))
@@ -78,9 +79,13 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>

@@ -48,6 +48,7 @@ const { result, title, variant, height } = withDefaults(
   { variant: 'line', height: DEFAULT_HEIGHT },
 )
 
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
 const box = { ...DEFAULT_BOX, height: height ?? DEFAULT_HEIGHT }
 const plot = plotArea(safeResult, box)
@@ -82,9 +83,13 @@ const emptyMessage = 'No data in this range'
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
 
-    @if (empty)
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
+        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -93,7 +98,7 @@ const emptyMessage = 'No data in this range'
     <svg
       viewBox="0 0 {{ box.width }} {{ box.height }}"
       class="h-full w-full chart"
-      role="img"
+      role="graphics-document"
       aria-label="{{ title ?? 'Time series' }}"
     >
       {{-- Gridlines sit under the data and never compete with it. --}}
@@ -101,7 +106,7 @@ const emptyMessage = 'No data in this range'
         <line
           x1="{{ box.left }}" x2="{{ box.width - box.right }}"
           y1="{{ tick.y }}" y2="{{ tick.y }}"
-          stroke="var(--grid)" stroke-width="1"
+          stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1"
         />
         <text
           x="{{ box.left - 8 }}" y="{{ tick.y + 4 }}"
@@ -150,7 +155,7 @@ const emptyMessage = 'No data in this range'
           <circle
             cx="{{ point.cx }}" cy="{{ point.cy }}" r="4"
             fill="{{ entry.color }}"
-            stroke="var(--panel)"
+            stroke="var(--panel, #ffffff)"
             stroke-width="2"
             class="chart-dot {{ entry.singlePoint ? 'chart-dot-visible' : '' }}"
           />
