@@ -15,6 +15,8 @@
  * the handing over of a licence, and a limiter that is unavailable is not a
  * reason to accept unlimited guesses.
  */
+import type { StorageProvider } from 'ts-rate-limiter'
+import { sharedRateLimitStorage } from '@stacksjs/router'
 import { MemoryStorage, RateLimiter } from 'ts-rate-limiter'
 
 const WINDOW_MS = 60_000
@@ -28,26 +30,40 @@ export interface ConnectDecision {
   retryAfter: number
 }
 
-function makeLimiter(maxRequests: number): RateLimiter {
+export type ConnectStep = 'start' | 'poll' | 'approve'
+
+type ConnectLimiters = Record<ConnectStep, RateLimiter>
+
+let limitersPromise: Promise<ConnectLimiters> | undefined
+
+function makeLimiter(maxRequests: number, storage: StorageProvider): RateLimiter {
   return new RateLimiter({
     windowMs: WINDOW_MS,
     maxRequests,
     algorithm: 'sliding-window',
-    storage: new MemoryStorage({ enableAutoCleanup: true }),
+    storage,
   })
 }
 
-const limiters = {
-  start: makeLimiter(START_LIMIT),
-  poll: makeLimiter(POLL_LIMIT),
-  approve: makeLimiter(APPROVE_LIMIT),
+async function getLimiters(): Promise<ConnectLimiters> {
+  if (!limitersPromise) {
+    limitersPromise = (async () => {
+      const shared = await sharedRateLimitStorage().catch(() => null)
+      const storage = shared ?? new MemoryStorage({ enableAutoCleanup: true })
+      return {
+        start: makeLimiter(START_LIMIT, storage),
+        poll: makeLimiter(POLL_LIMIT, storage),
+        approve: makeLimiter(APPROVE_LIMIT, storage),
+      }
+    })()
+  }
+  return await limitersPromise
 }
-
-export type ConnectStep = keyof typeof limiters
 
 /** Charge one request against a step's window. `who` is an address, or a user id for approve. */
 export async function checkConnectLimit(step: ConnectStep, who: string | number): Promise<ConnectDecision> {
   try {
+    const limiters = await getLimiters()
     const result = await limiters[step].consume(`hq-${step}:${who}`)
     if (result.allowed)
       return { ok: true, retryAfter: 0 }
@@ -60,5 +76,6 @@ export async function checkConnectLimit(step: ConnectStep, who: string | number)
 
 /** Clear one caller's window. Tests only. */
 export async function resetConnectLimit(step: ConnectStep, who: string | number): Promise<void> {
+  const limiters = await getLimiters()
   await limiters[step].reset(`hq-${step}:${who}`)
 }

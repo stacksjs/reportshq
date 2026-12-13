@@ -99,5 +99,10 @@ export function sameOrigin(request: { headers?: { get?: (name: string) => string
     }
   }
 
+  // Browser requests carrying cookies without Origin, Referer, or Fetch
+  // Metadata fail closed so cross-site POSTs that strip headers cannot ride a session.
+  if (!fetchSite && request.headers?.get?.('cookie')?.trim())
+    return false
+
   return true
 }

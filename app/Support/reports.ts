@@ -47,15 +47,18 @@ const store: ReportStore = {
 }
 
 let cachedDialect: ReportDialect | undefined
+let cachedTimezone: string | undefined
 let cachedRunner: Runner | undefined
 let cachedHandlers: Handlers | undefined
 
 function ensureBuilt(): { runner: Runner, handlers: Handlers } {
   const dialect = resolveDialect()
-  if (!cachedHandlers || !cachedRunner || cachedDialect !== dialect) {
+  const timezone = resolveTimezone()
+  if (!cachedHandlers || !cachedRunner || cachedDialect !== dialect || cachedTimezone !== timezone) {
     cachedDialect = dialect
+    cachedTimezone = timezone
     cachedRunner = new Runner(new Compiler(registry, db as any, dialect))
-    cachedHandlers = createHandlers(store, cachedRunner, registry, resolveTimezone())
+    cachedHandlers = createHandlers(store, cachedRunner, registry, timezone)
   }
   return { runner: cachedRunner, handlers: cachedHandlers }
 }

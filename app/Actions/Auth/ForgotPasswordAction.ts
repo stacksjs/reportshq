@@ -2,8 +2,10 @@ import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
+import { readBody } from '../../Support/http'
 import { checkForgotLimits, clientAddress } from '../../Support/signin-limits'
-import { readBody } from '../Hq/shared'
+
+const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
 export default new Action({
   name: 'ForgotPasswordAction',
@@ -17,13 +19,13 @@ export default new Action({
     const sent = { message: 'If that email has an account, a reset link is on its way.' }
 
     if (!email || !email.includes('@'))
-      return response.json(sent)
+      return response.json(sent, { status: 200, headers: NO_STORE_HEADERS })
 
     const limit = await checkForgotLimits(email, clientAddress(request as any))
     if (!limit.ok) {
       return response.json(
         { message: 'Too many attempts. Try again in a moment.' },
-        { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } },
+        { status: 429, headers: { ...NO_STORE_HEADERS, 'Retry-After': String(limit.retryAfter) } },
       )
     }
 
@@ -35,6 +37,6 @@ export default new Action({
         log.error(`[auth] password reset send failed: ${error instanceof Error ? error.message : String(error)}`)
       })
 
-    return response.json(sent)
+    return response.json(sent, { status: 200, headers: NO_STORE_HEADERS })
   },
 })

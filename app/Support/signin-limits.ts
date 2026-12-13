@@ -1,23 +1,14 @@
 /**
- * Brute-force control on sign-in.
+ * Brute-force control on sign-in, forgot-password, and password-reset endpoints.
  *
- * Separate from the ingest limiter in app/Events/limits.ts, and deliberately
- * the opposite shape in the one way that matters: **this one fails closed.**
- * Ingest fails open because refusing a customer's data over our own broken
- * counter is worse than letting a bounded batch through. Here the thing behind
- * the counter is everybody's password, and a limiter that is unavailable is not
- * a reason to start accepting unlimited guesses.
+ * Fails closed: what sits behind these counters is account credentials, and an
+ * unavailable limiter must not start accepting unlimited guesses.
  *
- * Two windows, because they answer different questions. Per-identifier stops
- * somebody working through a password list against one account. Per-address
- * stops the same list being sprayed across many accounts, which the
- * per-identifier window would not notice at all: one guess per account looks
- * like a hundred people mistyping.
- *
- * The email is hashed into the key rather than stored raw, so the limiter's
- * memory is not a list of who has tried to sign in.
+ * Per-address is checked BEFORE per-identifier so an already-throttled IP
+ * cannot burn a victim's per-email budget and lock them out.
  */
-import { clientAddress as resolveRouterClientAddress } from '@stacksjs/router'
+import type { StorageProvider } from 'ts-rate-limiter'
+import { clientAddress as resolveRouterClientAddress, sharedRateLimitStorage } from '@stacksjs/router'
 import { MemoryStorage, RateLimiter } from 'ts-rate-limiter'
 
 /** Attempts per window against one email address. */
@@ -32,19 +23,43 @@ export interface SigninDecision {
   retryAfter: number
 }
 
-function makeLimiter(maxRequests: number): RateLimiter {
+interface LimiterSet {
+  identifier: RateLimiter
+  forgotIdentifier: RateLimiter
+  resetIdentifier: RateLimiter
+  address: RateLimiter
+  forgotAddress: RateLimiter
+  resetAddress: RateLimiter
+}
+
+let limitersPromise: Promise<LimiterSet> | undefined
+
+function makeLimiter(maxRequests: number, storage: StorageProvider): RateLimiter {
   return new RateLimiter({
     windowMs: WINDOW_MS,
     maxRequests,
     algorithm: 'sliding-window',
-    storage: new MemoryStorage({ enableAutoCleanup: true }),
+    storage,
   })
 }
 
-const identifierLimiter = makeLimiter(IDENTIFIER_LIMIT)
-const forgotIdentifierLimiter = makeLimiter(IDENTIFIER_LIMIT)
-const addressLimiter = makeLimiter(ADDRESS_LIMIT)
-const forgotAddressLimiter = makeLimiter(ADDRESS_LIMIT)
+async function getLimiters(): Promise<LimiterSet> {
+  if (!limitersPromise) {
+    limitersPromise = (async () => {
+      const shared = await sharedRateLimitStorage().catch(() => null)
+      const storage = shared ?? new MemoryStorage({ enableAutoCleanup: true })
+      return {
+        identifier: makeLimiter(IDENTIFIER_LIMIT, storage),
+        forgotIdentifier: makeLimiter(IDENTIFIER_LIMIT, storage),
+        resetIdentifier: makeLimiter(IDENTIFIER_LIMIT, storage),
+        address: makeLimiter(ADDRESS_LIMIT, storage),
+        forgotAddress: makeLimiter(ADDRESS_LIMIT, storage),
+        resetAddress: makeLimiter(ADDRESS_LIMIT, storage),
+      }
+    })()
+  }
+  return await limitersPromise
+}
 
 /** A stable key for an email that is not the email. */
 function identifierKey(email: string): string {
@@ -65,7 +80,8 @@ export async function checkSigninAddressLimit(ip: string): Promise<SigninDecisio
   if (!ip)
     return { ok: true, retryAfter: 0 }
   try {
-    const address = await addressLimiter.consume(`signin-ip:${ip}`)
+    const limiters = await getLimiters()
+    const address = await limiters.address.consume(`signin-ip:${ip}`)
     if (!address.allowed)
       return { ok: false, retryAfter: retryAfterFrom(address.resetTime) }
     return { ok: true, retryAfter: 0 }
@@ -78,27 +94,25 @@ export async function checkSigninAddressLimit(ip: string): Promise<SigninDecisio
 /**
  * Charge one sign-in attempt.
  *
- * Called before the password is checked, so a wrong guess and a right one cost
- * the same. Charging only failures would let an attacker probe indefinitely as
- * long as they occasionally guessed right, and it leaks which guesses were
- * close through timing.
+ * Checks per-address first so a throttled IP cannot lock out victim accounts
+ * by draining their per-identifier budget.
  */
 export async function checkSigninLimits(email: string, ip: string): Promise<SigninDecision> {
   try {
-    const identifier = await identifierLimiter.consume(`signin:${identifierKey(email)}`)
-    if (!identifier.allowed)
-      return { ok: false, retryAfter: retryAfterFrom(identifier.resetTime) }
-
+    const limiters = await getLimiters()
     if (ip) {
-      const address = await addressLimiter.consume(`signin-ip:${ip}`)
+      const address = await limiters.address.consume(`signin-ip:${ip}`)
       if (!address.allowed)
         return { ok: false, retryAfter: retryAfterFrom(address.resetTime) }
     }
 
+    const identifier = await limiters.identifier.consume(`signin:${identifierKey(email)}`)
+    if (!identifier.allowed)
+      return { ok: false, retryAfter: retryAfterFrom(identifier.resetTime) }
+
     return { ok: true, retryAfter: 0 }
   }
   catch {
-    // Closed, unlike ingest. See the note at the top of this file.
     return { ok: false, retryAfter: 30 }
   }
 }
@@ -109,15 +123,16 @@ export async function checkSigninLimits(email: string, ip: string): Promise<Sign
  */
 export async function checkForgotLimits(email: string, ip: string): Promise<SigninDecision> {
   try {
-    const identifier = await forgotIdentifierLimiter.consume(`forgot:${identifierKey(email)}`)
-    if (!identifier.allowed)
-      return { ok: false, retryAfter: retryAfterFrom(identifier.resetTime) }
-
+    const limiters = await getLimiters()
     if (ip) {
-      const address = await forgotAddressLimiter.consume(`forgot-ip:${ip}`)
+      const address = await limiters.forgotAddress.consume(`forgot-ip:${ip}`)
       if (!address.allowed)
         return { ok: false, retryAfter: retryAfterFrom(address.resetTime) }
     }
+
+    const identifier = await limiters.forgotIdentifier.consume(`forgot:${identifierKey(email)}`)
+    if (!identifier.allowed)
+      return { ok: false, retryAfter: retryAfterFrom(identifier.resetTime) }
 
     return { ok: true, retryAfter: 0 }
   }
@@ -126,14 +141,41 @@ export async function checkForgotLimits(email: string, ip: string): Promise<Sign
   }
 }
 
-/** Clear sign-in and forgot windows for one identity. Tests only. */
+/**
+ * Charge one password-reset submission per IP and per target email to block
+ * distributed-IP bcrypt exhaustion against a single account.
+ */
+export async function checkResetLimits(email: string, ip: string): Promise<SigninDecision> {
+  try {
+    const limiters = await getLimiters()
+    if (ip) {
+      const address = await limiters.resetAddress.consume(`reset-ip:${ip}`)
+      if (!address.allowed)
+        return { ok: false, retryAfter: retryAfterFrom(address.resetTime) }
+    }
+
+    const identifier = await limiters.resetIdentifier.consume(`reset:${identifierKey(email)}`)
+    if (!identifier.allowed)
+      return { ok: false, retryAfter: retryAfterFrom(identifier.resetTime) }
+
+    return { ok: true, retryAfter: 0 }
+  }
+  catch {
+    return { ok: false, retryAfter: 30 }
+  }
+}
+
+/** Clear sign-in, forgot, and reset windows for one identity. Tests only. */
 export async function resetSigninLimits(email: string, ip: string): Promise<void> {
+  const limiters = await getLimiters()
   const key = identifierKey(email)
-  await identifierLimiter.reset(`signin:${key}`)
-  await forgotIdentifierLimiter.reset(`forgot:${key}`)
+  await limiters.identifier.reset(`signin:${key}`)
+  await limiters.forgotIdentifier.reset(`forgot:${key}`)
+  await limiters.resetIdentifier.reset(`reset:${key}`)
   if (ip) {
-    await addressLimiter.reset(`signin-ip:${ip}`)
-    await forgotAddressLimiter.reset(`forgot-ip:${ip}`)
+    await limiters.address.reset(`signin-ip:${ip}`)
+    await limiters.forgotAddress.reset(`forgot-ip:${ip}`)
+    await limiters.resetAddress.reset(`reset-ip:${ip}`)
   }
 }
 

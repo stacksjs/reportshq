@@ -28,7 +28,7 @@ export default {
   // level rather than per route, so a route added to that file later cannot be
   // published unauthenticated by omission. The pages themselves are stx views
   // under resources/views/reports/, since in a Stacks app a view is the route.
-  'reports': { path: 'reports', prefix: '/api/reports', middleware: ['auth', 'reports-access'] },
+  'reports': { path: 'reports', prefix: '/api/reports', middleware: ['auth', 'reports-access', 'same-origin'] },
 
   // Signing in, up and out. The one surface deliberately not behind `auth`,
   // since requiring a session to create one would be a short conversation. It

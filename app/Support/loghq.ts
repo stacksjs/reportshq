@@ -8,45 +8,22 @@ const { log } = logging
 /**
  * Stream this app's logs to loghq.
  *
- * **Why this is not in `config/logging.ts` like the other apps.** Four of the
- * five hq apps declare loghq as a transport there:
- *
- *     transports: [loghqTransport({ key: env.LOGHQ_KEY, ... })]
- *
- * That seam does not exist here. This app is on `@stacksjs/logging` 0.70.378,
- * which exports no `registerTransport` and whose `LoggingConfig` has no
- * `transports` field, so the declarative form does not merely fail at runtime —
- * it fails `typecheck:app`, and `config/` is typechecked in this repo. Upgrading
- * the framework to reach the seam is a much larger change than this one and is
- * not what wiring up logging should cost.
- *
- * So `install()` takes the other seam it supports: it wraps the `log` singleton
- * in place, and every existing `log.info` / `log.error` call site starts
- * shipping without being touched. Verified against this app's actual installed
- * version: `activeSeam()` reports `{ seam: 'tee', via: 'log.*' }`, and lines
- * logged after it land in a `POST /logs` batch carrying the right level,
- * message, channel and environment. `log.struct` is deliberately excluded — see
- * `captureStruct` below.
+ * Wired through the `resources/plugins/loghq.ts` preload in `bunfig.toml` so
+ * the wrap is in place before the framework logs its own boot lines.
  *
  * Two consequences of the tee worth knowing:
  *
  *   - It owns `log.*`. A second `install()` in the same process is detected and
- *     warned about rather than layered, but the rule is one call per process,
- *     which is why this lives behind a preload rather than in application code.
- *   - It must run before anything logs. Passing `logger` explicitly is what
- *     makes the attach synchronous; left to discover the logger by dynamic
- *     import, `install()` lands a microtask later and misses that tick.
+ *     warned about rather than layered, so the rule is one call per process.
+ *   - Passing `logger` explicitly makes attachment synchronous instead of
+ *     missing the first tick while dynamically importing the logger.
  *
- * Trace correlation still works here, and costs nothing: this version's router
- * stamps an incoming `x-request-id` (or a fresh uuid) onto the request in
- * AsyncLocalStorage, and `@stacksjs/logging` reads it back through
- * `Symbol.for('stacks.router.requestStorage')`, so `getLogContext()` puts it on
- * every record as `trace_id`. Anything logged inside a request arrives at loghq
- * already joinable.
+ * Trace correlation works out of the box: the router stamps an incoming
+ * `x-request-id` (or a fresh uuid) into AsyncLocalStorage and `@stacksjs/logging`
+ * attaches it to every record as `trace_id`.
  *
  * With no `LOGHQ_KEY` the client disables itself on construction and drops
- * everything, so this is safe — and silent — in local dev and in CI with no env
- * setup at all.
+ * everything, so this is safe and silent in local dev and CI.
  */
 export function installLoghq(): LogHQClient {
   return install({
@@ -54,19 +31,7 @@ export function installLoghq(): LogHQClient {
     host: text(env.LOGHQ_HOST),
     environment: env.APP_ENV,
     channel: 'reportshq',
-    // Off here, unlike the sibling apps, because this version mangles the
-    // events. Driving `log.struct` on 0.70.378 through the tee produced
-    // `job.undefined` as an event name, and `db.query` and `cache.*` did not
-    // arrive at all. `http.request` came through intact, which is the shape
-    // that makes this worth a comment rather than a silent `false`: partial
-    // success is how a broken feed gets mistaken for a working one.
-    //
-    // Nothing in this framework version emits struct events anyway — verified,
-    // no `@stacksjs/*` package calls `log.struct.*` — so this costs nothing
-    // today and is worth revisiting only if that changes or the app upgrades.
     captureStruct: false,
-    // Hand the logger over rather than letting it be discovered, so the wrap is
-    // in place before this module finishes evaluating. See above.
     logger: logging,
   })
 }
@@ -77,8 +42,8 @@ export function installLoghq(): LogHQClient {
  * `@stacksjs/env` at this version types every application-declared key as
  * `string | number | boolean | undefined`: `config/env.ts` constrains the value
  * with `schema.string()` at runtime, but that constraint does not reach the
- * type. Narrowing here rather than asserting it away means `LOGHQ_KEY=0` — a
- * value TypeScript would happily hand over as a number — still arrives as
+ * type. Narrowing here rather than asserting it away means `LOGHQ_KEY=0` (a
+ * value TypeScript would happily hand over as a number) still arrives as
  * something the client can reject as a bad key, instead of as a type error
  * somebody silences with `as string`.
  *
@@ -98,7 +63,7 @@ function text(value: string | number | boolean | undefined): string | undefined 
  * outside and only one of them works:
  *
  *   - nothing attached, because no logger was found to wrap
- *   - attached, but the client is disabled because `LOGHQ_KEY` was empty — which
+ *   - attached, but the client is disabled because `LOGHQ_KEY` was empty, which
  *     is exactly what a key that never reached the box looks like
  *   - attached and delivering
  *
@@ -124,7 +89,7 @@ export async function reportLoghqAttachment(): Promise<void> {
     // Nothing attached at all means `install()` found no logger to wrap, which
     // is a misconfiguration in any environment.
     if (info.seam === 'none') {
-      log.error(`loghq: install() ran but nothing attached (${where}). Logs are staying local — check that @stacksjs/logging resolves from this process.`)
+      log.error(`loghq: install() ran but nothing attached (${where}). Logs are staying local; check that @stacksjs/logging resolves from this process.`)
       return
     }
 
@@ -137,7 +102,7 @@ export async function reportLoghqAttachment(): Promise<void> {
 
     if (!info.live) {
       const why = info.disabledReason ?? 'disabled in config'
-      const detail = `loghq: attached but not delivering — ${why} (${where}).`
+      const detail = `loghq: attached but not delivering: ${why} (${where}).`
 
       if (info.disabledReason === 'auth' && !isProduction) {
         // The documented local default: no key, client disables itself, logs

@@ -1,7 +1,6 @@
 import type { HqService } from '@stacksjs/hq/service'
 import type { AppLicense, HqUser, LicenseStore } from './adapter'
-import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database'
+import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { createHqService, sqlConnectCodeStore } from '@stacksjs/hq/service'
 import { appOrigin } from '../Support/origin'
 import { applicationLimitMessage, createReportshqAdapter } from './adapter'
@@ -28,8 +27,26 @@ function utcNow(): string {
   return new Date().toISOString().slice(0, 19).replace('T', ' ')
 }
 
+function resolveHqDialect(): 'postgres' | 'mysql' | 'sqlite' {
+  const dialect = String(getDatabaseDialect()).toLowerCase()
+  if (dialect === 'postgres' || dialect === 'postgresql')
+    return 'postgres'
+  if (dialect === 'mysql' || dialect === 'mariadb')
+    return 'mysql'
+  return 'sqlite'
+}
+
 function ph(index: number): string {
-  return config.database?.default === 'mysql' ? '?' : `$${index}`
+  return sqlHelpers(getDatabaseDialect()).param(index)
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  const code = (error as { code?: string, errno?: number } | null)?.code
+  return code === '23505'
+    || code === 'ER_DUP_ENTRY'
+    || code === 'SQLITE_CONSTRAINT_UNIQUE'
+    || /unique constraint|duplicate key|duplicate entry/i.test(message)
 }
 
 export const sqlLicenseStore: LicenseStore = {
@@ -49,10 +66,22 @@ export const sqlLicenseStore: LicenseStore = {
     // Neither column is fillable on the model, so the row is written here,
     // the one place that issues a licence.
     const appName = license.application.trim()
-    await db.unsafe(
-      `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`,
-      [license.ownerId, appName, license.key, utcNow()],
-    )
+    try {
+      await db.unsafe(
+        `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`,
+        [license.ownerId, appName, license.key, utcNow()],
+      )
+    }
+    catch (error) {
+      // Cross-process race: another worker inserted the same (user_id, application)
+      // concurrently. Return the winning row instead of failing the approval.
+      if (isUniqueConstraintError(error)) {
+        const existing = await sqlLicenseStore.findOwnedByApplication(license.ownerId, appName)
+        if (existing)
+          return existing
+      }
+      throw error
+    }
     const created = toLicense((await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE license_key = ${ph(1)} LIMIT 1`, [license.key]))?.[0])
     if (!created)
       throw new Error('The licence was not stored.')
@@ -73,6 +102,7 @@ export async function tierOf(ownerId: number): Promise<string | null> {
 }
 
 let service: HqService<HqUser> | undefined
+let serviceDialect: 'postgres' | 'mysql' | 'sqlite' | undefined
 
 /**
  * The service, built on first use rather than at module load: the code store
@@ -80,12 +110,16 @@ let service: HqService<HqUser> | undefined
  * is only settled once the app's own config has been layered in.
  */
 export function hq(): HqService<HqUser> {
-  service ??= createHqService(createReportshqAdapter({
-    licenses: sqlLicenseStore,
-    codes: sqlConnectCodeStore(db, { dialect: config.database?.default === 'postgres' ? 'postgres' : config.database?.default === 'mysql' ? 'mysql' : 'sqlite' }),
-    origin: appOrigin,
-    tierOf,
-  }))
+  const dialect = resolveHqDialect()
+  if (!service || serviceDialect !== dialect) {
+    serviceDialect = dialect
+    service = createHqService(createReportshqAdapter({
+      licenses: sqlLicenseStore,
+      codes: sqlConnectCodeStore(db, { dialect }),
+      origin: appOrigin,
+      tierOf,
+    }))
+  }
   return service
 }
 

@@ -32,6 +32,40 @@ export interface SessionUser {
   id: number
   name?: string
   email?: string
+  role?: string
+  roles?: string[]
+  email_verified_at?: string | null
+}
+
+interface RawAuthUser {
+  id?: number | string
+  name?: string
+  email?: string
+  role?: string | null
+  roles?: unknown
+  email_verified_at?: string | null
+  emailVerifiedAt?: string | null
+}
+
+function normalizeSessionUser(found: RawAuthUser | null | undefined): SessionUser | null {
+  const id = Number(found?.id ?? 0)
+  if (!Number.isFinite(id) || id <= 0)
+    return null
+
+  const role = typeof found?.role === 'string' && found.role.trim() ? found.role.trim() : undefined
+  const roles = Array.isArray(found?.roles)
+    ? found.roles.map(entry => String(entry).trim()).filter(Boolean)
+    : undefined
+  const verified = found?.email_verified_at ?? found?.emailVerifiedAt
+
+  return {
+    id,
+    name: found?.name ? String(found.name) : undefined,
+    email: found?.email ? String(found.email) : undefined,
+    ...(role ? { role } : {}),
+    ...(roles && roles.length > 0 ? { roles } : {}),
+    ...(verified !== undefined ? { email_verified_at: verified ? String(verified) : null } : {}),
+  }
 }
 
 export interface Session {
@@ -62,17 +96,14 @@ export async function sessionFrom(cookies: Record<string, string> | undefined): 
     return { user: null, stale: false }
 
   try {
-    const found = await Auth.getUserFromToken(raw) as { id?: number | string, name?: string, email?: string } | null
+    const found = await Auth.getUserFromToken(raw) as RawAuthUser | null
+    const user = normalizeSessionUser(found)
 
-    if (!found?.id)
+    if (!user)
       return { user: null, stale: true }
 
     return {
-      user: {
-        id: Number(found.id),
-        name: found.name ? String(found.name) : undefined,
-        email: found.email ? String(found.email) : undefined,
-      },
+      user,
       stale: false,
     }
   }
@@ -119,16 +150,8 @@ export function param(query: unknown, name: string): string | undefined {
  * against an integer column.
  */
 export function requestUser(request: unknown): SessionUser | null {
-  const candidate = request as { _authenticatedUser?: { id?: number | string, name?: string, email?: string }, user?: { id?: number | string, name?: string, email?: string } }
+  const candidate = request as { _authenticatedUser?: RawAuthUser, user?: RawAuthUser }
   const found = candidate?._authenticatedUser ?? candidate?.user
 
-  const id = Number(found?.id ?? 0)
-  if (!Number.isFinite(id) || id <= 0)
-    return null
-
-  return {
-    id,
-    name: found?.name ? String(found.name) : undefined,
-    email: found?.email ? String(found.email) : undefined,
-  }
+  return normalizeSessionUser(found)
 }

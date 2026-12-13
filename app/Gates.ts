@@ -27,6 +27,9 @@ function isVerifiedAdmin(user: GateUser | null): boolean {
   if (!user)
     return false
   const candidate = user as GateUser & { role?: string, roles?: string[], email_verified_at?: unknown, emailVerifiedAt?: unknown }
+  const hasExplicitVerification = 'email_verified_at' in candidate || 'emailVerifiedAt' in candidate
+  if (hasExplicitVerification && !candidate.email_verified_at && !candidate.emailVerifiedAt)
+    return false
   const role = String(candidate.role ?? '').toLowerCase()
   if (role === 'admin' || role === 'super-admin')
     return true
