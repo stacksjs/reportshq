@@ -81,8 +81,10 @@ function text(value: string | number | boolean | undefined): string | undefined 
  */
 export async function reportLoghqAttachment(): Promise<void> {
   try {
-    const appEnv = String(env.APP_ENV ?? '').toLowerCase()
-    const isProduction = appEnv === 'production' || appEnv === 'prod'
+    // Check raw process.env rather than typed `env.APP_ENV` so missing or
+    // undecrypted APP_ENV does not collapse to 'local' and silence missing keys.
+    const appEnv = String(process.env.APP_ENV ?? env.APP_ENV ?? '').trim().toLowerCase()
+    const isProduction = appEnv === 'production' || appEnv === 'prod' || appEnv.startsWith('encrypted:')
     const info = await verifyAttached()
     const where = `seam=${info.seam}${info.via ? ` via=${info.via}` : ''}`
 

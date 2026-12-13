@@ -112,15 +112,15 @@ describe('browser session: the cookie from config/auth.ts', () => {
    * local environment. Left to the framework it would be inferred from
    * `config.app.url`, whose fallback is a `.localhost` host.
    */
-  it('is Secure in production and anywhere that is not a local environment', async () => {
-    for (const name of ['production', 'prod', 'staging', 'Production'])
+  it('is Secure in production, when APP_ENV is unset, and anywhere that is not a local environment', async () => {
+    for (const name of ['production', 'prod', 'staging', 'Production', undefined])
       expect((await authConfigUnder(name)).cookie?.secure).toBe(true)
     // An APP_ENV that failed to decrypt is not a local name: towards Secure.
     expect((await authConfigUnder('encrypted:v2:abc')).cookie?.secure).toBe(true)
   })
 
   it('is not Secure on a local environment, where the app is plain http', async () => {
-    for (const name of ['local', 'development', 'dev', 'test', 'testing', 'Development', undefined])
+    for (const name of ['local', 'development', 'dev', 'test', 'testing', 'Development'])
       expect((await authConfigUnder(name)).cookie?.secure).toBe(false)
   })
 

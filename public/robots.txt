@@ -11,6 +11,8 @@ Disallow: /login
 Disallow: /register
 Disallow: /forgot
 Disallow: /reset
+Disallow: /coming-soon
 Disallow: /design-tokens
 
 Sitemap: https://reportshq.org/sitemap.xml
+Sitemap: https://reportshq.org/docs/sitemap.xml

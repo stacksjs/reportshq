@@ -23,7 +23,7 @@ export default {
       type: 'TOLL_FREE',
       countryCode: 'US',
       description: 'Main business line',
-      notifyOnCall: [env.PHONE_NOTIFY_EMAIL || 'admin@example.com'],
+      notifyOnCall: [env.PHONE_NOTIFY_EMAIL || 'hello@reportshq.org'],
     },
   ],
 
@@ -46,7 +46,7 @@ export default {
     enabled: true,
     transcription: true, // Use Amazon Transcribe
     maxDurationSeconds: 120,
-    greeting: 'Thank you for calling Stacks. Please leave a message after the tone and we will get back to you as soon as possible.',
+    greeting: 'Thank you for calling ReportsHQ. Please leave a message after the tone and we will get back to you as soon as possible.',
   },
 
   // Call forwarding configuration
@@ -54,7 +54,7 @@ export default {
     enabled: true,
     rules: [
       {
-        name: 'Forward to Chris (Business Hours)',
+        name: 'Forward (Business Hours)',
         condition: 'always', // Forward all calls during business hours
         forwardTo: env.PHONE_FORWARD_NUMBER || '',
         ringTimeout: 20, // seconds before going to voicemail

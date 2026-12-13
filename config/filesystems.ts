@@ -1,5 +1,7 @@
 import type { FilesystemsConfig } from '@stacksjs/types'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
+import { storagePath } from '@stacksjs/path'
 
 /**
  * **Filesystem Configuration**
@@ -20,21 +22,20 @@ export default {
    * - 's3': AWS S3 or S3-compatible storage
    * - 'memory': In-memory storage (for testing)
    */
-  driver: (env.STORAGE_DRIVER || 'bun') as any,
+  driver: (env.STORAGE_DRIVER || env.FILESYSTEM_DISK || 'bun') as any,
 
   /**
-   * Root directory for local/bun drivers
-   *
-   * @default process.cwd()
+   * Root directory for local/bun drivers. Scoped under `storage/app` so
+   * relative storage operations never land in the repository root.
    */
-  root: env.STORAGE_ROOT || process.cwd(),
+  root: env.STORAGE_ROOT || process.env.FILESYSTEM_LOCAL_ROOT || storagePath('app'),
 
   /**
    * S3 Configuration (when driver is 's3')
    */
   s3: {
-    bucket: env.AWS_S3_BUCKET || '',
-    region: env.AWS_REGION || 'us-east-1',
+    bucket: env.AWS_S3_BUCKET || env.AWS_BUCKET || '',
+    region: env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1',
     prefix: env.AWS_S3_PREFIX || '',
     credentials: env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY
       ? {

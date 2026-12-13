@@ -123,6 +123,11 @@ export default {
     complaints: true,
   },
 
+  // This site does not operate a public newsletter subscription list.
+  newsletter: {
+    signup: false,
+  },
+
   /**
    * The driver.
    *

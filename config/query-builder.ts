@@ -1,7 +1,13 @@
 import type { QueryBuilderConfig, SupportedDialect } from 'bun-query-builder'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 
 const dialect = (env.DB_CONNECTION as SupportedDialect) || 'sqlite'
+const defaultPort = dialect === 'mysql' || dialect === 'singlestore'
+  ? 3306
+  : dialect === 'vitess'
+    ? 15306
+    : 5432
 
 // For SQLite, use file path; for other databases, use connection params
 const databaseConfig = dialect === 'sqlite'
@@ -11,11 +17,13 @@ const databaseConfig = dialect === 'sqlite'
       username: env.DB_USERNAME || '',
       password: env.DB_PASSWORD || '',
       host: env.DB_HOST || 'localhost',
-      port: env.DB_PORT || 5432,
+      port: (process.env.DB_PORT ? Number(process.env.DB_PORT) : 0) || defaultPort,
     }
 
+// Read raw process.env rather than typed `env.APP_ENV` so missing or undecrypted
+// APP_ENV fails closed and never enables verbose SQL logging in production.
 const isLocalEnv = ['local', 'development', 'dev', 'test', 'testing'].includes(
-  String(env.APP_ENV || '').toLowerCase(),
+  String(process.env.APP_ENV ?? '').trim().toLowerCase(),
 )
 
 export default {

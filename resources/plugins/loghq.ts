@@ -39,6 +39,7 @@ const isRepl = !process.argv[1]
 
 const localOnlyCommands = [
   'test',
+  'typecheck',
   'lint',
   'format',
   'version',

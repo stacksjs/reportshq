@@ -1,4 +1,5 @@
 import type { SearchEngineConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
 /**
  * **Search Engine Options**
@@ -8,5 +9,5 @@ import type { SearchEngineConfig } from '@stacksjs/types'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
-  driver: 'opensearch',
+  driver: (env.SEARCH_ENGINE_DRIVER || 'meilisearch') as SearchEngineConfig['driver'],
 } satisfies SearchEngineConfig

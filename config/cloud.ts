@@ -71,9 +71,8 @@ function sharedState(seed: boolean) {
 /**
  * Deploy configuration.
  *
- * This app is a tenant on the shared HQ Graviton4 box (`attachTo: 'hq'`), not a
- * server of its own. `cloud.attachTo` ensures ts-cloud deploys to that host
- * instead of provisioning a brand new box.
+ * This app deploys over SSH onto the shared HQ Graviton4 host (`ssh.hosts`),
+ * using its own rpx site fragments and systemd units scoped under `APP_SLUG`.
  */
 export const tsCloud: TsCloudConfig = {
   project: {
@@ -86,8 +85,6 @@ export const tsCloud: TsCloudConfig = {
 
   cloud: {
     provider: 'ssh',
-    // Deploy onto the shared HQ Graviton4 r8g.xlarge box (`hq-production-app`).
-    attachTo: 'hq',
   },
 
   ssh: {
@@ -120,13 +117,6 @@ export const tsCloud: TsCloudConfig = {
       domain: APP_DOMAIN,
     },
     compute: {
-      instances: 1,
-      size: 'small',
-      disk: {
-        size: 20,
-        type: 'ssd',
-        encrypted: true,
-      },
       webServer: 'rpx',
       proxy: {
         engine: 'rpx',
@@ -142,6 +132,8 @@ export const tsCloud: TsCloudConfig = {
       domain: APP_DOMAIN,
       start: 'bun --smol node_modules/@stacksjs/buddy/dist/serve-entry.js',
       port: PORT_MAIN,
+      // Provision the systemd scheduler unit so app/Scheduler.ts runs in production.
+      scheduler: true,
       // The main site owns the state: it runs the migration that creates the
       // database, so it is the one that may seed the target.
       sharedPaths: sharedState(true),

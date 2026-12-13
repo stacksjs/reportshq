@@ -19,9 +19,8 @@
 /**
  * Minimum length for a NEW password.
  *
- * Eight, because that is what the password-reset path already enforced and it
- * is the weaker of the two that was actually protecting anything. Raising the
- * registration minimum only affects accounts created from now on.
+ * Ten characters for new accounts and password resets, shared across
+ * registration, password reset, `config/auth.ts`, and the browser forms.
  */
 export const PASSWORD_MIN_LENGTH = 10
 

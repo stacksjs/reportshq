@@ -1,6 +1,7 @@
 import type { AuthConfig } from '@stacksjs/types'
 import process from 'node:process'
 import { env } from '@stacksjs/env'
+import { PASSWORD_MIN_LENGTH } from '../app/password-policy'
 
 /**
  * **Authentication Configuration**
@@ -117,8 +118,17 @@ export default {
     name: 'auth-token',
     path: '/',
     sameSite: 'Lax',
-    secure: !['', 'local', 'development', 'dev', 'test', 'testing']
-      .includes(String(process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()),
+    // Fail closed when APP_ENV is unset or undecrypted; only explicit local/test
+    // environments allow a plain-HTTP session cookie.
+    secure: !['local', 'development', 'dev', 'test', 'testing']
+      .includes(String(process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()),
+  },
+
+  /**
+   * Align framework password-creation validation with `app/password-policy.ts`.
+   */
+  passwordPolicy: {
+    minLength: PASSWORD_MIN_LENGTH,
   },
 
   /**
@@ -172,6 +182,6 @@ export default {
      *
      * @default 60
      */
-    throttle: env.AUTH_PASSWORD_RESET_THROTTLE ||60,
+    throttle: env.AUTH_PASSWORD_RESET_THROTTLE || 60,
   },
 } satisfies AuthConfig

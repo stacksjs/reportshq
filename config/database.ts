@@ -1,10 +1,14 @@
 import type { DatabaseConfig } from '@stacksjs/types'
 import type { SupportedDialect } from 'bun-query-builder'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 
+// Read raw process.env rather than typed `env.APP_ENV` (which defaults to 'local')
+// so missing or undecrypted APP_ENV fails closed in production safety guards.
 const isLocalEnv = ['local', 'development', 'dev', 'test', 'testing'].includes(
-  String(env.APP_ENV || '').toLowerCase(),
+  String(process.env.APP_ENV ?? '').trim().toLowerCase(),
 )
+const explicitPort = process.env.DB_PORT ? Number(process.env.DB_PORT) : 0
 /**
  * **Database Configuration**
  *
@@ -27,13 +31,13 @@ export default {
       secret: env.AWS_SECRET_ACCESS_KEY || '',
       region: env.AWS_DEFAULT_REGION || 'us-east-1',
       prefix: env.DB_DATABASE || 'stacks',
-      endpoint: env.DB_PORT ? `http://localhost:${env.DB_PORT}` : 'http://localhost:8000',
+      endpoint: explicitPort ? `http://localhost:${explicitPort}` : 'http://localhost:8000',
     },
 
     mysql: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT ||3306,
+      port: explicitPort || 3306,
       username: env.DB_USERNAME || 'root',
       password: env.DB_PASSWORD || '',
       prefix: '',
@@ -63,7 +67,7 @@ export default {
     singlestore: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT || 3306,
+      port: explicitPort || 3306,
       username: env.DB_USERNAME || 'root',
       password: env.DB_PASSWORD || '',
       prefix: '',
@@ -81,7 +85,7 @@ export default {
     vitess: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT || 15306,
+      port: explicitPort || 15306,
       username: env.DB_USERNAME || 'root',
       password: env.DB_PASSWORD || '',
       prefix: '',
@@ -91,7 +95,7 @@ export default {
     postgres: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT ||5432,
+      port: explicitPort || 5432,
       username: env.DB_USERNAME || '',
       password: env.DB_PASSWORD || '',
       prefix: '',

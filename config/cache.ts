@@ -1,4 +1,5 @@
 import type { CacheConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
 /**
  * **Cache Configuration**
@@ -9,14 +10,14 @@ import type { CacheConfig } from '@stacksjs/types'
  */
 export default {
   /**
-   * The cache driver to use ('memory' or 'redis')
+   * The cache driver to use ('memory', 'redis', or 'singlestore')
    */
-  driver: 'memory',
+  driver: (String(env.CACHE_DRIVER || 'memory')) as 'memory' | 'redis' | 'singlestore',
 
   /**
    * Key prefix for cache namespacing
    */
-  prefix: 'stacks',
+  prefix: String(env.CACHE_PREFIX || 'reportshq'),
 
   /**
    * Default TTL in seconds (0 = no expiration)
@@ -24,9 +25,9 @@ export default {
   ttl: 3600,
 
   /**
-   * Maximum number of keys (-1 = unlimited)
+   * Maximum number of keys in memory driver (bounded to avoid unbounded RAM growth)
    */
-  maxKeys: -1,
+  maxKeys: 10_000,
 
   /**
    * Clone values on get/set (disable for better performance with immutable data)
@@ -38,7 +39,7 @@ export default {
      * Memory driver configuration
      */
     memory: {
-      maxKeys: -1,
+      maxKeys: 10_000,
       checkPeriod: 600,
       deleteOnExpire: true,
     },
@@ -47,12 +48,12 @@ export default {
      * Redis driver configuration
      */
     redis: {
-      host: '127.0.0.1',
-      port: 6379,
-      username: '',
-      password: '',
-      database: 0,
-      tls: false,
+      host: String(env.REDIS_HOST || '127.0.0.1'),
+      port: Number(env.REDIS_PORT || 6379),
+      username: String(env.REDIS_USERNAME || ''),
+      password: String(env.REDIS_PASSWORD || ''),
+      database: Number(env.REDIS_DB || 0),
+      tls: Boolean(env.REDIS_TLS || false),
     },
 
     /**
@@ -66,8 +67,8 @@ export default {
       port: 3306,
       username: 'root',
       password: '',
-      database: 'stacks',
-      table: 'stacks_cache',
+      database: 'reportshq',
+      table: 'reportshq_cache',
       ssl: false,
     },
   },

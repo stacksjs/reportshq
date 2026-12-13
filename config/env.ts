@@ -19,12 +19,22 @@ export default {
     default: 'local',
   },
 
+  APP_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
   APP_DOMAIN: {
     validation: schema.string(),
     default: '',
   },
 
   APP_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  HQ_CONNECT_SECRET: {
     validation: schema.string(),
     default: '',
   },
@@ -135,12 +145,33 @@ export default {
 
   DB_HOST: {
     validation: schema.string(),
-    default: 'localhost',
+    default: '127.0.0.1',
   },
 
+  // 0 lets config/database.ts pick each dialect's standard default port.
   DB_PORT: {
     validation: schema.number(),
-    default: 5432,
+    default: 0,
+  },
+
+  DB_DATABASE: {
+    validation: schema.string(),
+    default: 'stacks',
+  },
+
+  DB_DATABASE_PATH: {
+    validation: schema.string(),
+    default: 'database/stacks.sqlite',
+  },
+
+  DB_USERNAME: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  DB_PASSWORD: {
+    validation: schema.string(),
+    default: '',
   },
 
   DB_POOL_MAX: {
@@ -227,6 +258,61 @@ export default {
   MAIL_FROM_ADDRESS: {
     validation: schema.string(),
     default: '',
+  },
+
+  CACHE_DRIVER: {
+    validation: schema.enum(['memory', 'redis', 'singlestore']),
+    default: 'memory',
+  },
+
+  CACHE_PREFIX: {
+    validation: schema.string(),
+    default: 'reportshq',
+  },
+
+  QUEUE_DRIVER: {
+    validation: schema.enum(['sync', 'database', 'redis', 'sqs', 'memory']),
+    default: 'sync',
+  },
+
+  QUEUE_PREFIX: {
+    validation: schema.string(),
+    default: 'reportshq:queue',
+  },
+
+  REDIS_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  REDIS_HOST: {
+    validation: schema.string(),
+    default: '127.0.0.1',
+  },
+
+  REDIS_PORT: {
+    validation: schema.number(),
+    default: 6379,
+  },
+
+  REDIS_USERNAME: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  REDIS_PASSWORD: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  REDIS_DB: {
+    validation: schema.number(),
+    default: 0,
+  },
+
+  REDIS_TLS: {
+    validation: schema.boolean(),
+    default: false,
   },
 
   SEARCH_ENGINE_DRIVER: {

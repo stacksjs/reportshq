@@ -57,7 +57,7 @@ export default {
         db: Number(env.REDIS_DB || 0),
       },
       // Key prefix for all queue keys
-      prefix: String(env.QUEUE_PREFIX || 'stacks:queue'),
+      prefix: String(env.QUEUE_PREFIX || 'reportshq:queue'),
       // Worker concurrency (number of jobs processed simultaneously)
       concurrency: Number(env.QUEUE_CONCURRENCY || 5),
       // Log level for queue operations
@@ -128,13 +128,13 @@ export default {
   failed: {
     driver: failedDriver as 'database' | 'redis',
     table: 'failed_jobs',
-    prefix: 'stacks:failed',
+    prefix: 'reportshq:failed',
   },
 
   // Batching configuration
   batching: {
     driver: 'redis',
-    prefix: 'stacks:batches',
+    prefix: 'reportshq:batches',
   },
 
   // Worker configuration

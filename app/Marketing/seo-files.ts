@@ -77,9 +77,11 @@ export function robotsTxt(): string {
     'Disallow: /register',
     'Disallow: /forgot',
     'Disallow: /reset',
+    'Disallow: /coming-soon',
     'Disallow: /design-tokens',
     '',
     `Sitemap: ${SITE}/sitemap.xml`,
+    `Sitemap: ${SITE}/docs/sitemap.xml`,
     '',
   ].join('\n')
 }
