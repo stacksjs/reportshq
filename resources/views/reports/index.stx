@@ -35,7 +35,7 @@ const notice = user ? (authorized ? new License(process.env.REPORTSHQ_LICENSE).n
          serve them to curl. --}}
     @include('AppNav')
 
-    <main class="mx-auto px-6 py-10 max-w-4xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-4xl">
       <h1 class="font-semibold text-3xl tracking-tight">Reports</h1>
       <p class="mt-2 text-muted">Everything this application reports on, from its own tables.</p>
 
@@ -67,7 +67,7 @@ const notice = user ? (authorized ? new License(process.env.REPORTSHQ_LICENSE).n
         @elseif (user)
           <p class="mt-8 text-muted">Nothing described yet. Add a model to config/reportshq.ts.</p>
         @else
-          <p class="mt-8 text-muted">Sign in to see the reports this application runs on its own tables. <StxLink to="/login" class="text-accent">Sign in</StxLink></p>
+          <p class="mt-8 text-muted">Sign in to see the reports this application runs on its own tables. <a href="/login" data-no-router class="text-accent">Sign in</a></p>
         @endif
       @endif
 

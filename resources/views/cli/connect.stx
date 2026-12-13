@@ -122,12 +122,11 @@ async function approve(event: SubmitEvent): Promise<void> {
 
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
-    <main class="grid place-items-center px-6 py-16 min-h-[100dvh]">
+    <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">
-        <StxLink to="/" class="flex gap-2 items-center mb-8 no-underline">
-          <i class="h-5 w-5 text-accent i-hugeicons-chart-histogram"></i>
-          <span class="font-semibold text-ink tracking-tight">ReportsHQ</span>
-        </StxLink>
+        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline">
+          <Wordmark />
+        </a>
 
         @if (!signedIn)
           <h1 class="font-semibold text-2xl tracking-tight">Sign in to connect your application</h1>
@@ -147,7 +146,7 @@ async function approve(event: SubmitEvent): Promise<void> {
           <h1 class="font-semibold text-2xl tracking-tight">Your plan covers no more applications</h1>
           <p class="mt-1 text-muted text-sm">A terminal asked for a licence for an application called <span class="font-medium text-ink">{{ appName }}</span>. {{ refusal }}</p>
           <p class="mt-3 text-muted text-sm">Applications you have already licensed are not affected, and reports keep working with or without a licence.</p>
-          <StxLink to="/pricing" class="inline-flex items-center mt-6 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">See plans</StxLink>
+          <a href="/pricing" data-no-router class="inline-flex items-center mt-6 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">See plans</a>
         @endif
 
         @if (approvable)

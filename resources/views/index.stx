@@ -21,9 +21,36 @@ useSeoMeta({
   ogUrl: siteUrl,
   ogTitle: 'Reports that build themselves',
   ogDescription: siteDescription,
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogType: 'website',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
+})
+
+const structuredData = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      'name': 'ReportsHQ',
+      'url': siteUrl,
+      'logo': `${siteUrl}/favicon.svg`,
+      'sameAs': ['https://github.com/stacksjs/reportshq'],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      'name': 'ReportsHQ',
+      'applicationCategory': 'BusinessApplication',
+      'operatingSystem': 'Any',
+      'url': siteUrl,
+      'description': siteDescription,
+      'offers': {
+        '@type': 'Offer',
+        'price': '0',
+        'priceCurrency': 'USD',
+      },
+    },
+  ],
 })
 
 /**
@@ -123,12 +150,14 @@ php artisan vendor:publish --tag=reportshq-config
 // config/reportshq.php
 'models' => [
     'order' => [
-        'class' => App\\Models\\Order::class,
+        'table' => 'orders',
         'measures' => [
-            'revenue' => ['aggregate' => 'sum', 'column' => 'total_amount'],
+            'revenue' => ['aggregate' => 'sum', 'column' => 'total_amount', 'label' => 'Revenue'],
         ],
-        'time' => ['placed' => 'created_at'],
-        'dimensions' => ['status' => 'status'],
+        'dimensions' => [
+            'created_at' => ['column' => 'created_at', 'type' => 'date'],
+            'status' => ['column' => 'status', 'type' => 'string'],
+        ],
     ],
 ],`
 
@@ -223,20 +252,14 @@ const docLinks = [
 
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
-    {{-- The chart components, compiled from the same stx sources the package
-         ships, so the marketing charts and a customer's charts cannot diverge.
-         In the body because stx generates the head itself; a module script runs
-         after parse wherever it sits. --}}
-    <link rel="stylesheet" href="/reportshq/charts.css">
-    <script type="module" src="/reportshq/charts.js"></script>
-
     @include('SiteNav')
 
-    <main>
-{{-- Inside <main> for the reason pricing.stx explains: outside it this block
-    is never removed on the way out and never added on the way in. The
-    <link> above stays where it is -- it is the built chart stylesheet, a
-    shared asset rather than this page's own rules. --}}
+    <main id="main">
+      {{-- Inside <main> so SPA navigation from other marketing pages loads
+           the compiled chart bundle and styles alongside the hero charts. --}}
+      <link rel="stylesheet" href="/reportshq/charts.css">
+      <script type="module" src="/reportshq/charts.js"></script>
+      <script type="application/ld+json">{!! structuredData !!}</script>
       {{-- Hero. Split rather than centred: the claim and the proof belong side
            by side, and a centred headline over a gradient is the shape every
            other analytics landing page already has. --}}
@@ -254,9 +277,9 @@ const docLinks = [
             </p>
 
             <div class="flex flex-wrap gap-3 items-center mt-8">
-              <StxLink to="/register" class="px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+              <a href="/register" data-no-router class="px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
                 Start free
-              </StxLink>
+              </a>
               <StxLink to="/pricing" class="px-5 py-2.5 no-underline text-ink text-sm border border-line rounded-lg hover:border-accent">
                 See pricing
               </StxLink>
@@ -303,7 +326,7 @@ const docLinks = [
         <div class="grid gap-8 lg:grid-cols-3 mt-12">
           @foreach (steps as step)
             <div>
-              <i class="w-6 h-6 {{ step.icon }} text-accent"></i>
+              <i class="w-6 h-6 {{ step.icon }} text-accent" aria-hidden="true"></i>
               <h3 class="mt-4 font-medium text-base text-ink">{{ step.title }}</h3>
               <p class="mt-2 max-w-[42ch] leading-relaxed text-muted text-sm">{{ step.body }}</p>
             </div>
@@ -316,12 +339,18 @@ const docLinks = [
              picks up a horizontal scrollbar on a phone. --}}
         <div class="grid gap-4 lg:grid-cols-2 mt-12">
           <div class="min-w-0">
-            <h3 class="mb-2 font-medium text-ink text-sm">In a Stacks app</h3>
-            <pre class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-medium text-ink text-sm">In a Stacks app</h3>
+              <button type="button" data-copy-target="snippet-stacks" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">Copy</button>
+            </div>
+            <pre id="snippet-stacks" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
           </div>
           <div class="min-w-0">
-            <h3 class="mb-2 font-medium text-ink text-sm">In a Laravel app</h3>
-            <pre class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-medium text-ink text-sm">In a Laravel app</h3>
+              <button type="button" data-copy-target="snippet-laravel" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">Copy</button>
+            </div>
+            <pre id="snippet-laravel" class="overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
           </div>
         </div>
       </section>
@@ -332,7 +361,7 @@ const docLinks = [
         <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mt-12">
           @foreach (features as feature)
             <div class="p-6 bg-panel border border-line rounded-xl">
-              <i class="w-5 h-5 {{ feature.icon }} text-accent"></i>
+              <i class="w-5 h-5 {{ feature.icon }} text-accent" aria-hidden="true"></i>
               <h3 class="mt-4 font-medium text-base text-ink">{{ feature.title }}</h3>
               <p class="mt-2 leading-relaxed text-muted text-sm">{{ feature.body }}</p>
             </div>
@@ -352,12 +381,12 @@ const docLinks = [
               refuses rather than guessing. Every bound the query API enforces is stated.
             </p>
           </div>
-          <StxLink to="/docs" class="no-underline text-accent text-sm hover:underline">All documentation</StxLink>
+          <a href="/docs" data-no-router class="no-underline text-accent text-sm hover:underline">All documentation</a>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-10">
           @foreach (docLinks as doc)
-            <a href="{{ doc.href }}" class="block p-5 no-underline bg-panel border border-line rounded-xl hover:border-accent">
+            <a href="{{ doc.href }}" data-no-router class="block p-5 no-underline bg-panel border border-line rounded-xl hover:border-accent">
               <h3 class="font-medium text-ink text-sm">{{ doc.title }}</h3>
               <p class="mt-2 leading-relaxed text-muted text-sm">{{ doc.body }}</p>
             </a>
@@ -372,9 +401,9 @@ const docLinks = [
             Install the package, name a model you already have, and drop a block on the grid. It
             reads rows that are already in your database, so the first chart covers all of them.
           </p>
-          <StxLink to="/register" class="inline-block mt-6 px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          <a href="/register" data-no-router class="inline-block mt-6 px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
             Create an account
-          </StxLink>
+          </a>
         </div>
       </section>
     </main>

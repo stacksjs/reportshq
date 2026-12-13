@@ -32,10 +32,7 @@ const footerColumns = [
   <footer class="mt-24 border-line border-t">
     <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-5 mx-auto px-6 py-12 max-w-6xl">
       <div>
-        <div class="flex gap-2 items-center">
-          <i class="h-4 w-4 text-accent i-hugeicons-chart-histogram"></i>
-          <span class="font-semibold text-ink text-sm">ReportsHQ</span>
-        </div>
+        <Wordmark size="sm" />
         <p class="mt-2 max-w-[28ch] text-muted text-sm">
           Reports that run inside your own application, against your own database.
         </p>
@@ -45,9 +42,9 @@ const footerColumns = [
         <h2 class="mb-2 font-medium text-subtle text-xs tracking-wide uppercase">Product</h2>
         <ul class="grid gap-1 list-none">
           <li><StxLink to="/pricing" class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Pricing</StxLink></li>
-          <li><StxLink to="/docs" class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Documentation</StxLink></li>
-          <li><StxLink to="/docs/laravel" class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Laravel package</StxLink></li>
-          <li><StxLink to="/register" class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Start free</StxLink></li>
+          <li><a href="/docs" data-no-router class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Documentation</a></li>
+          <li><a href="/docs/laravel" data-no-router class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Laravel package</a></li>
+          <li><a href="/register" data-no-router class="inline-block py-1 no-underline text-muted text-sm hover:text-ink">Start free</a></li>
         </ul>
       </div>
 

@@ -51,9 +51,9 @@ const sections = [
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
-    @include('Breadcrumbs')
 
-    <main class="mx-auto px-6 py-10 max-w-3xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-3xl">
+      @include('Breadcrumbs')
       <h1 class="font-semibold text-4xl tracking-tighter md:text-5xl">{{ page.title }}</h1>
       <p class="mt-5 leading-relaxed text-lg text-muted">{{ page.description }}</p>
 
@@ -79,9 +79,9 @@ const sections = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           Describe your Order and OrderItem models once, and your first commerce report reads every order already in your database.
         </p>
-        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
           Read the docs
-        </StxLink>
+        </a>
       </Card>
     </main>
 

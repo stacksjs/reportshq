@@ -38,23 +38,26 @@ function toggleTheme(): void {
 }
 </script>
 
+<a href="#main" class="skip-link">Skip to content</a>
+
 <header class="bg-panel border-b border-line">
   <div class="flex flex-col gap-2 sm:flex-row sm:gap-4 sm:items-center sm:justify-between mx-auto px-4 sm:px-6 py-3 max-w-7xl">
     <StxLink to="/reports" class="flex gap-6 items-center self-start no-underline">
       <Wordmark />
     </StxLink>
 
-    <nav class="flex gap-1 items-center justify-between sm:justify-start w-full sm:w-auto">
+    <nav class="flex gap-1 items-center justify-between sm:justify-start w-full sm:w-auto" aria-label="Application">
       <StxLink to="/reports" class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg">Reports</StxLink>
       <StxLink to="/account" class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg">Account</StxLink>
       <button
         type="button"
         class="inline-flex items-center justify-center ml-1 h-11 w-11 text-muted border border-line rounded-lg theme-btn"
         aria-label="Switch theme"
+        :aria-pressed="theme.isDark ? 'true' : 'false'"
         @click="toggleTheme"
       >
-        <i class="h-4 w-4 i-hugeicons-sun-03 ic-sun"></i>
-        <i class="h-4 w-4 i-hugeicons-moon-02 ic-moon"></i>
+        <i class="h-4 w-4 i-hugeicons-sun-03 ic-sun" aria-hidden="true"></i>
+        <i class="h-4 w-4 i-hugeicons-moon-02 ic-moon" aria-hidden="true"></i>
       </button>
     </nav>
   </div>

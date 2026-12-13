@@ -43,7 +43,7 @@ const series = [1, 2, 3, 4, 5]
 
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
-    <div class="mx-auto px-6 py-16 max-w-5xl">
+    <main id="main" class="mx-auto px-6 py-16 max-w-5xl">
       <header class="mb-16">
         <Wordmark size="lg" />
         <h1 class="mt-8 font-semibold text-3xl tracking-tight md:text-4xl">Design tokens</h1>
@@ -168,6 +168,6 @@ const series = [1, 2, 3, 4, 5]
           </p>
         </div>
       </section>
-    </div>
+    </main>
   </div>
 </template>

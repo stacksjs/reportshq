@@ -53,17 +53,29 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
           --bg: #04070f;
           --surface: #0b1220;
           --text: #eaf0fb;
-          --muted: #9fb0c8;
-          --brand: #3b82f6;
-          --brand-strong: #60a5fa;
+          --muted: #b0c2db;
+          --brand: #2563eb;
+          --brand-strong: #1d4ed8;
           --on-brand: #ffffff;
-          --line: rgba(234, 240, 251, 0.12);
-          --field-bg: rgba(11, 18, 32, 0.72);
+          --line: rgba(234, 240, 251, 0.14);
+          --field-bg: rgba(11, 18, 32, 0.82);
           --icon-bg: rgba(59, 130, 246, 0.14);
           --icon-bg-hover: rgba(59, 130, 246, 0.24);
           --icon-fg: #93c5fd;
           --card-shadow: 0 30px 90px rgba(2, 6, 23, 0.65);
         }
+      }
+
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       * { margin: 0; padding: 0; box-sizing: border-box; }

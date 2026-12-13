@@ -108,12 +108,11 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
       </script>
     @endif
 
-    <main class="grid place-items-center px-6 py-16 min-h-[100dvh]">
+    <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">
-        <StxLink to="/" class="flex gap-2 items-center mb-8 no-underline">
-          <i class="h-5 w-5 text-accent i-hugeicons-chart-histogram"></i>
-          <span class="font-semibold text-ink tracking-tight">ReportsHQ</span>
-        </StxLink>
+        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline">
+          <Wordmark />
+        </a>
 
         <h1 class="font-semibold text-2xl tracking-tight">Reset your password</h1>
         <p class="mb-6 mt-1 text-muted text-sm">We will email you a link. It works once and expires in an hour.</p>

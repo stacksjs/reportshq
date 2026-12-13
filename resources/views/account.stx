@@ -5,7 +5,7 @@
 // than about a project: who they are, and how to stop being signed in. Team
 // billing arrives with #17.
 import { getTwoFactorState } from '@stacksjs/auth'
-import { db as __db } from '@stacksjs/database'
+import { db as __db, getDatabaseDialect as __dialect, sqlHelpers as __sqlHelpers } from '@stacksjs/database/runtime'
 import { allowanceFor, planFor } from '~/app/Billing/limits'
 import { licensesOwnedBy as __licensesOwnedBy, tierOf as __tierOf } from '~/app/Hq/service'
 import { sessionFrom } from '~/app/Support/session'
@@ -30,8 +30,9 @@ const twoFactorEnabled = user
 
 // When the account was opened. Shown because "member since" is the one fact a
 // person cannot look up anywhere else in the product.
+const __p1 = __sqlHelpers(__dialect()).param(1)
 const row = user
-  ? ((await __db.unsafe(`SELECT created_at FROM users WHERE id = $1`, [user.id]).catch(() => undefined)) as Array<{ created_at?: string }> | undefined)?.[0]
+  ? ((await __db.unsafe(`SELECT created_at FROM users WHERE id = ${__p1}`, [user.id]).catch(() => undefined)) as Array<{ created_at?: string }> | undefined)?.[0]
   : undefined
 
 function joinedLabel(value: unknown): string {
@@ -75,6 +76,27 @@ defineClientPayload({ twoFactorEnabled })
 // Only a request that never completed puts the button back.
 const signingOut = state(false)
 const signOutError = state('')
+const copiedKey = state('')
+
+async function copyText(event: Event): Promise<void> {
+  const btn = event.currentTarget
+  if (!(btn instanceof HTMLButtonElement))
+    return
+  const text = btn.dataset.copy ?? ''
+  if (!text || !navigator.clipboard?.writeText)
+    return
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedKey.set(text)
+    setTimeout(() => {
+      if (copiedKey() === text)
+        copiedKey.set('')
+    }, 2000)
+  }
+  catch {
+    // Clipboard unavailable; key remains selectable in the box.
+  }
+}
 
 // --- Two-factor authentication ------------------------------------------
 // TOTP enrolment over same-origin fetches to /api/auth. The secret is generated
@@ -235,7 +257,7 @@ async function handleSignOut(): Promise<void> {
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('AppNav')
 
-    <main class="mx-auto px-6 py-10 max-w-2xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-2xl">
       {{-- The server is the only side that can see the HttpOnly session cookie,
            so it decides here. A visitor it could not identify is shown a way in
            rather than a page of empty fields, and the panel below is never
@@ -276,13 +298,21 @@ async function handleSignOut(): Promise<void> {
                 @foreach (licenses as license)
                   <li>
                     <p class="text-ink text-sm">{{ license.application }}</p>
-                    <p class="mt-1 px-3 py-2 break-all text-ink text-sm bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ license.key }}</p>
+                    <div class="flex gap-2 items-center mt-1">
+                      <p class="flex-1 px-3 py-2 break-all text-ink text-sm bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ license.key }}</p>
+                      <button
+                        type="button"
+                        data-copy="{{ license.key }}"
+                        @click="copyText"
+                        class="shrink-0 px-3 py-2 text-xs font-medium text-ink border border-line rounded-lg hover:border-accent"
+                      >{{ copiedKey() === license.key ? 'Copied' : 'Copy' }}</button>
+                    </div>
                   </li>
                 @endforeach
               </ul>
-              <p class="mt-4 max-w-[60ch] text-muted text-sm">Set a licence as <span class="[font-family:var(--mono)]">REPORTSHQ_LICENSE</span> in every environment its application runs in.</p>
+              <p class="mt-4 max-w-[60ch] text-muted text-sm">Set a licence as <span class="[font-family:var(--mono)]">REPORTSHQ_LICENSE</span> in <span class="[font-family:var(--mono)]">.env</span> for both Stacks and Laravel apps.</p>
             @else
-              <p class="mt-4 max-w-[60ch] text-muted text-sm">No licences yet. In a Stacks application, run <span class="[font-family:var(--mono)]">buddy hq:connect reportshq</span> and approve it here. The licence is written to that application's <span class="[font-family:var(--mono)]">.env</span>.</p>
+              <p class="mt-4 max-w-[60ch] text-muted text-sm">No licences yet. In a Stacks app, run <span class="[font-family:var(--mono)]">buddy hq:connect reportshq</span> and approve it here; in a Laravel app, set <span class="[font-family:var(--mono)]">REPORTSHQ_LICENSE</span> in <span class="[font-family:var(--mono)]">.env</span> once issued.</p>
             @endif
           </Card>
         </div>
@@ -300,7 +330,7 @@ async function handleSignOut(): Promise<void> {
             </div>
 
             @if (twoFaError())
-              <p id="twofa-error" class="mt-3 text-sm text-warn" role="alert">{{ twoFaError() }}</p>
+              <p id="twofa-error" class="mt-3 text-sm text-neg" role="alert">{{ twoFaError() }}</p>
             @endif
 
             {{-- Off, nothing in progress: the pitch. --}}
@@ -365,7 +395,7 @@ async function handleSignOut(): Promise<void> {
               Ends this browser session and revokes its session token so copies of it stop working.
             </p>
             @if (signOutError())
-              <p class="mb-3 text-sm text-warn" role="alert">{{ signOutError() }}</p>
+              <p class="mb-3 text-sm text-neg" role="alert">{{ signOutError() }}</p>
             @endif
             <button
               type="button"
@@ -384,10 +414,11 @@ async function handleSignOut(): Promise<void> {
           <p class="max-w-[60ch] text-muted text-sm">
             Sign in to see who you are here and to manage your session.
           </p>
-          <StxLink
-            to="/login"
+          <a
+            href="/login"
+            data-no-router
             class="inline-flex items-center mt-4 px-4 py-2 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg"
-          >Sign in</StxLink>
+          >Sign in</a>
         </Card>
       @endif
     </main>

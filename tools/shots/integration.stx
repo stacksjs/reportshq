@@ -12,16 +12,14 @@ php artisan migrate`
 
 const config = `'models' => [
     'order' => [
-        'model' => App\\Models\\Order::class,
+        'table' => 'orders',
         'measures' => [
-            'revenue' => 'sum:total_amount',
-            'orders'  => 'count',
-        ],
-        'time' => [
-            'placed' => 'created_at',
+            'revenue' => ['aggregate' => 'sum', 'column' => 'total_amount', 'label' => 'Revenue'],
+            'orders'  => ['aggregate' => 'count', 'label' => 'Orders'],
         ],
         'dimensions' => [
-            'status' => 'status',
+            'created_at' => ['column' => 'created_at', 'type' => 'date'],
+            'status' => ['column' => 'status', 'type' => 'string'],
         ],
     ],
 ],`

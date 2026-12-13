@@ -47,9 +47,9 @@ const sections = [
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
-    @include('Breadcrumbs')
 
-    <main class="mx-auto px-6 py-10 max-w-3xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-3xl">
+      @include('Breadcrumbs')
       <h1 class="font-semibold text-4xl tracking-tighter md:text-5xl">{{ page.title }}</h1>
       <p class="mt-5 leading-relaxed text-lg text-muted">{{ page.description }}</p>
 

@@ -262,22 +262,71 @@ body {
   font-feature-settings: 'tnum' 1;
 }
 
-/* Theme-toggle icon swap. No utility can express this: the selector is an
- * attribute-state descendant on the root, and the root attribute is what the
- * pre-paint boot script sets before first paint. Keying off the button's own
- * state instead would leave both icons hidden until hydration, which is an
- * empty box on every cold load. */
-.theme-btn .ic-sun,
+/* Theme-toggle icon swap. Default to light (sun) unless OS prefers dark,
+ * with explicit data-theme taking highest precedence so cold loads never
+ * flash an empty button before hydration. */
+.theme-btn .ic-sun {
+  display: block;
+}
+
 .theme-btn .ic-moon {
   display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme-btn .ic-sun {
+    display: none;
+  }
+
+  .theme-btn .ic-moon {
+    display: block;
+  }
 }
 
 :root[data-theme='light'] .theme-btn .ic-sun {
   display: block;
 }
 
+:root[data-theme='light'] .theme-btn .ic-moon {
+  display: none;
+}
+
+:root[data-theme='dark'] .theme-btn .ic-sun {
+  display: none;
+}
+
 :root[data-theme='dark'] .theme-btn .ic-moon {
   display: block;
+}
+
+/* Keyboard accessibility: visible focus ring everywhere and skip link. */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 100;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 0.5rem;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+}
+
+@media print {
+  header, footer, nav, .skip-link, .theme-btn {
+    display: none !important;
+  }
 }
 
 /* Skeleton pulse for loading states. Utilities cannot declare @keyframes, so

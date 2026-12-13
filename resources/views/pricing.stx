@@ -20,6 +20,7 @@ useSeoMeta({
   ogUrl: `${siteUrl}/pricing`,
   ogTitle: 'Pricing that reads like the product',
   ogDescription: pricingDescription,
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogType: 'website',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
@@ -39,8 +40,9 @@ function count(value: number): string {
 /** The capability rows, in the order somebody evaluates them. */
 const CAPABILITY_ROWS = [
   { key: 'shares', label: 'Public share links' },
-  { key: 'schedules', label: 'Scheduled email delivery' },
-  { key: 'xlsx', label: 'XLSX export' },
+  { key: 'schedules', label: 'Scheduled email delivery (Laravel)' },
+  { key: 'xlsx', label: 'XLSX export (Laravel; CSV everywhere)' },
+  { key: 'support', label: 'Direct email support' },
 ] as const
 
 /**
@@ -88,8 +90,8 @@ const tiers = TIERS.map((tier) => {
       label: row.label,
       included: plan.capabilities.includes(row.key as never),
     })),
-    href: '/register',
-    action: plan.price === 0 ? 'Start free' : `Start with ${plan.name}`,
+    href: plan.price === 0 ? '/register' : `/register?plan=${tier}`,
+    action: plan.price === 0 ? 'Start free' : `Get started (${plan.name})`,
   }
 })
 
@@ -127,7 +129,7 @@ const faqs = [
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
-    <main class="mx-auto px-6 py-16 max-w-6xl">
+    <main id="main" class="mx-auto px-6 py-16 max-w-6xl">
 {{-- Inside <main>, which is the router's container, so this travels with the
     page. Outside it the block was both never removed on the way out and never
     added on the way in: arriving here from a link left `.price-yearly` with no
@@ -194,10 +196,9 @@ const faqs = [
             <ul class="grid gap-2 mt-5 pt-5 list-none border-line border-t">
               @foreach (tier.capabilities as capability)
                 <li class="flex gap-2 items-start text-sm {{ capability.included ? 'text-ink' : 'text-subtle' }}">
-                  {{-- An icon and a colour, never colour alone: roughly one in
-                       twelve men cannot separate the two reliably, and a
-                       pricing table is the worst place to be ambiguous. --}}
-                  <i class="mt-0.5 w-4 h-4 shrink-0 {{ capability.included ? 'i-hugeicons-tick-02 text-accent' : 'i-hugeicons-minus-sign text-subtle' }}"></i>
+                  {{-- An icon and a colour, never colour alone, plus sr-only text for screen readers. --}}
+                  <i class="mt-0.5 w-4 h-4 shrink-0 {{ capability.included ? 'i-hugeicons-tick-02 text-accent' : 'i-hugeicons-minus-sign text-subtle' }}" aria-hidden="true"></i>
+                  <span class="sr-only">{{ capability.included ? 'Included:' : 'Not included:' }}</span>
                   <span>{{ capability.label }}</span>
                 </li>
               @endforeach
@@ -205,6 +206,7 @@ const faqs = [
 
             <a
               href="{{ tier.href }}"
+              data-no-router
               class="px-4 py-2.5 mt-6 text-sm font-medium text-center no-underline rounded-lg {{ tier.highlight ? 'bg-accent text-accent-ink' : 'border border-line text-ink hover:border-accent' }}"
             >{{ tier.action }}</a>
           </div>
@@ -236,9 +238,9 @@ const faqs = [
           {{ freeApplications }} application, unlimited reports, no card, and the same builder everyone else gets.
           Describe one model and the first block draws from rows you already have.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
           Create an account
-        </StxLink>
+        </a>
       </section>
     </main>
 

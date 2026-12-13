@@ -11,7 +11,7 @@
  * customized-built-in form, which renders a plain div carrying an attribute
  * nobody reads. That failure is silent, which is why it is worth a comment.
  */
-import { elementHtml, License } from '@reportshq/stacks'
+import { elementHtml, isNotFound, License } from '@reportshq/stacks'
 import { sessionFrom } from '~/app/Support/session'
 import { reportHandlers } from '~/app/Support/reports'
 import { canAccessInternalReports } from '~/app/Support/reports-access'
@@ -20,24 +20,28 @@ const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : und
 const user = session.user
 const authorized = canAccessInternalReports(user)
 
+declare const slug: string | undefined
+
 const requested = String(typeof slug !== 'undefined' && slug ? slug : '')
 
 let report: any = null
 let tiles: any[] = []
 let missing = false
+let failed = false
 
-try {
-  // A visitor the server could not identify or authorize gets no query and no numbers.
-  if (!user || !authorized)
-    throw new Error('unauthenticated')
+if (user && authorized) {
+  try {
+    const result = await reportHandlers.show(requested)
 
-  const result = await reportHandlers.show(requested)
-
-  report = result.report
-  tiles = result.blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
-}
-catch {
-  missing = true
+    report = result.report
+    tiles = result.blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
+  }
+  catch (error) {
+    if (isNotFound(error))
+      missing = true
+    else
+      failed = true
+  }
 }
 
 useSeoMeta({
@@ -56,14 +60,14 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
          them client-side would still serve them to curl. --}}
     @include('AppNav')
 
-    <main class="mx-auto px-6 py-10 max-w-6xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-6xl">
       <link rel="stylesheet" href="/reportshq/charts.css">
       <script type="module" src="/reportshq/charts.js"></script>
 
       @if (!user)
         <h1 class="font-semibold text-3xl tracking-tight">Sign in required</h1>
         <p class="mt-2 text-muted">Sign in to view this report.</p>
-        <p class="mt-6"><StxLink to="/login" class="text-accent">Sign in</StxLink></p>
+        <p class="mt-6"><a href="/login" data-no-router class="text-accent">Sign in</a></p>
       @elseif (!authorized)
         <h1 class="font-semibold text-3xl tracking-tight">Operator access required</h1>
         <p class="mt-2 text-muted">Internal reports are restricted to ReportsHQ operators.</p>
@@ -71,6 +75,10 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
       @elseif (missing)
         <h1 class="font-semibold text-3xl tracking-tight">No such report</h1>
         <p class="mt-2 text-muted">There is no report called "{{ requested }}".</p>
+        <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
+      @elseif (failed)
+        <h1 class="font-semibold text-3xl tracking-tight">Could not load this report</h1>
+        <p class="mt-2 text-muted" role="alert">The database query did not complete. Reload the page to try again.</p>
         <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
       @else
         <header>
@@ -82,7 +90,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
             {{-- The API prefix, not the page one: the download is a route from
                  routes/reports.ts, and the page is an stx view. They share a
                  name and not a path. --}}
-            <a href="/api/reports/{{ report.slug }}/download/csv" class="text-accent">Download CSV</a>
+            <a href="/api/reports/{{ report.slug }}/download/csv" data-no-router class="text-accent">Download CSV</a>
           </p>
         </header>
 

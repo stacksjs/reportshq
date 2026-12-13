@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -105,9 +106,9 @@ const compare = [
 <template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
-    @include('Breadcrumbs')
 
-    <main class="mx-auto px-6 py-10 max-w-3xl">
+    <main id="main" class="mx-auto px-6 py-10 max-w-3xl">
+      @include('Breadcrumbs')
       <h1 class="font-semibold text-4xl tracking-tighter md:text-5xl">{{ page.title }}</h1>
       <p class="mt-5 leading-relaxed text-lg text-muted">{{ page.description }}</p>
 
@@ -127,9 +128,9 @@ const compare = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           Metabase for the question nobody saw coming, this for the fifteen reports everyone reads every week. They are not really the same tool, and the second one should not need a server.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
           Start free
-        </StxLink>
+        </a>
       </div>
     </main>
 
