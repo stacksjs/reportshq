@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -52,15 +53,34 @@ jobs:
 
       - name: Test and typecheck @reportshq/stacks
         run: |
-          bun test ./packages/stacks/tests
+          bun test ./packages
           bun run typecheck:packages
+
+      - name: Test reportshq/laravel
+        run: |
+          find packages/laravel/src packages/laravel/tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          if command -v composer >/dev/null 2>&1; then
+            composer validate --strict --working-dir=packages/laravel
+          fi
+          for suite in run compiler layout license semantic filament; do
+            echo "--- $suite"
+            php "packages/laravel/tests/$suite.php"
+          done
 
       - name: Verify the built package and dist assets
         # A published build that does not export what it claims or omits its
         # compiled chart/builder assets fails at first use in somebody else's
         # application. Check both exports and shipped files before publishing.
         run: |
-          for asset in packages/stacks/dist/index.js packages/stacks/dist/index.d.ts packages/stacks/resources/dist/charts.js packages/stacks/resources/dist/charts.css packages/stacks/resources/dist/builder.js; do
+          for asset in \
+            packages/stacks/dist/index.js \
+            packages/stacks/dist/index.d.ts \
+            packages/stacks/resources/dist/charts.js \
+            packages/stacks/resources/dist/charts.css \
+            packages/stacks/resources/dist/builder.js \
+            packages/laravel/resources/dist/reportshq.js \
+            packages/laravel/resources/dist/reportshq-components.css \
+            packages/laravel/resources/js/builder.js; do
             test -s "$asset" || { echo "::error::Missing or empty release asset: $asset"; exit 1; }
           done
           bun -e "import { Registry, Compiler, Runner, elementHtml, reportRoutes, isReadOnly, isBadRequest } from './packages/stacks/dist/index.js';

@@ -50,25 +50,34 @@ describe('one declaration site', () => {
   test('§11.2: no stylesheet under public/ declares a design token', () => {
     /*
      * The standard's own check, with one exemption that is not hand-written
-     * source. public/reportshq-charts.css is build output: `bun run
+     * source. public/reportshq/charts.css is build output: `bun run
      * build:charts` concatenates the chart components' compiled @scope rules
      * with resources/components/charts/{charts,grid}.css into it, and it ships
-     * to consumers who have no crosswind at all. Its four declarations are
-     * `--rhq-*` aliases that READ the tokens below through var() with a
-     * fallback, so they are consumers of this file, not a second source.
+     * to consumers who have no crosswind at all. Its `--rhq-*` aliases read
+     * the tokens below through var() with a fallback, so they are consumers of
+     * this file, not a second source.
      */
-    const generated = new Set(['reportshq-charts.css'])
-    const offenders = readdirSync(PUBLIC)
-      .filter(name => name.endsWith('.css') && !generated.has(name))
-      .flatMap((name) => {
-        const declarations = [...readFileSync(join(PUBLIC, name), 'utf8')
+    const generated = new Set(['reportshq/charts.css'])
+    const walkCss = (dir: string, prefix = ''): string[] => {
+      const files: string[] = []
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+        if (entry.isDirectory()) files.push(...walkCss(join(dir, entry.name), rel))
+        else if (entry.name.endsWith('.css')) files.push(rel)
+      }
+      return files
+    }
+    const offenders = walkCss(PUBLIC)
+      .filter(rel => !generated.has(rel))
+      .flatMap((rel) => {
+        const declarations = [...readFileSync(join(PUBLIC, rel), 'utf8')
           .matchAll(/^\s*(--[a-z][\w-]*)\s*:/gm)].map(match => match[1])
-        return declarations.length > 0 ? [`${name}: ${declarations.join(', ')}`] : []
+        return declarations.length > 0 ? [`${rel}: ${declarations.join(', ')}`] : []
       })
     expect(offenders).toEqual([])
 
     // And the aliases in the exempt file really are aliases.
-    const charts = readFileSync(join(PUBLIC, 'reportshq-charts.css'), 'utf8')
+    const charts = readFileSync(join(PUBLIC, 'reportshq/charts.css'), 'utf8')
     for (const match of charts.matchAll(/^\s*(--[a-z][\w-]*)\s*:\s*([^;}\n]+)/gm))
       expect({ token: match[1], readsATokenBelow: match[2].includes('var(--') }).toEqual({ token: match[1], readsATokenBelow: true })
   })

@@ -3,7 +3,7 @@
  * Build the compiled chart web components and distribute JS/CSS/builder assets
  * to `public/reportshq/`, `packages/stacks/resources/dist/`, and `packages/laravel/resources/`.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -13,6 +13,32 @@ const BUNDLE_CSS = resolve(BUNDLE_DIR, 'bundle.css')
 const CHARTS_CSS = resolve(ROOT, 'resources/components/charts/charts.css')
 const GRID_CSS = resolve(ROOT, 'resources/components/charts/grid.css')
 const BUILDER_JS = resolve(ROOT, 'resources/js/reportshq-builder.js')
+
+const EXPECTED_ELEMENTS = [
+  'stacks-big-number',
+  'stacks-line-chart',
+  'stacks-bar-chart',
+  'stacks-donut-chart',
+  'stacks-heatmap-chart',
+  'stacks-funnel-chart',
+  'stacks-table-chart',
+  'stacks-text-block',
+] as const
+
+function writeAtomic(target: string, data: string | Uint8Array): void {
+  const temp = `${target}.tmp.${process.pid}`
+  try {
+    writeFileSync(temp, data)
+    renameSync(temp, target)
+  }
+  catch (error) {
+    try {
+      if (existsSync(temp)) unlinkSync(temp)
+    }
+    catch {}
+    throw error
+  }
+}
 
 const proc = Bun.spawnSync([resolve(ROOT, 'buddy'), 'build', '--web-components'], {
   cwd: ROOT,
@@ -48,26 +74,43 @@ const combinedCss = [
 ].join('\n')
 
 const jsBytes = readFileSync(BUNDLE_JS)
-if (jsBytes.byteLength === 0 || combinedCss.trim().length === 0) {
-  console.error('[build-charts] Refusing to distribute empty chart artifacts.')
+const jsText = jsBytes.toString('utf8')
+const builderBytes = readFileSync(BUILDER_JS)
+
+if (jsBytes.byteLength === 0 || combinedCss.trim().length === 0 || builderBytes.byteLength === 0) {
+  console.error('[build-charts] Refusing to distribute empty chart or builder artifacts.')
   process.exit(1)
 }
 
-// Canonical public assets + root compatibility copies
-writeFileSync(resolve(ROOT, 'public/reportshq/charts.css'), combinedCss)
-writeFileSync(resolve(ROOT, 'public/reportshq-charts.css'), combinedCss)
-copyFileSync(BUNDLE_JS, resolve(ROOT, 'public/reportshq/charts.js'))
-copyFileSync(BUNDLE_JS, resolve(ROOT, 'public/reportshq-charts.js'))
-copyFileSync(BUILDER_JS, resolve(ROOT, 'public/reportshq/builder.js'))
+const missingElements = EXPECTED_ELEMENTS.filter(tag => !jsText.includes(tag))
+if (missingElements.length > 0) {
+  console.error(`[build-charts] Compiled bundle is missing custom elements: ${missingElements.join(', ')}`)
+  process.exit(1)
+}
+
+if (jsText.includes('stacks-wordmark') || /\bWordmark\b/.test(jsText)) {
+  console.error('[build-charts] Compiled chart bundle leaked Wordmark into elements dist.')
+  process.exit(1)
+}
+
+if (jsText.includes('i-hugeicons-')) {
+  console.error('[build-charts] Compiled chart bundle contains unresolved i-hugeicons-* classes.')
+  process.exit(1)
+}
+
+// Canonical public assets
+writeAtomic(resolve(ROOT, 'public/reportshq/charts.css'), combinedCss)
+writeAtomic(resolve(ROOT, 'public/reportshq/charts.js'), jsBytes)
+writeAtomic(resolve(ROOT, 'public/reportshq/builder.js'), builderBytes)
 
 // @reportshq/stacks package artifacts
-writeFileSync(resolve(ROOT, 'packages/stacks/resources/dist/charts.css'), combinedCss)
-copyFileSync(BUNDLE_JS, resolve(ROOT, 'packages/stacks/resources/dist/charts.js'))
-copyFileSync(BUILDER_JS, resolve(ROOT, 'packages/stacks/resources/dist/builder.js'))
+writeAtomic(resolve(ROOT, 'packages/stacks/resources/dist/charts.css'), combinedCss)
+writeAtomic(resolve(ROOT, 'packages/stacks/resources/dist/charts.js'), jsBytes)
+writeAtomic(resolve(ROOT, 'packages/stacks/resources/dist/builder.js'), builderBytes)
 
 // reportshq/laravel package artifacts
-writeFileSync(resolve(ROOT, 'packages/laravel/resources/dist/reportshq-components.css'), combinedCss)
-copyFileSync(BUNDLE_JS, resolve(ROOT, 'packages/laravel/resources/dist/reportshq.js'))
-copyFileSync(BUILDER_JS, resolve(ROOT, 'packages/laravel/resources/js/builder.js'))
+writeAtomic(resolve(ROOT, 'packages/laravel/resources/dist/reportshq-components.css'), combinedCss)
+writeAtomic(resolve(ROOT, 'packages/laravel/resources/dist/reportshq.js'), jsBytes)
+writeAtomic(resolve(ROOT, 'packages/laravel/resources/js/builder.js'), builderBytes)
 
-console.log(`[build-charts] Built charts.js (${jsBytes.byteLength} B) and charts.css (${combinedCss.length} B)`)
+console.log(`[build-charts] Built charts.js (${jsBytes.byteLength} B), charts.css (${combinedCss.length} B), and builder.js (${builderBytes.byteLength} B)`)

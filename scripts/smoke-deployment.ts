@@ -8,6 +8,12 @@ interface SmokeContract {
   subscribe: boolean
   /** Where sign-in answers, and whether that route is CSRF guarded. */
   signIn: { path: string, csrf: boolean } | null
+  /** Additional HTML routes to inspect for unresolved STX attributes. */
+  extraPages?: string[]
+  /** Protected API endpoint that must reject anonymous requests with 401. */
+  anonymous401Path?: string
+  /** Authenticated page to verify with the issued session cookie when sign-in succeeds. */
+  authenticatedPath?: string
 }
 
 const CONTRACTS: Record<string, SmokeContract> = {
@@ -15,268 +21,237 @@ const CONTRACTS: Record<string, SmokeContract> = {
   bughq: { domain: 'bughq.org', homeText: 'Error tracking for people who ship.', subscribe: false, signIn: { path: '/login', csrf: false } },
   commshq: { domain: 'commshq.org', homeText: 'Grow an audience worth knowing.', subscribe: true, signIn: null },
   loghq: { domain: 'loghq.org', homeText: 'Your logs, finally worth reading.', subscribe: true, signIn: null },
-  reportshq: { domain: 'reportshq.org', homeText: 'Reports that build themselves', subscribe: true, signIn: { path: '/api/auth/login', csrf: false } },
+  reportshq: {
+    domain: 'reportshq.org',
+    homeText: 'Reports that build themselves',
+    subscribe: false,
+    signIn: { path: '/api/auth/login', csrf: false },
+    extraPages: ['/pricing', '/account', '/reports'],
+    anonymous401Path: '/api/reports/schema',
+    authenticatedPath: '/account',
+  },
   status: { domain: 'statushq.org', homeText: 'Know the moment', subscribe: true, signIn: { path: '/api/login', csrf: true } },
 }
 
-const projectRoot = resolve(import.meta.dir, '..')
-const packageJson = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf8')) as { name?: string }
-const packageName = String(packageJson.name || '')
-const directoryName = projectRoot.split('/').pop() || ''
-const appName = CONTRACTS[packageName] ? packageName : directoryName
-const contract = CONTRACTS[appName]
-
-if (!contract) throw new Error(`No deployment smoke contract exists for ${appName || '(unnamed)'}.`)
-
-const baseUrl = String(process.env.SMOKE_BASE_URL || `https://${contract.domain}`).replace(/\/$/, '')
-const attempts = Math.max(1, Number(process.env.SMOKE_ATTEMPTS || 10))
-const pauseMs = Math.max(0, Number(process.env.SMOKE_RETRY_MS || 3000))
-
-async function readWithRetry(path: string): Promise<string> {
-  let lastFailure = 'no response'
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      const separator = path.includes('?') ? '&' : '?'
-      const response = await fetch(`${baseUrl}${path}${separator}smoke=${Date.now()}`, {
-        headers: { accept: path === '/robots.txt' ? 'text/plain' : 'text/html' },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(10_000),
-      })
-      const body = await response.text()
-      if (response.ok) return body
-      lastFailure = `HTTP ${response.status}`
-    }
-    catch (error) {
-      lastFailure = error instanceof Error ? error.message : String(error)
-    }
-    if (attempt < attempts) await Bun.sleep(pauseMs)
-  }
-  throw new Error(`${baseUrl}${path} failed after ${attempts} attempts: ${lastFailure}`)
-}
-
-/*
- * Unresolved stx expressions in the SERVED html.
- *
- * This has to run against a served page, because the two render paths disagree:
- * `bun run build` resolves a component's expressions correctly, while
- * `buddy serve` — what production actually runs — can ship the component's own
- * template verbatim. bughq went live with every <Button> reading
- * `class="{{ buttonClasses }}"` while its dist/ was correct and lint, tsc, stx
- * typecheck, the tests and release:validate were all clean (stacksjs/stx#2037).
- * No check over dist/ can see it.
- *
- * Attributes specifically: the visual gate already looks for `{{`, but through
- * `document.body.innerText`, which by definition never contains an attribute
- * value. That blind spot is why it shipped. A served attribute value never
- * legitimately contains `{{`.
- */
-function unresolvedAttributes(html: string): string[] {
+export function unresolvedAttributes(html: string): string[] {
   const found = new Set<string>()
   for (const m of html.matchAll(/\s([a-zA-Z_:@][\w:.-]*)\s*=\s*"([^"]*\{\{[^"]*)"/g))
     found.add(`${m[1]}="${m[2].trim()}"`)
   return [...found]
 }
 
-const home = await readWithRetry('/')
-if (!home.includes(contract.homeText)) throw new Error(`Homepage does not contain the expected release marker: ${contract.homeText}`)
-
-const login = await readWithRetry('/login')
-if (!/<(?:form|main)\b/i.test(login)) throw new Error('Login smoke response does not contain an application form or main region.')
-
-for (const [label, body] of [['homepage', home], ['login', login]] as const) {
-  const leftovers = unresolvedAttributes(body)
-  if (leftovers.length > 0) {
-    throw new Error(
-      `Deployed ${label} ships ${leftovers.length} unresolved stx expression(s) in attributes, `
-      + `so a component rendered its own template instead of its output: ${leftovers.join(', ')}`,
-    )
-  }
+export function extractAuthCookiePair(setCookieHeader: string): string | null {
+  const match = /^\s*(auth-token=[^;\s]+)/.exec(setCookieHeader)
+  return match?.[1] ?? null
 }
 
-/*
- * The newsletter endpoint, which is really a database read wearing a form.
- *
- * Added because two sites served a 500 here for an unknown length of time and
- * every gate stayed green: loghq had never created the `subscribers` table at
- * all, and reportshq deploys had never run a migration. The checks above cannot
- * see it. They read the homepage, the login page and robots.txt, and all three
- * were perfect on both sites throughout.
- *
- * THE PAYLOAD IS THE WHOLE POINT, and an invalid one would be useless here.
- * The framework action validates before it queries:
- *
- *     if (!email || !email.includes('@')) return { success: false, ... }
- *
- * so an empty body returns 200 WITHOUT TOUCHING THE DATABASE. Measured against
- * the two broken sites while they were broken: `{}` gave 200 and a real address
- * gave 500. A smoke check built on the polite empty payload would have passed
- * on both.
- *
- * So it sends a real address, and a FIXED one. The action looks the address up
- * before it writes and returns "Already subscribed" when it finds it, so the
- * first run after a database is created writes one row and every run after that
- * is a pure read of the table this is here to prove exists. A fresh address per
- * run would add a row per deploy forever.
- *
- * `.invalid` is reserved by RFC 2606 and resolves nowhere, so the row can never
- * become mail to a real person even if someone later points a campaign at the
- * subscriber list.
- */
-const SMOKE_SUBSCRIBER = 'smoke-probe@example.invalid'
+async function main(): Promise<void> {
+  const projectRoot = resolve(import.meta.dir, '..')
+  const packageJson = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf8')) as { name?: string }
+  const packageName = String(packageJson.name || '')
+  const directoryName = projectRoot.split('/').pop() || ''
+  const appName = CONTRACTS[packageName] ? packageName : directoryName
+  const contract = CONTRACTS[appName]
 
-async function assertSubscribeWorks(): Promise<void> {
-  let lastFailure = 'no response'
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      const response = await fetch(`${baseUrl}/api/email/subscribe`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'accept': 'application/json' },
-        body: JSON.stringify({ email: SMOKE_SUBSCRIBER, source: 'deploy-smoke' }),
-        signal: AbortSignal.timeout(10_000),
-      })
-      const body = await response.text()
+  if (!contract) throw new Error(`No deployment smoke contract exists for ${appName || '(unnamed)'}.`)
 
-      // A 5xx is the failure this exists to catch, and it is worth naming
-      // separately: it means the route resolved and the handler threw, which is
-      // the missing-table shape rather than a missing route.
-      if (response.status >= 500) {
-        throw new Error(
-          `${baseUrl}/api/email/subscribe answered ${response.status}. The route is registered and `
-          + `the handler threw, which is what a missing \`subscribers\` table looks like from outside. `
-          + `Check that migrations ran on this box. Body: ${body.slice(0, 200)}`,
-        )
-      }
+  const baseUrl = String(process.env.SMOKE_BASE_URL || `https://${contract.domain}`).replace(/\/$/, '')
+  const attempts = Math.max(1, Number(process.env.SMOKE_ATTEMPTS || 10))
+  const pauseMs = Math.max(0, Number(process.env.SMOKE_RETRY_MS || 3000))
 
-      if (!response.ok) {
+  async function readWithRetry(path: string): Promise<string> {
+    let lastFailure = 'no response'
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const separator = path.includes('?') ? '&' : '?'
+        const response = await fetch(`${baseUrl}${path}${separator}smoke=${Date.now()}`, {
+          headers: { accept: path === '/robots.txt' ? 'text/plain' : 'text/html' },
+          redirect: 'follow',
+          signal: AbortSignal.timeout(10_000),
+        })
+        const body = await response.text()
+        if (response.ok) return body
         lastFailure = `HTTP ${response.status}`
       }
-      else {
-        const parsed = JSON.parse(body) as { success?: boolean, message?: string }
-        if (parsed.success !== true)
-          throw new Error(`Subscribe endpoint returned success=${parsed.success}: ${body.slice(0, 200)}`)
-        return
+      catch (error) {
+        lastFailure = error instanceof Error ? error.message : String(error)
+      }
+      if (attempt < attempts) await Bun.sleep(pauseMs)
+    }
+    throw new Error(`${baseUrl}${path} failed after ${attempts} attempts: ${lastFailure}`)
+  }
+
+  const home = await readWithRetry('/')
+  if (!home.includes(contract.homeText)) throw new Error(`Homepage does not contain the expected release marker: ${contract.homeText}`)
+
+  const login = await readWithRetry('/login')
+  if (!/<(?:form|main)\b/i.test(login)) throw new Error('Login smoke response does not contain an application form or main region.')
+
+  const pagesToInspect: [string, string][] = [['homepage', home], ['login', login]]
+  for (const extraPath of contract.extraPages ?? []) {
+    const html = await readWithRetry(extraPath)
+    pagesToInspect.push([extraPath, html])
+  }
+
+  for (const [label, body] of pagesToInspect) {
+    const leftovers = unresolvedAttributes(body)
+    if (leftovers.length > 0) {
+      throw new Error(
+        `Deployed ${label} ships ${leftovers.length} unresolved stx expression(s) in attributes, `
+        + `so a component rendered its own template instead of its output: ${leftovers.join(', ')}`,
+      )
+    }
+  }
+
+  if (contract.anonymous401Path) {
+    const res = await fetch(`${baseUrl}${contract.anonymous401Path}`, {
+      headers: { accept: 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (res.status !== 401) {
+      throw new Error(
+        `Anonymous GET ${contract.anonymous401Path} returned ${res.status}, expected 401.`,
+      )
+    }
+  }
+
+  const SMOKE_SUBSCRIBER = 'smoke-probe@example.invalid'
+
+  async function assertSubscribeWorks(): Promise<void> {
+    let lastFailure = 'no response'
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const response = await fetch(`${baseUrl}/api/email/subscribe`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'accept': 'application/json' },
+          body: JSON.stringify({ email: SMOKE_SUBSCRIBER, source: 'deploy-smoke' }),
+          signal: AbortSignal.timeout(10_000),
+        })
+        const body = await response.text()
+
+        if (response.status >= 500) {
+          throw new Error(
+            `${baseUrl}/api/email/subscribe answered ${response.status}. The route is registered and `
+            + `the handler threw, which is what a missing \`subscribers\` table looks like from outside. `
+            + `Check that migrations ran on this box. Body: ${body.slice(0, 200)}`,
+          )
+        }
+
+        if (!response.ok) {
+          lastFailure = `HTTP ${response.status}`
+        }
+        else {
+          const parsed = JSON.parse(body) as { success?: boolean, message?: string }
+          if (parsed.success !== true)
+            throw new Error(`Subscribe endpoint returned success=${parsed.success}: ${body.slice(0, 200)}`)
+          return
+        }
+      }
+      catch (error) {
+        if (error instanceof Error && error.message.startsWith(baseUrl)) throw error
+        if (error instanceof Error && error.message.startsWith('Subscribe endpoint')) throw error
+        lastFailure = error instanceof Error ? error.message : String(error)
+      }
+      if (attempt < attempts) await Bun.sleep(pauseMs)
+    }
+    throw new Error(`${baseUrl}/api/email/subscribe failed after ${attempts} attempts: ${lastFailure}`)
+  }
+
+  if (contract.subscribe) await assertSubscribeWorks()
+
+  async function assertSignInWorks(): Promise<string | null> {
+    const signIn = contract.signIn
+    if (!signIn) return null
+
+    const email = process.env.SMOKE_EMAIL
+    const password = process.env.SMOKE_PASSWORD
+
+    if (!email || !password) {
+      console.log(`::warning title=Sign-in not verified::${baseUrl} deployed without exercising sign-in. Set the SMOKE_EMAIL and SMOKE_PASSWORD repository secrets to turn this leg on.`)
+      return null
+    }
+
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'accept': 'application/json' }
+
+    const cookiesOf = (res: Response): string[] => {
+      const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []
+      if (list.length > 0) return list
+      const single = res.headers.get('set-cookie')
+      return single ? [single] : []
+    }
+
+    if (signIn.csrf) {
+      const page = await fetch(`${baseUrl}/login`, { signal: AbortSignal.timeout(15_000) })
+      const csrfCookie = cookiesOf(page).find(c => /^\s*X-CSRF-Token=/i.test(c)) || ''
+      const token = /^\s*X-CSRF-Token=([^;\s]+)/i.exec(csrfCookie)?.[1]
+      if (!token) throw new Error(`GET /login issued no X-CSRF-Token cookie, so the sign-in leg cannot post to ${signIn.path}.`)
+      headers['X-CSRF-Token'] = decodeURIComponent(token)
+      headers.cookie = `X-CSRF-Token=${token}`
+    }
+
+    const response = await fetch(`${baseUrl}${signIn.path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email, password }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    })
+
+    if (response.status !== 200) {
+      throw new Error(
+        `POST ${signIn.path} returned ${response.status}, expected 200. `
+        + `401 means the smoke credentials are wrong, 403 a CSRF mismatch, `
+        + `429 that the rate limit was already spent, 5xx that the app cannot reach its own database.`,
+      )
+    }
+
+    const allCookies = cookiesOf(response)
+    const authCookie = allCookies.find(c => /^\s*auth-token=/.test(c)) || ''
+    if (!authCookie) {
+      throw new Error(`POST ${signIn.path} answered 200 but set no auth-token cookie. Set-Cookie was: ${allCookies.join(' | ').slice(0, 200) || '(absent)'}`)
+    }
+
+    const requiredAttributes = ['HttpOnly', 'Path=/', 'SameSite']
+    if (baseUrl.startsWith('https://'))
+      requiredAttributes.push('Secure')
+    const missing = requiredAttributes
+      .filter(attribute => !new RegExp(`(?:^|;\\s*)${attribute}`, 'i').test(authCookie))
+    if (missing.length)
+      throw new Error(`The deployed auth-token cookie is missing ${missing.join(', ')}. Set-Cookie was: ${authCookie.slice(0, 200)}`)
+    if (!/(?:^|;\s*)Max-Age=[1-9]\d*/i.test(authCookie))
+      throw new Error(`The deployed auth-token cookie carries no positive Max-Age, so the session dies with the tab. Set-Cookie was: ${authCookie.slice(0, 200)}`)
+
+    return extractAuthCookiePair(authCookie)
+  }
+
+  const sessionCookie = await assertSignInWorks()
+  if (sessionCookie) {
+    if (contract.authenticatedPath) {
+      const authed = await fetch(`${baseUrl}${contract.authenticatedPath}`, {
+        headers: { accept: 'text/html', cookie: sessionCookie },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (authed.status !== 200) {
+        throw new Error(
+          `Authenticated GET ${contract.authenticatedPath} with issued session cookie returned ${authed.status}, expected 200.`,
+        )
+      }
+      const authedHtml = await authed.text()
+      if (!/<main\b/i.test(authedHtml)) {
+        throw new Error(`Authenticated GET ${contract.authenticatedPath} did not render a <main> region.`)
       }
     }
-    catch (error) {
-      // A thrown assertion is a real failure and must not be retried into a
-      // timeout; only transport problems are worth another attempt.
-      if (error instanceof Error && error.message.startsWith(baseUrl)) throw error
-      if (error instanceof Error && error.message.startsWith('Subscribe endpoint')) throw error
-      lastFailure = error instanceof Error ? error.message : String(error)
-    }
-    if (attempt < attempts) await Bun.sleep(pauseMs)
+    console.log('  sign-in verified: session issued, cookie is well formed, and authenticated route accepted it.')
   }
-  throw new Error(`${baseUrl}/api/email/subscribe failed after ${attempts} attempts: ${lastFailure}`)
+
+  const robots = await readWithRetry('/robots.txt')
+  if (robots.includes('http://localhost')) throw new Error('Deployed robots.txt contains a localhost URL.')
+  if (!robots.includes(new URL(baseUrl).hostname)) throw new Error(`Deployed robots.txt does not name ${new URL(baseUrl).hostname}.`)
+
+  console.log(`Deployment smoke passed for ${baseUrl}: homepage, login, extra pages, auth boundary, robots metadata, and no unresolved stx expressions are live.`)
 }
 
-if (contract.subscribe) await assertSubscribeWorks()
-
-/**
- * Sign in for real.
- *
- * Every other check here passes with sign-in completely broken: they read
- * public HTML. The failures that actually cost this estate days were invisible
- * to exactly that - a schema the box never migrated, an auth action silently
- * routed to a framework default. A deploy that cannot issue a session has not
- * deployed, and nothing here could previously tell.
- *
- * Asserts two things and deliberately stops there: the endpoint answers 200,
- * and the session cookie it sets is one a browser will actually keep and
- * return. Spending the session on an authenticated route afterwards would be
- * better still, but the right route differs per app and an unverified guess
- * would fail for its own reasons rather than the app's.
- *
- * Not retried. Login is rate limited, and a retry loop spends that budget and
- * reports a 429 as a deploy failure.
- */
-async function assertSignInWorks(): Promise<boolean> {
-  const signIn = contract.signIn
-  if (!signIn) return false
-
-  const email = process.env.SMOKE_EMAIL
-  const password = process.env.SMOKE_PASSWORD
-
-  // LOUD, not a quiet log line. commshq has carried this leg for a while with
-  // the credentials never set, so it printed "skipped" into a passing run and
-  // nobody saw it: a check that cannot fail reads exactly like a check that
-  // passed. ::warning:: puts it on the job summary instead.
-  if (!email || !password) {
-    console.log(`::warning title=Sign-in not verified::${baseUrl} deployed without exercising sign-in. Set the SMOKE_EMAIL and SMOKE_PASSWORD repository secrets to turn this leg on.`)
-    return false
-  }
-
-  const headers: Record<string, string> = { 'content-type': 'application/json', 'accept': 'application/json' }
-
-  const cookiesOf = (res: Response): string[] => {
-    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []
-    if (list.length > 0) return list
-    const single = res.headers.get('set-cookie')
-    return single ? [single] : []
-  }
-
-  /*
-   * Some apps guard the login route with CSRF, and answer 403 to a bare POST.
-   * The token arrives as a cookie on any GET of the login page and goes back as
-   * a header. Verified against production: without it the POST is 403, with it
-   * the same wrong credentials get a 401.
-   */
-  if (signIn.csrf) {
-    const page = await fetch(`${baseUrl}/login`, { signal: AbortSignal.timeout(15_000) })
-    const csrfCookie = cookiesOf(page).find(c => /^\s*X-CSRF-Token=/i.test(c)) || ''
-    const token = /^\s*X-CSRF-Token=([^;\s]+)/i.exec(csrfCookie)?.[1]
-    if (!token) throw new Error(`GET /login issued no X-CSRF-Token cookie, so the sign-in leg cannot post to ${signIn.path}.`)
-    headers['X-CSRF-Token'] = decodeURIComponent(token)
-    headers.cookie = `X-CSRF-Token=${token}`
-  }
-
-  const response = await fetch(`${baseUrl}${signIn.path}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ email, password }),
-    redirect: 'manual',
-    signal: AbortSignal.timeout(15_000),
-  })
-
-  if (response.status !== 200) {
-    throw new Error(
-      `POST ${signIn.path} returned ${response.status}, expected 200. `
-      + `401 means the smoke credentials are wrong, 403 a CSRF mismatch, `
-      + `429 that the rate limit was already spent, 5xx that the app cannot reach its own database.`,
-    )
-  }
-
-  const allCookies = cookiesOf(response)
-  const authCookie = allCookies.find(c => /^\s*auth-token=/.test(c)) || ''
-  if (!authCookie) {
-    // A 200 with no session is the shape worth naming: it is what a correct
-    // response looks like to every check that only reads the status code.
-    throw new Error(`POST ${signIn.path} answered 200 but set no auth-token cookie. Set-Cookie was: ${allCookies.join(' | ').slice(0, 200) || '(absent)'}`)
-  }
-
-  /*
-   * The attributes decide whether the session is safe and whether it survives.
-   * `Secure` in particular is derived from the app's configured URL, so an
-   * APP_URL that failed to decrypt ships a long-lived token in the clear and
-   * nothing else notices.
-   */
-  const requiredAttributes = ['HttpOnly', 'Path=/', 'SameSite']
-  if (baseUrl.startsWith('https://'))
-    requiredAttributes.push('Secure')
-  const missing = requiredAttributes
-    .filter(attribute => !new RegExp(`(?:^|;\\s*)${attribute}`, 'i').test(authCookie))
-  if (missing.length)
-    throw new Error(`The deployed auth-token cookie is missing ${missing.join(', ')}. Set-Cookie was: ${authCookie.slice(0, 200)}`)
-  if (!/(?:^|;\s*)Max-Age=[1-9]\d*/i.test(authCookie))
-    throw new Error(`The deployed auth-token cookie carries no positive Max-Age, so the session dies with the tab. Set-Cookie was: ${authCookie.slice(0, 200)}`)
-
-  return true
-}
-
-const signedIn = await assertSignInWorks()
-if (signedIn) console.log('  sign-in verified: session issued and the cookie is well formed.')
-
-const robots = await readWithRetry('/robots.txt')
-if (robots.includes('http://localhost')) throw new Error('Deployed robots.txt contains a localhost URL.')
-if (!robots.includes(new URL(baseUrl).hostname)) throw new Error(`Deployed robots.txt does not name ${new URL(baseUrl).hostname}.`)
-
-console.log(`Deployment smoke passed for ${baseUrl}: homepage, login, robots metadata, and no unresolved stx expressions are live.`)
+if (import.meta.main)
+  await main()

@@ -42,25 +42,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-const cli = join(process.cwd(), 'node_modules/@stacksjs/buddy/dist/cli.js')
-
-const proc = Bun.spawn(['bun', cli, 'migrate:status', '--json'], {
-  stdout: 'pipe',
-  stderr: 'pipe',
-})
-const [out, err] = await Promise.all([
-  new Response(proc.stdout).text(),
-  new Response(proc.stderr).text(),
-])
-await proc.exited
-
-function fail(message: string): never {
-  console.error(`migrations: FAILED - ${message}`)
-  process.exit(1)
-}
-
-interface Entry { file: string, status: string }
-interface Audit {
+export interface Entry { file: string, status: string }
+export interface Audit {
   supported: boolean
   dialect: string
   dir: string
@@ -69,84 +52,134 @@ interface Audit {
   gated: unknown[]
 }
 
-// The env loader and logger can print before or after the JSON payload, so
-// locate the outermost balanced JSON object rather than assuming EOF framing.
-function extractJsonObject(text: string): string {
-  const lines = text.split('\n')
-  const startLine = lines.findIndex(line => line.trimStart().startsWith('{'))
-  if (startLine === -1)
-    throw new Error('no JSON in its output')
-  const joined = lines.slice(startLine).join('\n')
+function isAuditPayload(raw: unknown): raw is Audit {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.supported !== 'boolean') return false
+  if (typeof obj.dialect !== 'string') return false
+  if (typeof obj.dir !== 'string') return false
+  if (!Array.isArray(obj.entries)) return false
+  if (!obj.entries.every(entry => entry && typeof entry === 'object' && typeof (entry as Entry).file === 'string' && typeof (entry as Entry).status === 'string'))
+    return false
+  if (!Array.isArray(obj.orphans)) return false
+  if (!Array.isArray(obj.gated)) return false
+  return true
+}
+
+/**
+ * Scan every balanced top-level `{...}` JSON object in stdout and return the
+ * last one that matches the `migrate:status --json` Audit schema. Preload logs
+ * (for example structured JSON log lines) can emit earlier objects before the
+ * audit payload is printed.
+ */
+export function extractAuditJson(text: string): Audit {
+  const candidates: string[] = []
   let depth = 0
+  let start = -1
   let inString = false
   let escaped = false
-  for (let i = 0; i < joined.length; i++) {
-    const ch = joined[i]
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
     if (inString) {
-      if (escaped) {
-        escaped = false
-      }
-      else if (ch === '\\') {
-        escaped = true
-      }
-      else if (ch === '"') {
-        inString = false
-      }
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
       continue
     }
     if (ch === '"') {
-      inString = true
+      if (depth > 0) inString = true
     }
     else if (ch === '{') {
+      if (depth === 0) start = i
       depth++
     }
-    else if (ch === '}') {
+    else if (ch === '}' && depth > 0) {
       depth--
-      if (depth === 0)
-        return joined.slice(0, i + 1)
+      if (depth === 0 && start !== -1) {
+        candidates.push(text.slice(start, i + 1))
+        start = -1
+      }
     }
   }
-  throw new Error('unterminated JSON object in output')
+
+  if (candidates.length === 0)
+    throw new Error(depth > 0 ? 'unterminated JSON object in output' : 'no JSON in its output')
+
+  let lastParseError: string | null = null
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    try {
+      const parsed = JSON.parse(candidates[i]!) as unknown
+      if (isAuditPayload(parsed)) return parsed
+    }
+    catch (error) {
+      lastParseError = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  throw new Error(lastParseError ? `invalid JSON payload (${lastParseError})` : 'no valid migration audit payload in output')
 }
 
-let audit: Audit
-try {
-  audit = JSON.parse(extractJsonObject(out))
-}
-catch (e) {
-  const tail = (err || out).trim().split('\n').slice(-8).join('\n')
-  fail(`\`buddy migrate:status --json\` did not produce an audit (${(e as Error).message}, exit ${proc.exitCode}):\n${tail}`)
+function fail(message: string): never {
+  console.error(`migrations: FAILED - ${message}`)
+  process.exit(1)
 }
 
-if (!audit.supported)
-  fail(`the "${audit.dialect}" dialect cannot be audited, so nothing here proves the schema is current`)
+async function main(): Promise<void> {
+  const cli = join(process.cwd(), 'node_modules/@stacksjs/buddy/dist/cli.js')
 
-const corpus = join(process.cwd(), 'database/migrations', audit.dialect)
-if (existsSync(corpus) && audit.dir !== corpus)
-  fail(`a ${audit.dialect} database was audited against ${audit.dir}, not ${corpus}`)
+  const proc = Bun.spawn(['bun', cli, 'migrate:status', '--json'], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [out, err] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ])
+  await proc.exited
 
-const files = (status: string) => audit.entries.filter(e => e.status === status).map(e => e.file).sort()
-const applied = files('applied')
-const unverifiable = files('unverifiable')
-const pending = files('pending')
-const broken = [
-  ...files('stranded').map(f => `${f} (stranded: in the schema, not in the ledger)`),
-  ...files('partial').map(f => `${f} (partial: some effects missing)`),
-  ...files('reverted').map(f => `${f} (reverted: recorded, but its effects are gone)`),
-]
-const newest = [...applied, ...unverifiable].sort().at(-1) ?? 'none'
+  let audit: Audit
+  try {
+    audit = extractAuditJson(out)
+  }
+  catch (e) {
+    const tail = (err || out).trim().split('\n').slice(-8).join('\n')
+    fail(`\`buddy migrate:status --json\` did not produce an audit (${(e as Error).message}, exit ${proc.exitCode}):\n${tail}`)
+  }
 
-console.log(`migrations: ${audit.dialect}, ${audit.dir.replace(`${process.cwd()}/`, '')}`)
-console.log(`  ${applied.length + unverifiable.length} applied, ${pending.length} pending, ${broken.length} broken; newest applied: ${newest}`)
-if (audit.gated.length)
-  console.log(`  ${audit.gated.length} skipped because their feature is disabled`)
-if (audit.orphans.length) {
-  const names = audit.orphans.map(o => o.migration)
-  console.log(`  ${names.length} ledger row(s) with no file on disk, from renamed or removed migrations (not a failure): ${names.slice(0, 3).join(', ')}${names.length > 3 ? `, +${names.length - 3} more` : ''}`)
+  if (!audit.supported)
+    fail(`the "${audit.dialect}" dialect cannot be audited, so nothing here proves the schema is current`)
+
+  const corpus = join(process.cwd(), 'database/migrations', audit.dialect)
+  if (existsSync(corpus) && audit.dir !== corpus)
+    fail(`a ${audit.dialect} database was audited against ${audit.dir}, not ${corpus}`)
+
+  const files = (status: string) => audit.entries.filter(e => e.status === status).map(e => e.file).sort()
+  const applied = files('applied')
+  const unverifiable = files('unverifiable')
+  const pending = files('pending')
+  const broken = [
+    ...files('stranded').map(f => `${f} (stranded: in the schema, not in the ledger)`),
+    ...files('partial').map(f => `${f} (partial: some effects missing)`),
+    ...files('reverted').map(f => `${f} (reverted: recorded, but its effects are gone)`),
+  ]
+  const newest = [...applied, ...unverifiable].sort().at(-1) ?? 'none'
+
+  console.log(`migrations: ${audit.dialect}, ${audit.dir.replace(`${process.cwd()}/`, '')}`)
+  console.log(`  ${applied.length + unverifiable.length} applied, ${pending.length} pending, ${broken.length} broken; newest applied: ${newest}`)
+  if (audit.gated.length)
+    console.log(`  ${audit.gated.length} skipped because their feature is disabled`)
+  if (audit.orphans.length) {
+    const names = audit.orphans.map(o => o.migration)
+    console.log(`  ${names.length} ledger row(s) with no file on disk, from renamed or removed migrations (not a failure): ${names.slice(0, 3).join(', ')}${names.length > 3 ? `, +${names.length - 3} more` : ''}`)
+  }
+
+  if (pending.length || broken.length) {
+    for (const f of pending) console.error(`  pending: ${f}`)
+    for (const f of broken) console.error(`  broken:  ${f}`)
+    fail(`${pending.length} pending and ${broken.length} broken migration(s); the schema does not match this release`)
+  }
 }
 
-if (pending.length || broken.length) {
-  for (const f of pending) console.error(`  pending: ${f}`)
-  for (const f of broken) console.error(`  broken:  ${f}`)
-  fail(`${pending.length} pending and ${broken.length} broken migration(s); the schema does not match this release`)
-}
+if (import.meta.main)
+  await main()

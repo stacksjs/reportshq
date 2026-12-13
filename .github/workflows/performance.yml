@@ -44,6 +44,11 @@ jobs:
         with:
           ref: ${{ env.BENCH_BASE }}
           persist-credentials: false
+      - name: Cache base node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: perf-node-modules-v1-${{ hashFiles('**/bun.lock') }}
       - run: bun install --frozen-lockfile
       - name: Measure base revision with the current workload
         run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/run.ts" "$RUNNER_TEMP/base.json"
@@ -51,6 +56,11 @@ jobs:
         with:
           ref: ${{ env.BENCH_HEAD }}
           persist-credentials: false
+      - name: Cache head node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: perf-node-modules-v1-${{ hashFiles('**/bun.lock') }}
       - run: bun install --frozen-lockfile
       - name: Measure current revision on the same runner
         run: bun --no-env-file --config="$RUNNER_TEMP/hq-performance/scripts/performance/bunfig.toml" "$RUNNER_TEMP/hq-performance/scripts/performance/run.ts" "$RUNNER_TEMP/current.json"

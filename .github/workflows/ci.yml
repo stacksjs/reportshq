@@ -94,7 +94,9 @@ jobs:
         run: bun run build:artifacts
 
       - name: Typecheck
-        run: bun buddy test:types
+        run: |
+          bun buddy test:types
+          bun run typecheck:scripts
 
       # `test:types` above is tsc, which never opens a .stx file, so without
       # this nothing checks the script blocks or the {{ }} expressions that
@@ -283,16 +285,6 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
-    # The box `buddy deploy` ships to, and the login it uses: config/cloud.ts
-    # (`ssh.hosts`). The steps after the deploy must reach the same box. They
-    # used to read secrets.DEPLOY_HOST, which still names the box this app left
-    # on 2026-12-07, so every migrate and schema check looked at a server that
-    # no longer runs it ("current is not on ...") while the release went live
-    # elsewhere. The login is not root: remote commands run through `sudo -n`,
-    # as the deploy's own do (`ssh.sudo`).
-    env:
-      DEPLOY_SSH_TARGET: ubuntu@184.197.11.148
-
     # Queue deploys rather than cancelling them. Two runs racing to write the
     # same systemd unit and rpx fragment on a box shared with a dozen tenants is
     # worse than one slow deploy: the loser can leave the gateway parsing a
@@ -336,6 +328,12 @@ jobs:
 
       - name: Validate production artifact
         run: bun run release:validate
+
+      - name: Resolve deploy SSH target from config/cloud.ts
+        run: |
+          set -euo pipefail
+          target="$(bun -e "import { tsCloud } from './config/cloud.ts'; const h = tsCloud.ssh?.hosts?.[0]; if (!h?.host || !h?.user) throw new Error('Missing tsCloud.ssh.hosts[0] in config/cloud.ts'); console.log(\`\${h.user}@\${h.host}\`)")"
+          echo "DEPLOY_SSH_TARGET=$target" >> "$GITHUB_ENV"
 
       # Pin the SSH host key via repository secret rather than trust-on-first-use
       # `ssh-keyscan`, so `StrictHostKeyChecking=yes` actually verifies host identity.
@@ -418,18 +416,25 @@ jobs:
           # caller and lets AuthGuard bounce the browser, so curl sees the shell
           # either way. It still catches the failures that matter here: a route
           # that stopped being registered, and a page that 500s.
-          for path in / /pricing /features /compare/metabase /docs /sitemap.xml /robots.txt /login /register /reports; do
+          for path in / /pricing /features /compare/metabase /docs /sitemap.xml /robots.txt /login /register /account /reports; do
             code=$(probe "https://reportshq.org${path}")
             printf '%-24s %s\n' "$path" "$code"
             [ "$code" = "200" ] || fail=1
           done
 
-          # There was a POST /ingest probe here, asserting the 401 that a
-          # write-only key endpoint owes an anonymous caller. The hosted
-          # pipeline it belonged to was retired in b3dbf0b and `routes/` no
-          # longer has an ingest file, so the check now asserts a 401 from a
-          # route that answers 404. Reports read this application's own
-          # database; there is no write surface left to probe.
+          # Protected API surface must reject anonymous requests with 401.
+          schema_code=$(probe "https://reportshq.org/api/reports/schema")
+          printf '%-24s %s\n' "/api/reports/schema" "$schema_code"
+          [ "$schema_code" = "401" ] || fail=1
+
+          # Verify essential security headers are present on the apex response.
+          headers=$(curl -sSI --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 "https://reportshq.org/")
+          for hdr in "strict-transport-security:" "x-content-type-options:"; do
+            if ! printf '%s\n' "$headers" | grep -iq "^${hdr}"; then
+              echo "::error::Missing security header ${hdr} on https://reportshq.org/"
+              fail=1
+            fi
+          done
 
           exit $fail
 
@@ -525,4 +530,4 @@ jobs:
       - name: Test Suite
         run: |
           bun test tests/
-          bun test ./packages/stacks/tests
+          bun test ./packages
