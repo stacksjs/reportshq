@@ -21,8 +21,24 @@ const user = session.user
 const authorized = await canAccessInternalReports(user)
 
 declare const slug: string | undefined
+declare const query: Record<string, string | string[] | undefined> | undefined
 
 const requested = String(typeof slug !== 'undefined' && slug ? slug : '')
+
+function readDateParam(raw: unknown): string {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (typeof value !== 'string')
+    return ''
+  const trimmed = value.trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : ''
+}
+
+const queryObj = typeof query !== 'undefined' && query && typeof query === 'object' ? query : {}
+const fromParam = readDateParam((queryObj as Record<string, unknown>).from)
+const toParam = readDateParam((queryObj as Record<string, unknown>).to)
+const activeRange = fromParam || toParam
+  ? { ...(fromParam ? { from: fromParam } : {}), ...(toParam ? { to: toParam } : {}) }
+  : undefined
 
 let report: any = null
 let tiles: any[] = []
@@ -31,7 +47,7 @@ let failed = false
 
 if (user && authorized) {
   try {
-    const result = await reportHandlers.show(requested)
+    const result = await reportHandlers.show(requested, true, activeRange)
 
     report = result.report
     tiles = result.blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
@@ -43,6 +59,17 @@ if (user && authorized) {
       failed = true
   }
 }
+
+const safeSlug = encodeURIComponent(String(report?.slug ?? requested))
+const rangeParams = new URLSearchParams()
+if (fromParam)
+  rangeParams.set('from', fromParam)
+if (toParam)
+  rangeParams.set('to', toParam)
+const rangeSuffix = rangeParams.toString() ? `?${rangeParams.toString()}` : ''
+const csvHref = `/api/reports/${safeSlug}/download/csv${rangeSuffix}`
+const xlsxHref = `/api/reports/${safeSlug}/download/xlsx${rangeSuffix}`
+const clearRangeHref = `/reports/${safeSlug}`
 
 useSeoMeta({
   title: report?.name ? `${report.name} - ReportsHQ` : 'Report - ReportsHQ',
@@ -82,16 +109,50 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
         <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
       @else
         <header>
-          <h1 class="font-semibold text-3xl tracking-tight">{{ report.name }}</h1>
+          <p class="text-sm text-subtle">
+            <StxLink to="/reports" class="hover:text-ink text-muted transition">All reports</StxLink>
+          </p>
+          <h1 class="mt-2 font-semibold text-3xl tracking-tight">{{ report.name }}</h1>
           @if (report.description)
             <p class="mt-2 text-muted">{{ report.description }}</p>
           @endif
-          <p class="mt-3 text-sm text-subtle">
-            {{-- The API prefix, not the page one: the download is a route from
-                 routes/reports.ts, and the page is an stx view. They share a
-                 name and not a path. --}}
-            <a href="/api/reports/{{ report.slug }}/download/csv" data-no-router class="text-accent">Download CSV</a>
-          </p>
+
+          <div class="flex flex-wrap gap-4 items-end justify-between mt-4">
+            <form method="get" action="{{ clearRangeHref }}" class="flex flex-wrap gap-2 items-end text-sm">
+              <label class="flex flex-col gap-1 text-subtle text-xs">
+                <span>From</span>
+                <input
+                  type="date"
+                  name="from"
+                  value="{{ fromParam }}"
+                  class="px-2.5 py-1.5 text-ink text-sm bg-surface border border-line rounded-md"
+                />
+              </label>
+              <label class="flex flex-col gap-1 text-subtle text-xs">
+                <span>To</span>
+                <input
+                  type="date"
+                  name="to"
+                  value="{{ toParam }}"
+                  class="px-2.5 py-1.5 text-ink text-sm bg-surface border border-line rounded-md"
+                />
+              </label>
+              <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent hover:opacity-90 rounded-md cursor-pointer">
+                Apply
+              </button>
+              @if (fromParam || toParam)
+                <a href="{{ clearRangeHref }}" class="px-2 py-1.5 text-muted hover:text-ink text-sm">Clear</a>
+              @endif
+            </form>
+
+            <p class="flex gap-3 items-center text-sm text-subtle">
+              {{-- The API prefix, not the page one: the download is a route from
+                   routes/reports.ts, and the page is an stx view. They share a
+                   name and not a path. --}}
+              <a href="{{ csvHref }}" data-no-router class="text-accent hover:underline">Download CSV</a>
+              <a href="{{ xlsxHref }}" data-no-router class="text-accent hover:underline">Download XLSX</a>
+            </p>
+          </div>
         </header>
 
         <div class="rhq-grid">

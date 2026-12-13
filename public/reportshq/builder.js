@@ -34,18 +34,31 @@
   /*
    * Normalize choices from both Laravel and Stacks schemas into one shape:
    * - Laravel: { models: [{ key, label, measures: [{ key, label }], dimensions }], dimensions, grains }
-   * - Stacks:  { models: [{ key, measures: string[], dimensions: string[], time: string[] }], grains }
+   * - Stacks:  { models: [{ key, measures: string[], dimensions: string[], time: string[], relations }], grains }
    */
   function normalizeChoices(raw) {
     const src = raw && typeof raw === 'object' ? raw : {}
     const rawModels = Array.isArray(src.models) ? src.models : []
+    const multiModel = rawModels.length > 1
+    const modelLabels = Object.create(null)
+    const modelRelations = Object.create(null)
+    const tableToModels = Object.create(null)
+
     const models = rawModels.map((model) => {
       const mKey = String(model.key || '')
       const mLabel = String(model.label || mKey)
+      modelLabels[mKey] = mLabel
       const measures = (Array.isArray(model.measures) ? model.measures : []).map((entry) => {
         if (typeof entry === 'string') return { key: entry, label: entry }
         return { key: String(entry.key || ''), label: String(entry.label || entry.key || '') }
       })
+      if (Array.isArray(model.relations)) {
+        modelRelations[mKey] = model.relations.filter(r => r && !r.fansOut)
+      }
+      if (model.table) {
+        tableToModels[model.table] = tableToModels[model.table] || []
+        tableToModels[model.table].push(mKey)
+      }
       return { key: mKey, label: mLabel, measures }
     })
 
@@ -54,10 +67,15 @@
     if (Array.isArray(src.dimensions)) {
       src.dimensions.forEach((entry) => {
         if (!entry || typeof entry !== 'object') return
+        const mKey = String(entry.model || '')
+        const baseLabel = String(entry.label || entry.key || '')
+        const label = multiModel && mKey && !baseLabel.includes(':')
+          ? (modelLabels[mKey] || mKey) + ': ' + baseLabel
+          : baseLabel
         const item = {
-          model: String(entry.model || ''),
+          model: mKey,
           key: String(entry.key || ''),
-          label: String(entry.label || entry.key || ''),
+          label,
           type: String(entry.type || 'string'),
         }
         dimensions.push(item)
@@ -67,18 +85,25 @@
     else {
       rawModels.forEach((model) => {
         const mKey = String(model.key || '')
+        const mLabel = modelLabels[mKey] || mKey
         ;(Array.isArray(model.time) ? model.time : []).forEach((tKey) => {
           const key = String(tKey)
           if (!key) return
-          timeDimensions.push({ model: mKey, key, label: mKey + ': ' + key, type: 'date' })
+          timeDimensions.push({
+            model: mKey,
+            key,
+            label: multiModel ? mLabel + ': ' + key : key,
+            type: 'date',
+          })
         })
         ;(Array.isArray(model.dimensions) ? model.dimensions : []).forEach((dEntry) => {
           const key = typeof dEntry === 'string' ? dEntry : String(dEntry.key || '')
           if (!key) return
+          const baseLabel = typeof dEntry === 'string' ? key : String(dEntry.label || key)
           dimensions.push({
             model: mKey,
             key,
-            label: typeof dEntry === 'string' ? mKey + ': ' + key : String(dEntry.label || key),
+            label: multiModel ? mLabel + ': ' + baseLabel : baseLabel,
             type: typeof dEntry === 'string' ? 'string' : String(dEntry.type || 'string'),
           })
         })
@@ -89,7 +114,7 @@
       ? src.grains.map(String)
       : ['hour', 'day', 'week', 'month']
 
-    return { models, dimensions, timeDimensions, grains }
+    return { models, dimensions, timeDimensions, grains, modelRelations, tableToModels }
   }
 
   // stx-strict-ignore-next-line document.getElementById
@@ -107,19 +132,34 @@
     if (state) state.textContent = text
   }
 
+  function markDraft() {
+    if (!drafted) return
+    if (!drafted.textContent || !drafted.textContent.trim()) drafted.textContent = 'draft'
+    drafted.hidden = false
+  }
+
+  function readErrorMessage(response, fallback) {
+    return response.json()
+      .then((payload) => (payload && typeof payload.message === 'string' && payload.message.trim() ? payload.message : fallback))
+      .catch(() => fallback)
+  }
+
   function post(path, body, method) {
+    const headers = {
+      'Accept': 'application/json',
+      // Laravel puts it in a meta tag; a Stacks app says so on the root.
+      // stx-strict-ignore-next-line document.querySelector
+      'X-CSRF-TOKEN': root.dataset.csrf || (document.querySelector('meta[name=csrf-token]') || {}).content || '',
+      'X-Requested-With': 'XMLHttpRequest',
+    }
+    if (body !== null && body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
     return fetch(base + path, {
       method: method || 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        // Laravel puts it in a meta tag; a Stacks app says so on the root.
-        // stx-strict-ignore-next-line document.querySelector
-        'X-CSRF-TOKEN': root.dataset.csrf || (document.querySelector('meta[name=csrf-token]') || {}).content || '',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
+      headers,
       credentials: 'same-origin',
-      body: body === null ? null : JSON.stringify(body),
+      body: body === null || body === undefined ? null : JSON.stringify(body),
     })
   }
 
@@ -136,7 +176,7 @@
         // stx-strict-ignore-next-line window.location
         if (response.ok) { window.location.reload(); return }
         button.disabled = false
-        say('Could not add that')
+        return readErrorMessage(response, 'Could not add that').then(say)
       }).catch(() => {
         button.disabled = false
         say('Could not add that')
@@ -153,8 +193,12 @@
       say('Publishing')
 
       post('/publish', {}).then((response) => {
-        say(response.ok ? 'Published' : 'Could not publish')
-        if (response.ok && drafted) drafted.hidden = true
+        if (response.ok) {
+          say('Published')
+          if (drafted) drafted.hidden = true
+          return
+        }
+        return readErrorMessage(response, 'Could not publish').then(say)
       }).catch(() => {
         say('Could not publish')
       }).finally(() => {
@@ -182,7 +226,10 @@
   }
 
   let selected = null
+  let editingBlockId = null
+  let panelDirty = false
   let pending = null
+  let saveSeq = 0
 
   function tiles() {
     return Array.prototype.slice.call(grid.querySelectorAll('.rhq-tile'))
@@ -210,6 +257,8 @@
       h: Number(tile.dataset.h),
     }))
   }
+
+  let lastConfirmedLayout = layout()
 
   function applyLayout(blocks) {
     if (!Array.isArray(blocks)) return
@@ -269,40 +318,58 @@
     applyLayout(placed)
   }
 
-  function save(movedId, rollbackSnapshot) {
+  function save(movedId) {
     say('Saving')
     clearTimeout(pending)
+    const seq = ++saveSeq
 
     pending = setTimeout(() => {
       const snapshot = layout()
       post('/layout', { layout: snapshot, blocks: snapshot, moved: movedId })
-        .then((response) => (response.ok ? response.json() : null))
-        .then((payload) => {
+        .then((response) => {
+          if (!response.ok) {
+            return readErrorMessage(response, 'Could not save').then((msg) => ({ ok: false, msg }))
+          }
+          return response.json().then((payload) => ({ ok: true, payload }))
+        })
+        .then((result) => {
+          // Discard out-of-order responses from earlier saves.
+          if (seq !== saveSeq) return
+
+          const payload = result && result.ok ? result.payload : null
           const canonical = payload && (Array.isArray(payload.layout) ? payload.layout : (Array.isArray(payload.blocks) ? payload.blocks : null))
           if (!canonical) {
-            if (rollbackSnapshot) applyLayout(rollbackSnapshot)
-            say('Could not save')
+            applyLayout(lastConfirmedLayout)
+            say((result && result.msg) || 'Could not save')
             return
           }
 
+          lastConfirmedLayout = canonical
           applyLayout(canonical)
           say('Saved')
-          if (drafted) drafted.hidden = false
+          markDraft()
         })
         .catch(() => {
-          if (rollbackSnapshot) applyLayout(rollbackSnapshot)
+          if (seq !== saveSeq) return
+          applyLayout(lastConfirmedLayout)
           say('Could not save')
         })
     }, 220)
   }
 
   function deselect() {
+    if (panelDirty && selected) saveBlockFor(selected)
     if (panel) panel.hidden = true
     tiles().forEach((tile) => { tile.classList.remove('is-selected') })
     selected = null
+    editingBlockId = null
+    panelDirty = false
   }
 
   function select(tile) {
+    if (selected && selected !== tile && panelDirty) {
+      saveBlockFor(selected)
+    }
     tiles().forEach((other) => { other.classList.toggle('is-selected', other === tile) })
     selected = tile
     openPanel(tile)
@@ -310,7 +377,7 @@
 
   grid.addEventListener('focusin', (event) => {
     const tile = event.target.closest ? event.target.closest('.rhq-tile') : null
-    if (tile) select(tile)
+    if (tile && tile !== selected) select(tile)
   })
 
   // Support inline `.rhq-remove` buttons rendered on tiles (Stacks builder).
@@ -376,7 +443,7 @@
       pack(id)
     }
 
-    function end() {
+    function cleanup() {
       try { tile.releasePointerCapture(event.pointerId) } catch { /* not fatal */ }
 
       tile.classList.remove('is-dragging')
@@ -384,17 +451,25 @@
       grid.classList.remove('is-arranging')
       tile.removeEventListener('pointermove', move)
       tile.removeEventListener('pointerup', end)
-      tile.removeEventListener('pointercancel', end)
+      tile.removeEventListener('pointercancel', cancel)
+    }
 
+    function end() {
+      cleanup()
       if (Number(tile.dataset.x) !== originX || Number(tile.dataset.y) !== originY
         || Number(tile.dataset.w) !== originW || Number(tile.dataset.h) !== originH) {
-        save(id, beforeDrag)
+        save(id)
       }
+    }
+
+    function cancel() {
+      cleanup()
+      applyLayout(beforeDrag)
     }
 
     tile.addEventListener('pointermove', move)
     tile.addEventListener('pointerup', end)
-    tile.addEventListener('pointercancel', end)
+    tile.addEventListener('pointercancel', cancel)
   })
 
   // Keyboard equivalents: arrows move, Shift+arrows resize, Escape closes, Delete removes.
@@ -413,12 +488,24 @@
       return
     }
 
+    // Only intercept grid shortcuts when focus is actually inside the grid.
+    // stx-strict-ignore-next-line document.activeElement
+    if (!grid.contains(document.activeElement)) return
+
+    const id = Number(selected.dataset.id)
+
+    if (!event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault()
+      confirmRemove(id)
+      return
+    }
+
+    if (!arrangeable) return
+
     const x = Number(selected.dataset.x)
     const y = Number(selected.dataset.y)
     const w = Number(selected.dataset.w)
     const h = Number(selected.dataset.h)
-    const id = Number(selected.dataset.id)
-    const beforeKey = layout()
     let handled = true
 
     if (event.shiftKey) {
@@ -433,18 +520,13 @@
       else if (event.key === 'ArrowRight') place(selected, Math.min(COLUMNS - w, x + 1), y, w, h)
       else if (event.key === 'ArrowUp') place(selected, x, Math.max(0, y - 1), w, h)
       else if (event.key === 'ArrowDown') place(selected, x, y + 1, w, h)
-      else if (event.key === 'Delete' || event.key === 'Backspace') {
-        event.preventDefault()
-        confirmRemove(id)
-        return
-      }
       else handled = false
     }
 
     if (handled) {
       event.preventDefault()
       pack(id)
-      save(id, beforeKey)
+      save(id)
     }
   })
 
@@ -478,22 +560,65 @@
     selectEl.appendChild(element)
   }
 
-  choices.models.forEach((model) => {
-    model.measures.forEach((entry) => {
-      option(measure, model.key + '::' + entry.key, model.label + ': ' + entry.label)
+  function populateMeasures(selectedValue) {
+    if (!measure) return
+    measure.textContent = ''
+    let matched = false
+    choices.models.forEach((model) => {
+      model.measures.forEach((entry) => {
+        const val = model.key + '::' + entry.key
+        if (val === selectedValue) matched = true
+        option(measure, val, model.label + ': ' + entry.label)
+      })
     })
-  })
+    if (selectedValue && !matched) {
+      option(measure, selectedValue, selectedValue.replace('::', ': ') + ' (removed)')
+    }
+    measure.value = selectedValue || (measure.options[0] ? measure.options[0].value : '')
+  }
 
-  option(dimension, '', 'Nothing')
-  option(time, '', 'Nothing')
+  function populateDimensionsAndTime(modelKey, selectedDim, selectedTime) {
+    if (dimension) {
+      dimension.textContent = ''
+      option(dimension, '', 'Nothing')
+      const allowedModels = new Set([modelKey])
+      const rels = choices.modelRelations[modelKey]
+      if (Array.isArray(rels)) {
+        rels.forEach((rel) => {
+          const targets = choices.tableToModels[rel.table] || []
+          targets.forEach(t => allowedModels.add(t))
+        })
+      }
+      const filterByModel = Boolean(modelKey && choices.models.length > 1 && Array.isArray(rels))
+      let dimMatched = !selectedDim
+      choices.dimensions.forEach((entry) => {
+        if (filterByModel && !allowedModels.has(entry.model)) return
+        const val = entry.model + '::' + entry.key
+        if (val === selectedDim) dimMatched = true
+        option(dimension, val, entry.label)
+      })
+      if (selectedDim && !dimMatched) {
+        option(dimension, selectedDim, selectedDim.replace('::', ': '))
+      }
+      dimension.value = selectedDim || ''
+    }
 
-  choices.dimensions.forEach((entry) => {
-    option(dimension, entry.model + '::' + entry.key, entry.label)
-  })
-
-  choices.timeDimensions.forEach((entry) => {
-    option(time, entry.model + '::' + entry.key, entry.label)
-  })
+    if (time) {
+      time.textContent = ''
+      option(time, '', 'Nothing')
+      let timeMatched = !selectedTime
+      choices.timeDimensions.forEach((entry) => {
+        if (modelKey && entry.model && entry.model !== modelKey) return
+        const val = entry.model + '::' + entry.key
+        if (val === selectedTime) timeMatched = true
+        option(time, val, entry.label)
+      })
+      if (selectedTime && !timeMatched) {
+        option(time, selectedTime, selectedTime.replace('::', ': '))
+      }
+      time.value = selectedTime || ''
+    }
+  }
 
   choices.grains.forEach((value) => {
     option(grain, value, value.charAt(0).toUpperCase() + value.slice(1))
@@ -503,6 +628,8 @@
     if (!panel) return
 
     panel.hidden = false
+    editingBlockId = tile.dataset.id
+    panelDirty = false
 
     const isNote = tile.dataset.kind === 'note'
     // stx-strict-ignore-next-line document.getElementById
@@ -528,23 +655,17 @@
         : ((tile.querySelector('.rhq-note p') || {}).textContent || '')
     }
 
-    if (measure) {
-      measure.value = stored.model && stored.measure
-        ? stored.model + '::' + stored.measure
-        : (measure.options[0] ? measure.options[0].value : '')
-    }
-    if (dimension) {
-      const dimModel = stored.dimension && (stored.dimension.model || stored.model)
-      dimension.value = stored.dimension && dimModel && stored.dimension.key
-        ? dimModel + '::' + stored.dimension.key
-        : ''
-    }
-    if (time) {
-      const timeModel = stored.time && (stored.time.model || stored.model)
-      time.value = stored.time && timeModel && stored.time.key
-        ? timeModel + '::' + stored.time.key
-        : ''
-    }
+    const measureVal = stored.model && stored.measure ? stored.model + '::' + stored.measure : ''
+    populateMeasures(measureVal)
+
+    const activeMeasured = measure ? split(measure.value) : null
+    const activeModel = (activeMeasured && activeMeasured.model) || stored.model || ''
+    const dimModel = stored.dimension && (stored.dimension.model || stored.model)
+    const dimVal = stored.dimension && dimModel && stored.dimension.key ? dimModel + '::' + stored.dimension.key : ''
+    const timeModel = stored.time && (stored.time.model || stored.model)
+    const timeVal = stored.time && timeModel && stored.time.key ? timeModel + '::' + stored.time.key : ''
+
+    populateDimensionsAndTime(activeModel, dimVal, timeVal)
     if (grain) grain.value = stored.grain || 'day'
   }
 
@@ -554,37 +675,73 @@
     return { model: parts[0], key: parts[1] }
   }
 
-  function saveBlock() {
-    if (!selected) return
+  function saveBlockFor(targetTile) {
+    if (!targetTile || targetTile.dataset.id !== editingBlockId) return
+    panelDirty = false
 
-    const stored = parseJson(selected.dataset.query, {})
+    const isNote = targetTile.dataset.kind === 'note'
+    const stored = parseJson(targetTile.dataset.query, {})
     const measured = measure ? split(measure.value) : null
+    const modelChanged = Boolean(measured && stored.model && measured.model !== stored.model)
 
-    // Preserve existing filters, date range, limit, and compare flags not edited in this panel.
-    const nextQuery = selected.dataset.kind === 'note'
-      ? null
-      : Object.assign({}, stored, {
-          model: measured ? measured.model : null,
-          measure: measured ? measured.key : null,
-          dimension: dimension ? split(dimension.value) : null,
-          time: time ? split(time.value) : null,
-          grain: time && time.value && grain ? grain.value : null,
-        })
+    // Preserve existing filters, date range, limit, and compare flags unless the model changed.
+    let nextQuery = null
+    if (!isNote) {
+      const baseQuery = Object.assign({}, stored)
+      if (modelChanged) {
+        delete baseQuery.filters
+      }
+      nextQuery = Object.assign(baseQuery, {
+        model: measured ? measured.model : (stored.model || null),
+        measure: measured ? measured.key : (stored.measure || null),
+        dimension: dimension ? split(dimension.value) : null,
+        time: time ? split(time.value) : null,
+        grain: time && time.value && grain ? grain.value : null,
+      })
+    }
+
+    const payload = {
+      title: title ? title.value : undefined,
+      query: nextQuery,
+    }
+    if (isNote && body) {
+      payload.body = body.value
+    }
 
     say('Saving')
 
-    post('/blocks/' + selected.dataset.id, {
-      title: title ? title.value : undefined,
-      body: body ? body.value : undefined,
-      query: nextQuery,
-    }).then((response) => {
+    post('/blocks/' + targetTile.dataset.id, payload).then((response) => {
       // stx-strict-ignore-next-line window.location
-      if (response.ok) window.location.reload()
-      else say('Could not save')
+      if (response.ok) { markDraft(); window.location.reload(); return }
+      return readErrorMessage(response, 'Could not save').then(say)
     }).catch(() => { say('Could not save') })
   }
 
-  ;[title, body, measure, dimension, time, grain].forEach((field) => {
+  function saveBlock() {
+    if (!selected) return
+    saveBlockFor(selected)
+  }
+
+  if (measure) {
+    measure.addEventListener('change', () => {
+      const measured = split(measure.value)
+      const nextModel = measured ? measured.model : ''
+      const currentDim = dimension ? split(dimension.value) : null
+      const currentTime = time ? split(time.value) : null
+      const keepDim = currentDim && currentDim.model === nextModel ? dimension.value : ''
+      const keepTime = currentTime && currentTime.model === nextModel ? time.value : ''
+      populateDimensionsAndTime(nextModel, keepDim, keepTime)
+      saveBlock()
+    })
+  }
+
+  ;[title, body].forEach((field) => {
+    if (!field) return
+    field.addEventListener('input', () => { panelDirty = true })
+    field.addEventListener('change', saveBlock)
+  })
+
+  ;[dimension, time, grain].forEach((field) => {
     if (!field) return
     field.addEventListener('change', saveBlock)
   })
@@ -601,8 +758,8 @@
 
     post('/blocks/' + id, null, 'DELETE').then((response) => {
       // stx-strict-ignore-next-line window.location
-      if (response.ok) window.location.reload()
-      else say('Could not remove that')
+      if (response.ok) { markDraft(); window.location.reload(); return }
+      return readErrorMessage(response, 'Could not remove that').then(say)
     }).catch(() => { say('Could not remove that') })
   }
 
