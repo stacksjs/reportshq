@@ -104,12 +104,13 @@ describe('the reports surface', () => {
   })
 
   it('points the download at the route that serves it', () => {
-    // The page lives at /reports/{slug} and the download at
-    // /api/reports/{slug}/download/csv. They share a name and not a path, and
-    // linking to the page prefix 404s.
+    // The page lives at /reports/{slug} and the downloads live at
+    // /api/reports/{slug}/download/{csv,xlsx}. They share a name and not a path,
+    // and linking to the page prefix 404s.
     const page = readFileSync(join(root, 'resources/views/reports/[slug].stx'), 'utf8')
 
-    expect(page).toContain('/api/reports/{{ report.slug }}/download/csv')
+    expect(page).toContain('/api/reports/${safeSlug}/download/csv')
+    expect(page).toContain('/api/reports/${safeSlug}/download/xlsx')
   })
 
   it('keeps the nav pointing at pages that exist', () => {

@@ -41,20 +41,20 @@ export async function workloads(root: string): Promise<Workload[]> {
   const tzSeriesRun = () => compiler.run({
     model: 'order',
     measure: 'revenue',
-    time: { key: 'created', grain: 'day' },
-    timezone: 'America/New_York',
-  })
+    time: { key: 'created' },
+    grain: 'day',
+  }, 'America/New_York')
   const multiSeriesRun = () => compiler.run({
     model: 'order',
     measure: 'revenue',
-    time: { key: 'created', grain: 'day' },
+    time: { key: 'created' },
+    grain: 'day',
     dimension: { key: 'plan' },
-    timezone: 'America/New_York',
-  })
+  }, 'America/New_York')
 
   const blocks = [
     { id: 1, title: 'Revenue', kind: 'big_number' as const, x: 0, y: 0, w: 4, h: 2, query: { model: 'order', measure: 'revenue' } },
-    { id: 2, title: 'Daily', kind: 'line' as const, x: 4, y: 0, w: 8, h: 4, query: { model: 'order', measure: 'revenue', time: { key: 'created', grain: 'day' as const } } },
+    { id: 2, title: 'Daily', kind: 'line' as const, x: 4, y: 0, w: 8, h: 4, query: { model: 'order', measure: 'revenue', time: { key: 'created' }, grain: 'day' as const } },
     { id: 3, title: 'By status', kind: 'bar' as const, x: 0, y: 4, w: 6, h: 4, query: { model: 'order', measure: 'revenue', dimension: { key: 'status' } } },
     { id: 4, title: 'By plan', kind: 'donut' as const, x: 6, y: 4, w: 6, h: 4, query: { model: 'order', measure: 'orders', dimension: { key: 'plan' } } },
   ]

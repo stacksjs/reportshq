@@ -110,16 +110,25 @@ function signIn(body: Record<string, unknown>): Promise<Answer> {
 }
 
 describe('POST /api/auth/register', () => {
-  let registered: Answer
+  let registered: Answer | undefined
+  let registeredBody: Record<string, unknown> | undefined
+
+  async function ensureRegistered(): Promise<Answer> {
+    if (!registered) {
+      registered = await featureTest().post('/api/auth/register', { name: 'Auth Tester', email, password }) as Answer
+      registeredBody = await registered.json() as Record<string, unknown>
+    }
+    return registered
+  }
 
   test('creates the account and opens a session', async () => {
-    registered = await featureTest().post('/api/auth/register', { name: 'Auth Tester', email, password }) as Answer
-    expect(registered.status).toBe(200)
-    expect(sessionCookie(registered)).toContain(`${authCookieName()}=`)
+    const res = await ensureRegistered()
+    expect(res.status).toBe(200)
+    expect(sessionCookie(res)).toContain(`${authCookieName()}=`)
   })
 
-  test('the session cookie is auth-token, HttpOnly, SameSite=Lax, site-wide', () => {
-    const cookie = sessionCookie(registered)
+  test('the session cookie is auth-token, HttpOnly, SameSite=Lax, site-wide', async () => {
+    const cookie = sessionCookie(await ensureRegistered())
     expect(authCookieName()).toBe('auth-token')
     expect(cookie.startsWith('auth-token=')).toBeTrue()
     // The session credential must never be reachable from a page script: this
@@ -135,27 +144,29 @@ describe('POST /api/auth/register', () => {
 
   test('the session lasts a week, in the cookie and in the token row alike', async () => {
     // Signing up has no "keep me signed in" box, so it is the baseline.
-    expect(near(maxAge(registered), WEEK_SECONDS)).toBeTrue()
+    expect(near(maxAge(await ensureRegistered()), WEEK_SECONDS)).toBeTrue()
     expect(near(await tokenLifetime(email), WEEK_SECONDS)).toBeTrue()
   })
 
   test('the cookie it wrote is one the rest of the app reads', async () => {
-    const token = decodeURIComponent(cookiePair(registered).split('=')[1] ?? '')
+    const token = decodeURIComponent(cookiePair(await ensureRegistered()).split('=')[1] ?? '')
     const found = await Auth.getUserFromToken(token) as { id?: number } | null
     expect(Number(found?.id)).toBe(await userId(email))
   })
 
   test('hands the browser no refresh token', async () => {
-    const body = await registered.json() as Record<string, unknown>
-    expect(body.refresh_token).toBeUndefined()
+    await ensureRegistered()
+    expect(registeredBody?.refresh_token).toBeUndefined()
   })
 
   test('the account is real', async () => {
+    await ensureRegistered()
     const row = (await db.unsafe(`SELECT name FROM users WHERE email = $1`, [email]))?.[0] as { name: string }
     expect(row?.name).toBe('Auth Tester')
   })
 
   test('the password is not stored as given', async () => {
+    await ensureRegistered()
     const row = (await db.unsafe(`SELECT password FROM users WHERE email = $1`, [email]))?.[0] as { password: string }
     expect(row.password).not.toBe(password)
     expect(row.password.length).toBeGreaterThan(20)
@@ -238,7 +249,14 @@ describe('POST /api/auth/register', () => {
 })
 
 describe('POST /api/auth/login', () => {
-  beforeAll(() => resetSigninLimits(email, 'unknown'))
+  beforeAll(async () => {
+    const existing = await db.unsafe(`SELECT id FROM users WHERE email = $1`, [email]) as Array<{ id: number }>
+    if (!existing.length) {
+      const reg = await featureTest().post('/api/auth/register', { name: 'Auth Tester', email, password })
+      expect(reg.status).toBe(200)
+    }
+    await resetSigninLimits(email, 'unknown')
+  })
 
   test('the right password opens a week-long session', async () => {
     const res = await signIn({ email, password })

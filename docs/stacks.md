@@ -185,7 +185,7 @@ soft-deleted or out-of-scope rows on every query against a model, declare
 order: {
   table: 'orders',
   softDeleteColumn: 'deleted_at',
-  where: [{ column: 'status', op: '!=', value: 'draft' }],
+  where: { is_test: 0 },
   // measures, time, dimensions ...
 }
 ```

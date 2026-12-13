@@ -52,12 +52,12 @@ function toggleTheme(): void {
         <StxLink
           to="/reports"
           class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg"
-          :aria-current="appRoute.path.startsWith('/reports') ? 'page' : undefined"
+          :aria-current="appRoute.path.startsWith('/reports') ? 'page' : null"
         >Reports</StxLink>
         <StxLink
           to="/account"
           class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg"
-          :aria-current="appRoute.path === '/account' ? 'page' : undefined"
+          :aria-current="appRoute.path === '/account' ? 'page' : null"
         >Account</StxLink>
         <button
           type="button"

@@ -221,9 +221,12 @@ export class Compiler {
 
     // Track joins by (targetModel, resolvedRelationName) so dimension + filter
     // referencing the same relation share one join and one alias.
-    const joinClauses: string[] = []
-    const filterJoinClauses: string[] = []
-    const resolvedJoins = new Map<string, { ref: string, clause: string }>()
+    interface ResolvedJoin {
+      ref: string
+      usedByFilter: boolean
+      buildClause: (pushValue: (val: unknown) => string) => string
+    }
+    const resolvedJoins = new Map<string, ResolvedJoin>()
 
     const ensureJoin = (targetModel: string, relationName: string | undefined, usedByFilter: boolean): string => {
       const relation = this.registry.relation(query.model, targetModel, relationName)
@@ -239,31 +242,62 @@ export class Compiler {
       const joinKey = `${targetModel}\u0000${relation.name}`
       const existing = resolvedJoins.get(joinKey)
       if (existing) {
-        if (usedByFilter && !filterJoinClauses.includes(existing.clause))
-          filterJoinClauses.push(existing.clause)
+        if (usedByFilter)
+          existing.usedByFilter = true
         return existing.ref
       }
 
-      let clause = ''
+      const targetDesc = this.registry.has(targetModel) ? this.registry.model(targetModel) : undefined
       let targetRef = ''
+      let buildClause: (pushValue: (val: unknown) => string) => string
+
+      const targetScopeConditions = (ref: string, pushValue: (val: unknown) => string): string => {
+        if (!targetDesc)
+          return ''
+        const extra: string[] = []
+        if (targetDesc.softDeleteColumn)
+          extra.push(`${ref}.${this.q(targetDesc.softDeleteColumn)} IS NULL`)
+        if (targetDesc.where) {
+          for (const [column, value] of Object.entries(targetDesc.where)) {
+            const col = `${ref}.${this.q(column)}`
+            if (value === null)
+              extra.push(`${col} IS NULL`)
+            else
+              extra.push(`${col} = ${pushValue(value)}`)
+          }
+        }
+        return extra.length ? ` AND ${extra.join(' AND ')}` : ''
+      }
+
       if (relation.through) {
         const through = allocateAlias(relation.through.table, `through_${relation.name}`)
         const target = allocateAlias(relation.table, relation.name)
         targetRef = target.ref
-        clause = ` LEFT JOIN ${through.decl} ON ${through.ref}.${this.q(relation.through.foreignKey)} = ${baseTable}.${this.q(relation.through.ownerKey ?? 'id')}`
-          + ` LEFT JOIN ${target.decl} ON ${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${through.ref}.${this.q(relation.foreignKey)}`
+        const throughOn = `${through.ref}.${this.q(relation.through.foreignKey)} = ${baseTable}.${this.q(relation.through.ownerKey ?? 'id')}`
+        const targetOn = `${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${through.ref}.${this.q(relation.foreignKey)}`
+        buildClause = pushValue =>
+          ` LEFT JOIN ${through.decl} ON ${throughOn}`
+          + ` LEFT JOIN ${target.decl} ON ${targetOn}${targetScopeConditions(target.ref, pushValue)}`
       }
       else {
         const target = allocateAlias(relation.table, relation.name)
         targetRef = target.ref
-        clause = ` LEFT JOIN ${target.decl} ON ${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${baseTable}.${this.q(relation.foreignKey)}`
+        const targetOn = `${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${baseTable}.${this.q(relation.foreignKey)}`
+        buildClause = pushValue =>
+          ` LEFT JOIN ${target.decl} ON ${targetOn}${targetScopeConditions(target.ref, pushValue)}`
       }
 
-      resolvedJoins.set(joinKey, { ref: targetRef, clause })
-      joinClauses.push(clause)
-      if (usedByFilter)
-        filterJoinClauses.push(clause)
+      resolvedJoins.set(joinKey, { ref: targetRef, usedByFilter, buildClause })
       return targetRef
+    }
+
+    const renderJoins = (filterOnly: boolean, pushValue: (val: unknown) => string): string => {
+      let out = ''
+      for (const entry of resolvedJoins.values()) {
+        if (!filterOnly || entry.usedByFilter)
+          out += entry.buildClause(pushValue)
+      }
+      return out
     }
 
     let dimensionTableRef = baseTable
@@ -310,9 +344,34 @@ export class Compiler {
       order = this.dialect === 'postgres' ? ' ORDER BY 2 DESC NULLS LAST, 1 ASC' : ' ORDER BY 2 DESC, 1 ASC'
     }
 
-    const { where, values } = this.buildWhere(query, baseTable, fromBound, toBound, ensureJoin, timeColForNotNull)
-    const join = joinClauses.join('')
-    const filterJoin = filterJoinClauses.join('')
+    // Pre-register any filter joins before emitting parameterized SQL so JOIN
+    // scope parameters precede WHERE parameters in exact SQL order.
+    for (const filter of query.filters ?? []) {
+      if (filter && typeof filter === 'object') {
+        const filterModel = filter.model ?? query.model
+        if (filterModel !== query.model || filter.relation !== undefined)
+          ensureJoin(filterModel, filter.relation, true)
+      }
+    }
+
+    const buildQueryParts = (
+      filterOnly: boolean,
+      rangeFrom: ParsedDateBound | undefined,
+      rangeTo: ParsedDateBound | undefined,
+    ): { join: string, where: string, values: unknown[] } => {
+      const values: unknown[] = []
+      const pushValue = (val: unknown): string => {
+        if (values.length >= MAX_TOTAL_BINDINGS)
+          throw new SemanticError(`A query may bind at most ${MAX_TOTAL_BINDINGS} parameters.`)
+        values.push(val)
+        return this.dialect === 'postgres' ? `$${values.length}` : '?'
+      }
+      const joinSql = renderJoins(filterOnly, pushValue)
+      const { where } = this.buildWhere(query, baseTable, rangeFrom, rangeTo, ensureJoin, pushValue, timeColForNotNull)
+      return { join: joinSql, where, values }
+    }
+
+    const mainParts = buildQueryParts(false, fromBound, toBound)
 
     let limit = ''
     if (query.dimension && !query.time) {
@@ -324,8 +383,8 @@ export class Compiler {
       limit = ` LIMIT ${Math.max(1, Math.min(MAX_TIME_LIMIT, requested))}`
     }
 
-    const sql = `SELECT ${selectCols} FROM ${baseTable}${join}${where}${groupBy}${order}${limit}`
-    const rows = await this.db.unsafe(sql, values)
+    const sql = `SELECT ${selectCols} FROM ${baseTable}${mainParts.join}${mainParts.where}${groupBy}${order}${limit}`
+    const rows = await this.db.unsafe(sql, mainParts.values)
     const { result: shaped, hasValidValue } = this.shape(rows, query, measure.aggregate, grain)
 
     let exactUngroupedTotal: number | undefined
@@ -335,8 +394,9 @@ export class Compiler {
     // exact overall total (and exact per-series totals when both time + dimension
     // are grouped) via SQL COUNT(DISTINCT ...) over the filtered rows.
     if (measure.aggregate === 'count_distinct' && (query.time || query.dimension)) {
-      const totalSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterJoin}${where}`
-      const totalRows = await this.db.unsafe(totalSql, values)
+      const filterParts = buildQueryParts(true, fromBound, toBound)
+      const totalSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterParts.join}${filterParts.where}`
+      const totalRows = await this.db.unsafe(totalSql, filterParts.values)
       const rawTotal = totalRows?.[0]?.value
       const numeric = rawTotal === null || rawTotal === undefined ? 0 : Number(rawTotal)
       exactUngroupedTotal = Number.isFinite(numeric) ? numeric : 0
@@ -344,8 +404,8 @@ export class Compiler {
       shaped.total = exactUngroupedTotal
 
       if (hasBoth && dimCol) {
-        const seriesSql = `SELECT ${dimCol} AS series, ${valueExpr} AS value FROM ${baseTable}${join}${where} GROUP BY ${dimCol}`
-        const seriesRows = await this.db.unsafe(seriesSql, values)
+        const seriesSql = `SELECT ${dimCol} AS series, ${valueExpr} AS value FROM ${baseTable}${mainParts.join}${mainParts.where} GROUP BY ${dimCol}`
+        const seriesRows = await this.db.unsafe(seriesSql, mainParts.values)
         const exactSeriesTotals = new Map<string, number>()
         for (const row of seriesRows ?? []) {
           const isNull = row.series === null || row.series === undefined
@@ -390,8 +450,9 @@ export class Compiler {
           currentHasValue = Boolean(exactUngroupedHasValue)
         }
         else if (query.limit !== undefined && (query.dimension || query.time)) {
-          const curSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterJoin}${where}`
-          const curRows = await this.db.unsafe(curSql, values)
+          const curParts = buildQueryParts(true, fromBound, toBound)
+          const curSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${curParts.join}${curParts.where}`
+          const curRows = await this.db.unsafe(curSql, curParts.values)
           const rawCur = curRows?.[0]?.value
           const numCur = rawCur === null || rawCur === undefined ? Number.NaN : Number(rawCur)
           currentHasValue = rawCur !== null && rawCur !== undefined && Number.isFinite(numCur)
@@ -403,10 +464,9 @@ export class Compiler {
           isoUtc: formatUtcIso(prevFrom),
           mysqlUtc: formatMysqlUtc(prevFrom),
         }
-        const prevWhere = this.buildWhere(query, baseTable, prevFromBound, fromBound, ensureJoin, timeColForNotNull)
-        const prevFilterJoin = filterJoinClauses.join('')
-        const prevSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${prevFilterJoin}${prevWhere.where}`
-        const prevRows = await this.db.unsafe(prevSql, prevWhere.values)
+        const prevParts = buildQueryParts(true, prevFromBound, fromBound)
+        const prevSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${prevParts.join}${prevParts.where}`
+        const prevRows = await this.db.unsafe(prevSql, prevParts.values)
         const rawPrev = prevRows?.[0]?.value
         const prevHasValue = rawPrev !== null && rawPrev !== undefined && Number.isFinite(Number(rawPrev))
         const prevTotal = prevHasValue ? Number(rawPrev) : 0
@@ -437,17 +497,11 @@ export class Compiler {
     fromBound: ParsedDateBound | undefined,
     toBound: ParsedDateBound | undefined,
     ensureJoin: (targetModel: string, relationName: string | undefined, usedByFilter: boolean) => string,
+    pushValue: (val: unknown) => string,
     timeColForNotNull?: string,
-  ): { where: string, values: unknown[] } {
+  ): { where: string } {
     const model = this.registry.model(query.model)
-    const values: unknown[] = []
     const wheres: string[] = []
-    const pushValue = (val: unknown): string => {
-      if (values.length >= MAX_TOTAL_BINDINGS)
-        throw new SemanticError(`A query may bind at most ${MAX_TOTAL_BINDINGS} parameters.`)
-      values.push(val)
-      return this.dialect === 'postgres' ? `$${values.length}` : '?'
-    }
 
     // Apply model-level default scope predicates (`where` and `softDeleteColumn`).
     if (model.softDeleteColumn)
@@ -551,7 +605,6 @@ export class Compiler {
 
     return {
       where: wheres.length ? ` WHERE ${wheres.join(' AND ')}` : '',
-      values,
     }
   }
 

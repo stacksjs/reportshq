@@ -29,6 +29,7 @@ async function cleanup(): Promise<void> {
       await db.unsafe(`DELETE FROM users WHERE id = $1`, [row.id])
     }
   }
+  await db.unsafe(`DELETE FROM hq_connect_codes WHERE app LIKE $1`, [`%-${stamp}%`])
 }
 
 beforeAll(async () => {
@@ -165,16 +166,30 @@ describe('POST /api/cli/connect/{code}/approve', () => {
     expect(owned[0]).toMatchObject({ ownerId: accounts.alice.id, application: app, key: first.body.licenseKey })
   })
 
-  test('the same application gets the same licence again', async () => {
-    const [existing] = await licensesOwnedBy(accounts.alice.id)
-    const started = await start(existing!.application.toUpperCase())
+  async function ensureAliceLicense(): Promise<{ application: string, key: string }> {
+    const existing = await licensesOwnedBy(accounts.alice.id)
+    if (existing.length > 0)
+      return { application: existing[0]!.application, key: existing[0]!.key }
+    const app = `shop-${stamp}`
+    const started = await start(app)
     await resetConnectLimit('approve', accounts.alice.id)
     expect((await approve(started.code, accounts.alice, started.confirmCode)).status).toBe(200)
-    expect((await poll(started.code)).body.licenseKey).toBe(existing!.key)
+    const polled = await poll(started.code)
+    expect(polled.status).toBe(200)
+    return { application: app, key: String(polled.body.licenseKey) }
+  }
+
+  test('the same application gets the same licence again', async () => {
+    const existing = await ensureAliceLicense()
+    const started = await start(existing.application.toUpperCase())
+    await resetConnectLimit('approve', accounts.alice.id)
+    expect((await approve(started.code, accounts.alice, started.confirmCode)).status).toBe(200)
+    expect((await poll(started.code)).body.licenseKey).toBe(existing.key)
     expect(await licensesOwnedBy(accounts.alice.id)).toHaveLength(1)
   })
 
   test('a second application on the free plan is refused, and says which plan covers it', async () => {
+    await ensureAliceLicense()
     const started = await start(`second-${stamp}`)
     await resetConnectLimit('approve', accounts.alice.id)
     const res = await approve(started.code, accounts.alice, started.confirmCode)

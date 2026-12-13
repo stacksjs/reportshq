@@ -46,9 +46,9 @@ describe('the sign-in actions', () => {
       expect(existsSync(onDisk(registry[name] ?? ''))).toBeTrue()
 
     const routes = await Bun.file(join(root, 'routes/auth.ts')).text()
-    expect(routes).toContain('route.post(\'/login\', \'Actions/Auth/LoginAction\').middleware(\'signin-limits\').skipCsrf()')
-    expect(routes).toContain('route.post(\'/verify-two-factor-login\', \'Actions/Auth/VerifyTwoFactorLoginAction\').skipCsrf()')
-    expect(routes).toContain('route.post(\'/logout\', \'Actions/Auth/LogoutAction\').skipCsrf()')
+    expect(routes).toContain('route.post(\'/login\', \'Actions/Auth/LoginAction\').middleware(\'signin-limits\').middleware(\'same-origin\').skipCsrf()')
+    expect(routes).toContain('route.post(\'/verify-two-factor-login\', \'Actions/Auth/VerifyTwoFactorLoginAction\').middleware(\'same-origin\').skipCsrf()')
+    expect(routes).toContain('route.post(\'/logout\', \'Actions/Auth/LogoutAction\').skipCsrf().middleware(\'same-origin\')')
 
     const aliases = await Bun.file(join(root, 'app/Middleware.ts')).text()
     expect(aliases).toContain('\'signin-limits\': \'SigninLimits\'')

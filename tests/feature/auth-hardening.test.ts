@@ -65,26 +65,30 @@ afterAll(cleanup)
 describe('auth hardening (forgot, reset, same-origin)', () => {
   test('POST /api/auth/forgot answers uniformly with no-store headers and enforces rate limits', async () => {
     resetRateLimiters()
-    const missing = await featureTest().post('/api/auth/forgot', { email: `nobody-${stamp}@reportshq.test` })
-    expect(missing.status).toBe(200)
-    expect(missing.headers.get('cache-control')).toBe('private, no-store')
-    const missingBody = await missing.json() as { message?: string }
+    try {
+      const missing = await featureTest().post('/api/auth/forgot', { email: `nobody-${stamp}@reportshq.test` })
+      expect(missing.status).toBe(200)
+      expect(missing.headers.get('cache-control')).toBe('private, no-store')
+      const missingBody = await missing.json() as { message?: string }
 
-    const invalid = await featureTest().post('/api/auth/forgot', { email: 'not-an-email' })
-    expect(invalid.status).toBe(200)
-    const invalidBody = await invalid.json() as { message?: string }
+      const invalid = await featureTest().post('/api/auth/forgot', { email: 'not-an-email' })
+      expect(invalid.status).toBe(200)
+      const invalidBody = await invalid.json() as { message?: string }
 
-    expect(missingBody.message).toBe(invalidBody.message)
+      expect(missingBody.message).toBe(invalidBody.message)
 
-    // Route-level rate limit is 3/minute on /forgot; exceeding it returns 429.
-    const throttleEmail = `forgot-rl-${stamp}@reportshq.test`
-    const statuses: number[] = []
-    for (let i = 0; i < 4; i++) {
-      const r = await featureTest().post('/api/auth/forgot', { email: throttleEmail })
-      statuses.push(r.status)
+      // Route-level rate limit is 3/minute on /forgot; exceeding it returns 429.
+      const throttleEmail = `forgot-rl-${stamp}@reportshq.test`
+      const statuses: number[] = []
+      for (let i = 0; i < 4; i++) {
+        const r = await featureTest().post('/api/auth/forgot', { email: throttleEmail })
+        statuses.push(r.status)
+      }
+      expect(statuses).toContain(429)
     }
-    expect(statuses).toContain(429)
-    resetRateLimiters()
+    finally {
+      resetRateLimiters()
+    }
   })
 
   test('POST /api/auth/reset enforces 10..255 password bounds, rejects whitespace, and sets no-store', async () => {
@@ -164,19 +168,23 @@ describe('auth hardening (forgot, reset, same-origin)', () => {
     const victimEmail = `victim-${stamp}@reportshq.test`
     const cleanIp = `203.0.113.${stamp % 200 + 1}`
 
-    // Exhaust attacker IP budget on throwaway emails.
-    for (let i = 0; i < ADDRESS_LIMIT; i++)
-      await checkSigninLimits(`noise-${i}-${stamp}@reportshq.test`, attackerIp)
+    try {
+      // Exhaust attacker IP budget on throwaway emails.
+      for (let i = 0; i < ADDRESS_LIMIT; i++)
+        await checkSigninLimits(`noise-${i}-${stamp}@reportshq.test`, attackerIp)
 
-    // Attacker IP is now throttled when targeting victimEmail.
-    const blocked = await checkSigninLimits(victimEmail, attackerIp)
-    expect(blocked.ok).toBeFalse()
+      // Attacker IP is now throttled when targeting victimEmail.
+      const blocked = await checkSigninLimits(victimEmail, attackerIp)
+      expect(blocked.ok).toBeFalse()
 
-    // Victim signing in from their own IP still has their full email budget intact.
-    const victimAllowed = await checkSigninLimits(victimEmail, cleanIp)
-    expect(victimAllowed.ok).toBeTrue()
-
-    await resetSigninLimits(victimEmail, cleanIp)
+      // Victim signing in from their own IP still has their full email budget intact.
+      const victimAllowed = await checkSigninLimits(victimEmail, cleanIp)
+      expect(victimAllowed.ok).toBeTrue()
+    }
+    finally {
+      await resetSigninLimits(victimEmail, cleanIp)
+      await resetSigninLimits(victimEmail, attackerIp)
+    }
   })
 })
 
