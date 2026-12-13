@@ -8,7 +8,7 @@ export interface RouteDescription {
   name: string
   /** Whether this one is meant to be reachable without a session. */
   public?: boolean
-  handle: (context: { params?: Record<string, string>, body?: any, query?: Record<string, string> }) => Promise<unknown>
+  handle: (context: { params?: Record<string, string>, body?: any, query?: Record<string, string | string[] | undefined> }) => Promise<unknown>
 }
 
 function param(params: Record<string, string> | undefined, key: string): string {
@@ -22,14 +22,25 @@ function blockIdParam(params: Record<string, string> | undefined): number {
   const raw = param(params, 'block')
   if (!/^\d+$/.test(raw))
     throw new NotFound(`Invalid block id '${raw}'.`)
-  return Number(raw)
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0)
+    throw new NotFound(`Invalid block id '${raw}'.`)
+  return parsed
 }
 
-function rangeFromQuery(query: Record<string, string> | undefined): RunRange | undefined {
+function firstQueryValue(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (typeof raw !== 'string')
+    return undefined
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+function rangeFromQuery(query: Record<string, string | string[] | undefined> | undefined): RunRange | undefined {
   if (!query)
     return undefined
-  const from = typeof query.from === 'string' && query.from.trim() ? query.from.trim() : undefined
-  const to = typeof query.to === 'string' && query.to.trim() ? query.to.trim() : undefined
+  const from = firstQueryValue(query.from)
+  const to = firstQueryValue(query.to)
   return from || to ? { from, to } : undefined
 }
 
@@ -74,7 +85,11 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       method: 'post',
       path: '/{slug}/blocks',
       name: 'reportshq.blocks.add',
-      handle: async ({ params, body }) => handlers.addBlock(param(params, 'slug'), String(body?.kind ?? '')),
+      handle: async ({ params, body }) => {
+        if (typeof body?.kind !== 'string')
+          throw new BadRequest('A block kind string is required.')
+        return handlers.addBlock(param(params, 'slug'), body.kind)
+      },
     },
     {
       method: 'post',
@@ -109,9 +124,10 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
         if (!Array.isArray(candidate))
           throw new BadRequest('Layout payload must provide a layout or blocks array.')
         const items = candidate as LayoutItem[]
-        const hasMoved = body?.moved !== undefined && body?.moved !== null && body?.moved !== ''
-        const moved = hasMoved ? Number(body.moved) : undefined
-        return moved !== undefined && Number.isInteger(moved)
+        const rawMoved = body?.moved
+        const hasMoved = rawMoved !== undefined && rawMoved !== null && rawMoved !== '' && typeof rawMoved !== 'boolean'
+        const moved = hasMoved ? Number(rawMoved) : undefined
+        return moved !== undefined && Number.isSafeInteger(moved)
           ? handlers.saveLayout(param(params, 'slug'), items, moved)
           : handlers.saveLayout(param(params, 'slug'), items)
       },

@@ -23,17 +23,23 @@ export function elementHtml(block: RenderedBlock): string {
   }
 
   const tag = tagFor(block.kind)
-  const payload = {
-    kind: block.kind,
-    title: block.title,
-    body: block.body,
-    series: block.series,
-    total: block.total,
-    grain: block.grain,
-    comparison: block.comparison ?? null,
-    error: block.error,
+  const attributes: Record<string, string> = {}
+
+  // Text blocks (`note`) only consume `title` and `body`; omit the unused JSON
+  // `result` attribute so markup stays lean and never duplicates note prose.
+  if (block.kind !== 'note') {
+    const payload = {
+      kind: block.kind,
+      title: block.title,
+      body: block.body,
+      series: block.series,
+      total: block.total,
+      grain: block.grain,
+      comparison: block.comparison ?? null,
+      error: block.error,
+    }
+    attributes.result = JSON.stringify(payload)
   }
-  const attributes: Record<string, string> = { result: JSON.stringify(payload) }
 
   if (block.kind === 'area')
     attributes.variant = 'area'

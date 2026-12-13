@@ -39,6 +39,24 @@ export type Aggregate = 'count' | 'count_distinct' | 'sum' | 'avg' | 'min' | 'ma
 
 export const AGGREGATES: readonly Aggregate[] = ['count', 'count_distinct', 'sum', 'avg', 'min', 'max'] as const
 
+export const FILTER_OPERATORS = [
+  '=',
+  '!=',
+  '>',
+  '>=',
+  '<',
+  '<=',
+  'like',
+  'contains',
+  'starts_with',
+  'in',
+  'not_in',
+] as const
+
+export type FilterOperator = (typeof FILTER_OPERATORS)[number]
+
+export type ScopeValue = string | number | boolean | null
+
 export interface MeasureDescription {
   aggregate: Aggregate
   column?: string
@@ -61,8 +79,12 @@ export interface ModelDescription {
   time: Record<string, TimeColumnDescription>
   /** What may be grouped by. */
   dimensions: Record<string, string>
-  /** Relations a dimension may cross, by name to the foreign table and keys. */
+  /** Relations a dimension or filter may cross, by name to the foreign table and keys. */
   relations?: Record<string, RelationDescription>
+  /** Default column predicates always applied to every query on this model. */
+  where?: Record<string, ScopeValue>
+  /** Soft-delete timestamp column; automatically adds `col IS NULL` to every query. */
+  softDeleteColumn?: string
 }
 
 export interface RelationDescription {
@@ -96,6 +118,14 @@ export interface RunRange {
   to?: string
 }
 
+export interface BlockFilter {
+  model?: string
+  relation?: string
+  key: string
+  op: string
+  value: unknown
+}
+
 /** A block's query, as stored and as posted by the builder. */
 export interface BlockQuery {
   model: string
@@ -105,7 +135,7 @@ export interface BlockQuery {
   grain?: Grain
   from?: string
   to?: string
-  filters?: Array<{ key: string, op: string, value: unknown }>
+  filters?: BlockFilter[]
   limit?: number
   compare?: boolean
 }

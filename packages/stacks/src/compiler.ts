@@ -15,11 +15,12 @@ export interface Db {
 
 const MAX_FILTERS = 50
 const MAX_IN_VALUES = 500
+const MAX_TOTAL_BINDINGS = 900
 const DEFAULT_DIMENSION_LIMIT = 500
 const MAX_DIMENSION_LIMIT = 500
 const MAX_TIME_LIMIT = 10_000
 
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?$/
 
 interface ParsedDateBound {
   epochMs: number
@@ -27,7 +28,47 @@ interface ParsedDateBound {
   mysqlUtc: string
 }
 
-function parseDateBound(raw: unknown, label: string): ParsedDateBound {
+function formatUtcIso(date: Date): string {
+  const iso = date.toISOString()
+  return iso.endsWith('.000Z') ? `${iso.slice(0, 19)}Z` : iso
+}
+
+function formatMysqlUtc(date: Date): string {
+  const iso = date.toISOString()
+  const base = iso.slice(0, 19).replace('T', ' ')
+  return iso.endsWith('.000Z') ? base : `${base}.${iso.slice(20, 23)}`
+}
+
+/**
+ * Convert a naive wall-clock date/time in `timezone` into a UTC epoch ms.
+ * Two-pass adjustment converges accurately across DST transitions.
+ */
+function zonedWallClockToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  ms: number,
+  timezone: string,
+): number {
+  const naiveUtcMs = Date.UTC(year, month - 1, day, hour, minute, second, ms)
+  if (timezone === 'UTC')
+    return naiveUtcMs
+
+  const firstOffset = offsetMinutes(timezone, new Date(naiveUtcMs).toISOString())
+  const firstGuess = naiveUtcMs - firstOffset * 60_000
+  const secondOffset = offsetMinutes(timezone, new Date(firstGuess).toISOString())
+  return naiveUtcMs - secondOffset * 60_000
+}
+
+function parseDateBound(
+  raw: unknown,
+  label: string,
+  timezone: string,
+  dateOnlyExclusiveNextDay = false,
+): ParsedDateBound {
   if (typeof raw !== 'string')
     throw new SemanticError(`'${label}' must be an ISO-8601 date string.`)
 
@@ -39,15 +80,17 @@ function parseDateBound(raw: unknown, label: string): ParsedDateBound {
   const year = Number(match[1])
   const month = Number(match[2])
   const day = Number(match[3])
-  const hour = match[4] !== undefined ? Number(match[4]) : 0
-  const minute = match[5] !== undefined ? Number(match[5]) : 0
+  const hasTime = match[4] !== undefined
+  const hour = hasTime ? Number(match[4]) : 0
+  const minute = hasTime ? Number(match[5]) : 0
   const second = match[6] !== undefined ? Number(match[6]) : 0
+  const ms = match[7] !== undefined ? Number(match[7].slice(0, 3).padEnd(3, '0')) : 0
 
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
     throw new SemanticError(`'${trimmed}' is not a valid calendar date for '${label}'.`)
 
   // Verify calendar validity (rejects e.g. 2026-02-30).
-  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second, ms))
   if (
     check.getUTCFullYear() !== year
     || check.getUTCMonth() !== month - 1
@@ -56,22 +99,48 @@ function parseDateBound(raw: unknown, label: string): ParsedDateBound {
     throw new SemanticError(`'${trimmed}' is not a valid calendar date for '${label}'.`)
   }
 
-  let offsetMs = 0
-  if (match[8]) {
-    const sign = match[8] === '+' ? 1 : -1
-    const tzH = Number(match[9])
-    const tzM = Number(match[10])
+  let epochMs: number
+  if (match[8] === 'Z') {
+    epochMs = check.getTime()
+  }
+  else if (match[9]) {
+    const sign = match[9] === '+' ? 1 : -1
+    const tzH = Number(match[10])
+    const tzM = Number(match[11])
     if (tzH > 23 || tzM > 59)
       throw new SemanticError(`'${trimmed}' has an invalid timezone offset for '${label}'.`)
-    offsetMs = sign * (tzH * 60 + tzM) * 60_000
+    const offsetMs = sign * (tzH * 60 + tzM) * 60_000
+    epochMs = check.getTime() - offsetMs
+  }
+  else if (!hasTime) {
+    // Date-only bounds (`YYYY-MM-DD`) denote calendar days in the reader's timezone.
+    // `to` advances by one calendar day so `< to` includes the entire end date.
+    const nextDay = dateOnlyExclusiveNextDay
+      ? new Date(Date.UTC(year, month - 1, day + 1))
+      : check
+    if (nextDay.getUTCFullYear() > 9999)
+      throw new SemanticError(`'${trimmed}' is out of supported date range for '${label}'.`)
+    epochMs = zonedWallClockToUtcMs(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      0,
+      0,
+      0,
+      0,
+      timezone,
+    )
+  }
+  else {
+    epochMs = check.getTime()
   }
 
-  const epochMs = check.getTime() - offsetMs
   const utc = new Date(epochMs)
-  const isoUtc = utc.toISOString().replace(/\.\d{3}Z$/, 'Z')
-  const mysqlUtc = isoUtc.slice(0, 19).replace('T', ' ')
-
-  return { epochMs, isoUtc, mysqlUtc }
+  return {
+    epochMs,
+    isoUtc: formatUtcIso(utc),
+    mysqlUtc: formatMysqlUtc(utc),
+  }
 }
 
 function isScalarFilterValue(value: unknown): value is string | number | boolean {
@@ -80,6 +149,18 @@ function isScalarFilterValue(value: unknown): value is string | number | boolean
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+function sanitizeAliasHint(hint: string): string {
+  const cleaned = hint.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+  return (cleaned || 'rel').slice(0, 48)
+}
+
+function unqualifiedTableName(table: string): string {
+  const dot = table.lastIndexOf('.')
+  return dot >= 0 ? table.slice(dot + 1) : table
+}
+
+const NULL_KEY_PREFIX = '\u0000__null__'
+
 export class Compiler {
   constructor(
     private readonly registry: Registry,
@@ -87,7 +168,12 @@ export class Compiler {
     private readonly dialect: Dialect = 'sqlite',
   ) {}
 
+  hasTimeColumn(modelKey: string): boolean {
+    return this.registry.hasTime(modelKey)
+  }
+
   async run(query: BlockQuery, timezone = 'UTC'): Promise<QueryResult> {
+    const validTz = validTimezone(timezone)
     const model = this.registry.model(query.model)
     const measure = this.registry.measure(query.model, query.measure)
 
@@ -100,54 +186,89 @@ export class Compiler {
       )
     }
 
-    const fromBound = query.from !== undefined && query.from !== '' ? parseDateBound(query.from, 'from') : undefined
-    const toBound = query.to !== undefined && query.to !== '' ? parseDateBound(query.to, 'to') : undefined
+    const fromBound = query.from !== undefined && query.from !== ''
+      ? parseDateBound(query.from, 'from', validTz, false)
+      : undefined
+    const toBound = query.to !== undefined && query.to !== ''
+      ? parseDateBound(query.to, 'to', validTz, true)
+      : undefined
+
+    if (fromBound && toBound && fromBound.epochMs > toBound.epochMs) {
+      throw new SemanticError(`'from' (${query.from}) cannot be later than 'to' (${query.to}).`)
+    }
 
     const baseTable = this.qTable(model.table)
-    const usedAliases = new Set<string>([model.table])
+    const usedAliases = new Set<string>([model.table, unqualifiedTableName(model.table)])
 
     const allocateAlias = (table: string, hint: string): { ref: string, decl: string } => {
-      if (!usedAliases.has(table)) {
+      const bare = unqualifiedTableName(table)
+      if (!usedAliases.has(table) && !usedAliases.has(bare)) {
         usedAliases.add(table)
+        usedAliases.add(bare)
         const ref = this.qTable(table)
         return { ref, decl: ref }
       }
-      let candidate = `rhq_${hint}`
+      const safeHint = sanitizeAliasHint(hint)
+      let candidate = `rhq_${safeHint}`
       let suffix = 2
       while (usedAliases.has(candidate)) {
-        candidate = `rhq_${hint}_${suffix++}`
+        candidate = `rhq_${safeHint}_${suffix++}`
       }
       usedAliases.add(candidate)
       const ref = this.q(candidate)
       return { ref, decl: `${this.qTable(table)} AS ${ref}` }
     }
 
-    // Crossing a one-to-many join multiplies base rows, inflating sum/avg/min/max
-    // AND COUNT(*). Refuse every measure when `fansOut` is true.
-    let join = ''
-    let dimensionTableRef = baseTable
+    // Track joins by (targetModel, resolvedRelationName) so dimension + filter
+    // referencing the same relation share one join and one alias.
+    const joinClauses: string[] = []
+    const filterJoinClauses: string[] = []
+    const resolvedJoins = new Map<string, { ref: string, clause: string }>()
 
-    if (query.dimension && dimensionModel !== query.model) {
-      const relation = this.registry.relation(query.model, dimensionModel, query.dimension.relation)
+    const ensureJoin = (targetModel: string, relationName: string | undefined, usedByFilter: boolean): string => {
+      const relation = this.registry.relation(query.model, targetModel, relationName)
 
+      // Crossing a one-to-many join multiplies base rows, inflating sum/avg/min/max
+      // AND COUNT(*). Refuse every measure when `fansOut` is true.
       if (relation.fansOut) {
         throw new SemanticError(
-          `'${query.measure}' reads several rows per one ${query.model} once joined to ${dimensionModel}, so aggregating it would count each ${query.model} more than once. Measure ${dimensionModel} instead.`,
+          `'${query.measure}' reads several rows per one ${query.model} once joined to ${targetModel}, so aggregating it would count each ${query.model} more than once. Measure ${targetModel} instead.`,
         )
       }
 
+      const joinKey = `${targetModel}\u0000${relation.name}`
+      const existing = resolvedJoins.get(joinKey)
+      if (existing) {
+        if (usedByFilter && !filterJoinClauses.includes(existing.clause))
+          filterJoinClauses.push(existing.clause)
+        return existing.ref
+      }
+
+      let clause = ''
+      let targetRef = ''
       if (relation.through) {
         const through = allocateAlias(relation.through.table, `through_${relation.name}`)
         const target = allocateAlias(relation.table, relation.name)
-        dimensionTableRef = target.ref
-        join = ` LEFT JOIN ${through.decl} ON ${through.ref}.${this.q(relation.through.foreignKey)} = ${baseTable}.${this.q(relation.through.ownerKey ?? 'id')}`
+        targetRef = target.ref
+        clause = ` LEFT JOIN ${through.decl} ON ${through.ref}.${this.q(relation.through.foreignKey)} = ${baseTable}.${this.q(relation.through.ownerKey ?? 'id')}`
           + ` LEFT JOIN ${target.decl} ON ${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${through.ref}.${this.q(relation.foreignKey)}`
       }
       else {
         const target = allocateAlias(relation.table, relation.name)
-        dimensionTableRef = target.ref
-        join = ` LEFT JOIN ${target.decl} ON ${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${baseTable}.${this.q(relation.foreignKey)}`
+        targetRef = target.ref
+        clause = ` LEFT JOIN ${target.decl} ON ${target.ref}.${this.q(relation.ownerKey ?? 'id')} = ${baseTable}.${this.q(relation.foreignKey)}`
       }
+
+      resolvedJoins.set(joinKey, { ref: targetRef, clause })
+      joinClauses.push(clause)
+      if (usedByFilter)
+        filterJoinClauses.push(clause)
+      return targetRef
+    }
+
+    let dimensionTableRef = baseTable
+    if (query.dimension && (dimensionModel !== query.model || query.dimension.relation !== undefined)) {
+      dimensionTableRef = ensureJoin(dimensionModel, query.dimension.relation, false)
     }
 
     const valueExpr = this.aggregateExpr(measure.aggregate, baseTable, measure.column)
@@ -155,16 +276,20 @@ export class Compiler {
 
     const grain = query.time ? (query.grain !== undefined ? Registry.grain(query.grain) : 'day') : undefined
     const hasBoth = Boolean(query.time && query.dimension)
+    const dstAnchor = fromBound?.isoUtc ?? toBound?.isoUtc
 
     let selectCols = `'total' AS bucket, ${valueExpr} AS value${weightSelect}`
     let groupBy = ''
     let order = ''
+    let dimCol: string | undefined
+    let timeColForNotNull: string | undefined
 
     if (hasBoth) {
       const timeInfo = this.registry.timeInfo(query.model, query.time!.key)
       const timeCol = `${baseTable}.${this.q(timeInfo.column)}`
-      const dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension!.key))}`
-      const bucketExpr = this.bucket(timeCol, grain!, timezone, fromBound?.isoUtc, timeInfo.tz)
+      timeColForNotNull = timeCol
+      dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension!.key))}`
+      const bucketExpr = this.bucket(timeCol, grain!, validTz, dstAnchor, timeInfo.tz)
       selectCols = `${bucketExpr} AS bucket, ${dimCol} AS series, ${valueExpr} AS value${weightSelect}`
       groupBy = ` GROUP BY ${bucketExpr}, ${dimCol}`
       order = ' ORDER BY 1 ASC, 2 ASC'
@@ -172,19 +297,22 @@ export class Compiler {
     else if (query.time) {
       const timeInfo = this.registry.timeInfo(query.model, query.time.key)
       const timeCol = `${baseTable}.${this.q(timeInfo.column)}`
-      const bucketExpr = this.bucket(timeCol, grain!, timezone, fromBound?.isoUtc, timeInfo.tz)
+      timeColForNotNull = timeCol
+      const bucketExpr = this.bucket(timeCol, grain!, validTz, dstAnchor, timeInfo.tz)
       selectCols = `${bucketExpr} AS bucket, ${valueExpr} AS value${weightSelect}`
       groupBy = ` GROUP BY ${bucketExpr}`
       order = ' ORDER BY 1 ASC'
     }
     else if (query.dimension) {
-      const dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension.key))}`
+      dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension.key))}`
       selectCols = `${dimCol} AS bucket, ${valueExpr} AS value${weightSelect}`
       groupBy = ` GROUP BY ${dimCol}`
-      order = this.dialect === 'postgres' ? ' ORDER BY 2 DESC NULLS LAST' : ' ORDER BY 2 DESC'
+      order = this.dialect === 'postgres' ? ' ORDER BY 2 DESC NULLS LAST, 1 ASC' : ' ORDER BY 2 DESC, 1 ASC'
     }
 
-    const { where, values } = this.buildWhere(query, baseTable, fromBound, toBound)
+    const { where, values } = this.buildWhere(query, baseTable, fromBound, toBound, ensureJoin, timeColForNotNull)
+    const join = joinClauses.join('')
+    const filterJoin = filterJoinClauses.join('')
 
     let limit = ''
     if (query.dimension && !query.time) {
@@ -198,28 +326,97 @@ export class Compiler {
 
     const sql = `SELECT ${selectCols} FROM ${baseTable}${join}${where}${groupBy}${order}${limit}`
     const rows = await this.db.unsafe(sql, values)
-    const shaped = this.shape(rows, query, measure.aggregate, grain)
+    const { result: shaped, hasValidValue } = this.shape(rows, query, measure.aggregate, grain)
+
+    let exactUngroupedTotal: number | undefined
+    let exactUngroupedHasValue: boolean | undefined
+
+    // Distinct counts are not additive across buckets or dimensions: compute the
+    // exact overall total (and exact per-series totals when both time + dimension
+    // are grouped) via SQL COUNT(DISTINCT ...) over the filtered rows.
+    if (measure.aggregate === 'count_distinct' && (query.time || query.dimension)) {
+      const totalSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterJoin}${where}`
+      const totalRows = await this.db.unsafe(totalSql, values)
+      const rawTotal = totalRows?.[0]?.value
+      const numeric = rawTotal === null || rawTotal === undefined ? 0 : Number(rawTotal)
+      exactUngroupedTotal = Number.isFinite(numeric) ? numeric : 0
+      exactUngroupedHasValue = rawTotal !== null && rawTotal !== undefined && Number.isFinite(numeric)
+      shaped.total = exactUngroupedTotal
+
+      if (hasBoth && dimCol) {
+        const seriesSql = `SELECT ${dimCol} AS series, ${valueExpr} AS value FROM ${baseTable}${join}${where} GROUP BY ${dimCol}`
+        const seriesRows = await this.db.unsafe(seriesSql, values)
+        const exactSeriesTotals = new Map<string, number>()
+        for (const row of seriesRows ?? []) {
+          const isNull = row.series === null || row.series === undefined
+          const key = isNull ? NULL_KEY_PREFIX : String(row.series)
+          const n = row.value === null || row.value === undefined ? 0 : Number(row.value)
+          exactSeriesTotals.set(key, Number.isFinite(n) ? n : 0)
+        }
+        for (const series of shaped.series) {
+          const internalKey = (series as Series & { __internalKey?: string }).__internalKey ?? series.key
+          if (exactSeriesTotals.has(internalKey))
+            series.total = exactSeriesTotals.get(internalKey)!
+        }
+      }
+      else if (query.time && !query.dimension && shaped.series[0]) {
+        shaped.series[0].total = exactUngroupedTotal
+      }
+    }
+
+    // Strip internal grouping keys before returning public QueryResult.
+    for (const series of shaped.series)
+      delete (series as Series & { __internalKey?: string }).__internalKey
 
     if (measure.unit)
       shaped.unit = measure.unit
 
     if (query.compare && fromBound && toBound && toBound.epochMs > fromBound.epochMs) {
       const spanMs = toBound.epochMs - fromBound.epochMs
-      const prevFrom = new Date(fromBound.epochMs - spanMs)
-      const prevFromBound: ParsedDateBound = {
-        epochMs: prevFrom.getTime(),
-        isoUtc: prevFrom.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-        mysqlUtc: prevFrom.toISOString().slice(0, 19).replace('T', ' '),
+      const prevFromMs = fromBound.epochMs - spanMs
+      const prevFrom = new Date(prevFromMs)
+      const prevYear = prevFrom.getUTCFullYear()
+
+      if (Number.isNaN(prevFromMs) || prevYear < 1 || prevYear > 9999) {
+        shaped.comparison = { change: null }
       }
-      const prevWhere = this.buildWhere(query, baseTable, prevFromBound, fromBound)
-      const prevSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${join}${prevWhere.where}`
-      const prevRows = await this.db.unsafe(prevSql, prevWhere.values)
-      const rawPrev = prevRows?.[0]?.value
-      const prevTotal = rawPrev === null || rawPrev === undefined ? 0 : Number(rawPrev)
-      shaped.comparison = {
-        change: prevTotal === 0 || !Number.isFinite(prevTotal)
-          ? null
-          : (shaped.total - prevTotal) / Math.abs(prevTotal),
+      else {
+        // When `limit` truncates grouped rows, compare ungrouped current total
+        // against ungrouped previous total so both sides cover the full period.
+        let currentTotal = shaped.total
+        let currentHasValue = hasValidValue
+        if (exactUngroupedTotal !== undefined) {
+          currentTotal = exactUngroupedTotal
+          currentHasValue = Boolean(exactUngroupedHasValue)
+        }
+        else if (query.limit !== undefined && (query.dimension || query.time)) {
+          const curSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterJoin}${where}`
+          const curRows = await this.db.unsafe(curSql, values)
+          const rawCur = curRows?.[0]?.value
+          const numCur = rawCur === null || rawCur === undefined ? Number.NaN : Number(rawCur)
+          currentHasValue = rawCur !== null && rawCur !== undefined && Number.isFinite(numCur)
+          currentTotal = currentHasValue ? numCur : 0
+        }
+
+        const prevFromBound: ParsedDateBound = {
+          epochMs: prevFromMs,
+          isoUtc: formatUtcIso(prevFrom),
+          mysqlUtc: formatMysqlUtc(prevFrom),
+        }
+        const prevWhere = this.buildWhere(query, baseTable, prevFromBound, fromBound, ensureJoin, timeColForNotNull)
+        const prevFilterJoin = filterJoinClauses.join('')
+        const prevSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${prevFilterJoin}${prevWhere.where}`
+        const prevRows = await this.db.unsafe(prevSql, prevWhere.values)
+        const rawPrev = prevRows?.[0]?.value
+        const prevHasValue = rawPrev !== null && rawPrev !== undefined && Number.isFinite(Number(rawPrev))
+        const prevTotal = prevHasValue ? Number(rawPrev) : 0
+
+        const nonZeroCurrentNeeded = (measure.aggregate === 'avg' || measure.aggregate === 'min' || measure.aggregate === 'max') && !currentHasValue
+        shaped.comparison = {
+          change: !prevHasValue || prevTotal === 0 || nonZeroCurrentNeeded
+            ? null
+            : (currentTotal - prevTotal) / Math.abs(prevTotal),
+        }
       }
     }
 
@@ -237,15 +434,37 @@ export class Compiler {
   private buildWhere(
     query: BlockQuery,
     baseTable: string,
-    fromBound?: ParsedDateBound,
-    toBound?: ParsedDateBound,
+    fromBound: ParsedDateBound | undefined,
+    toBound: ParsedDateBound | undefined,
+    ensureJoin: (targetModel: string, relationName: string | undefined, usedByFilter: boolean) => string,
+    timeColForNotNull?: string,
   ): { where: string, values: unknown[] } {
+    const model = this.registry.model(query.model)
     const values: unknown[] = []
     const wheres: string[] = []
     const pushValue = (val: unknown): string => {
+      if (values.length >= MAX_TOTAL_BINDINGS)
+        throw new SemanticError(`A query may bind at most ${MAX_TOTAL_BINDINGS} parameters.`)
       values.push(val)
       return this.dialect === 'postgres' ? `$${values.length}` : '?'
     }
+
+    // Apply model-level default scope predicates (`where` and `softDeleteColumn`).
+    if (model.softDeleteColumn)
+      wheres.push(`${baseTable}.${this.q(model.softDeleteColumn)} IS NULL`)
+
+    if (model.where) {
+      for (const [column, value] of Object.entries(model.where)) {
+        const col = `${baseTable}.${this.q(column)}`
+        if (value === null)
+          wheres.push(`${col} IS NULL`)
+        else
+          wheres.push(`${col} = ${pushValue(value)}`)
+      }
+    }
+
+    if (timeColForNotNull)
+      wheres.push(`${timeColForNotNull} IS NOT NULL`)
 
     if (fromBound) {
       const col = `${baseTable}.${this.q(this.timeColumn(query))}`
@@ -269,7 +488,11 @@ export class Compiler {
       if (!filter || typeof filter !== 'object' || typeof filter.op !== 'string' || !Object.hasOwn(OPERATORS, filter.op))
         throw new SemanticError(`'${String(filter?.op)}' is not a filter operator. Use one of: ${Object.keys(OPERATORS).join(', ')}.`)
 
-      const col = `${baseTable}.${this.q(this.registry.dimension(query.model, filter.key))}`
+      const filterModel = filter.model ?? query.model
+      const filterTableRef = filterModel !== query.model || filter.relation !== undefined
+        ? ensureJoin(filterModel, filter.relation, true)
+        : baseTable
+      const col = `${filterTableRef}.${this.q(this.registry.dimension(filterModel, filter.key))}`
 
       if (filter.op === 'in' || filter.op === 'not_in') {
         if (!Array.isArray(filter.value) || filter.value.length === 0)
@@ -372,10 +595,6 @@ export class Compiler {
     const validTz = validTimezone(timezone)
 
     if (this.dialect === 'postgres') {
-      // For `timestamptz`, `col AT TIME ZONE tz` yields naive local `timestamp`.
-      // For naive UTC `timestamp`, `(col AT TIME ZONE 'UTC') AT TIME ZONE tz`
-      // interprets the stored value as UTC first, then converts to naive local
-      // `timestamp`, keeping `date_trunc` independent of the Postgres session TZ.
       const local = isTimestamptz
         ? `(${column} AT TIME ZONE ${literal(validTz)})`
         : `((${column} AT TIME ZONE 'UTC') AT TIME ZONE ${literal(validTz)})`
@@ -397,9 +616,15 @@ export class Compiler {
   }
 
   /** Rows to series, with the total computed accurately for every aggregate. */
-  private shape(rows: any[], query: BlockQuery, aggregate: Aggregate, grain?: Grain): QueryResult {
+  private shape(
+    rows: any[],
+    query: BlockQuery,
+    aggregate: Aggregate,
+    grain?: Grain,
+  ): { result: QueryResult, hasValidValue: boolean } {
     interface RowItem {
       t: string
+      internalT: string
       value: number
       hasValue: boolean
       weight: number
@@ -444,45 +669,57 @@ export class Compiler {
 
     const toRowItem = (row: any): RowItem => {
       const hasRaw = row.value !== null && row.value !== undefined
-      const weight = row.weight === null || row.weight === undefined ? 1 : Number(row.weight)
-      const hasValue = aggregate === 'avg' ? (hasRaw && weight > 0) : hasRaw
+      const numeric = hasRaw ? Number(row.value) : Number.NaN
+      const isFiniteVal = hasRaw && Number.isFinite(numeric)
+      const weightRaw = row.weight === null || row.weight === undefined ? 1 : Number(row.weight)
+      const weight = Number.isFinite(weightRaw) ? weightRaw : 1
+      const hasValue = aggregate === 'avg' ? (isFiniteVal && weight > 0) : isFiniteVal
+      const isNullBucket = row.bucket === null || row.bucket === undefined
       return {
-        t: row.bucket === null || row.bucket === undefined ? '(none)' : String(row.bucket),
-        value: hasValue ? Number(row.value) : 0,
+        t: isNullBucket ? '(none)' : String(row.bucket),
+        internalT: isNullBucket ? NULL_KEY_PREFIX : String(row.bucket),
+        value: hasValue ? numeric : 0,
         hasValue,
-        weight: Number.isFinite(weight) ? weight : 1,
+        weight,
       }
     }
 
     if (query.time && query.dimension) {
-      const bySeries = new Map<string, RowItem[]>()
-      const bucketSet = new Set<string>()
+      const bySeries = new Map<string, { label: string, items: RowItem[] }>()
+      const bucketMap = new Map<string, string>()
       const all: RowItem[] = []
 
       for (const row of rows) {
-        const key = row.series === null || row.series === undefined ? '(none)' : String(row.series)
+        const isNullSeries = row.series === null || row.series === undefined
+        const internalKey = isNullSeries ? NULL_KEY_PREFIX : String(row.series)
+        const label = isNullSeries ? '(none)' : String(row.series)
         const item = toRowItem(row)
-        bucketSet.add(item.t)
+        bucketMap.set(item.internalT, item.t)
         all.push(item)
-        const list = bySeries.get(key)
-        if (list)
-          list.push(item)
-        else bySeries.set(key, [item])
+        const entry = bySeries.get(internalKey)
+        if (entry)
+          entry.items.push(item)
+        else bySeries.set(internalKey, { label, items: [item] })
       }
 
       // Align every series onto the sorted union of time buckets so charts
       // indexing by position plot every series on the same X axis.
-      const unionBuckets = [...bucketSet].sort()
-      const series: Series[] = [...bySeries.entries()].map(([key, items]) => {
-        const byBucket = new Map(items.map(item => [item.t, item.value]))
-        return {
-          key,
+      const unionEntries = [...bucketMap.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+      const series: Series[] = [...bySeries.entries()].map(([internalKey, { label, items }]) => {
+        const byBucket = new Map(items.map(item => [item.internalT, item.value]))
+        const entry: Series & { __internalKey?: string } = {
+          key: label,
           total: computeTotal(items),
-          points: unionBuckets.map(t => ({ t, value: byBucket.get(t) ?? 0 })),
+          points: unionEntries.map(([bKey, bLabel]) => ({ t: bLabel, value: byBucket.get(bKey) ?? 0 })),
+          __internalKey: internalKey,
         }
+        return entry
       })
 
-      return { series, total: computeTotal(all), grain, comparison: null }
+      return {
+        result: { series, total: computeTotal(all), grain, comparison: null },
+        hasValidValue: all.some(item => item.hasValue),
+      }
     }
 
     const rawPoints = rows.map(toRowItem)
@@ -494,10 +731,13 @@ export class Compiler {
       : [{ key: query.measure, total, points }]
 
     return {
-      series,
-      total,
-      grain,
-      comparison: null,
+      result: {
+        series,
+        total,
+        grain,
+        comparison: null,
+      },
+      hasValidValue: rawPoints.some(item => item.hasValue),
     }
   }
 }

@@ -73,8 +73,8 @@ export function reportRouteAction(description: ReportRouteDescription) {
         })
 
         if (description.name === 'reportshq.download') {
-          const { body: payload, headers } = result as { body: string, headers: Record<string, string> }
-          return new Response(payload, {
+          const { body: payload, headers } = result as { body: string | Uint8Array, headers: Record<string, string> }
+          return new Response(payload as BodyInit, {
             headers: { ...PRIVATE_HEADERS, ...headers },
           })
         }

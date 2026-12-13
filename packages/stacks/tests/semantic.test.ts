@@ -58,9 +58,16 @@ describe('semantic registry', () => {
     expect(choices.models).toEqual([{
       key: 'order',
       measures: ['orders', 'revenue'],
+      measureMeta: {
+        orders: { aggregate: 'count' },
+        revenue: { aggregate: 'sum' },
+      },
       dimensions: ['status'],
       time: ['placed'],
+      relations: [{ name: 'customer', table: 'customers', fansOut: false }],
     }])
     expect(choices.grains).toEqual(['hour', 'day', 'week', 'month'])
+    expect(choices.operators).toContain('contains')
+    expect(choices.operators).toContain('starts_with')
   })
 })

@@ -16,20 +16,27 @@ const { report, blocks, downloadUrl, assetPrefix = '/reportshq', from, to, notic
 
 function safeUrl(value: string | undefined, fallback: string): string {
   const trimmed = String(value ?? '').trim()
-  if (!trimmed)
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return fallback
-  if (trimmed.startsWith('/') || trimmed.startsWith('./') || /^https?:\/\//i.test(trimmed))
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) || trimmed.startsWith('./') || /^https?:\/\//i.test(trimmed))
     return trimmed
   return fallback
+}
+
+function finiteInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean')
+    return fallback
+  const num = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.floor(num))) : fallback
 }
 
 const safeAssets = safeUrl(assetPrefix, '/reportshq').replace(/\/+$/, '')
 
 const tiles = (blocks ?? []).map((block) => {
-  const x = Number.isFinite(Number(block.x)) ? Math.max(0, Math.floor(Number(block.x))) : 0
-  const y = Number.isFinite(Number(block.y)) ? Math.max(0, Math.floor(Number(block.y))) : 0
-  const w = Number.isFinite(Number(block.w)) ? Math.max(1, Math.floor(Number(block.w))) : 4
-  const h = Number.isFinite(Number(block.h)) ? Math.max(1, Math.floor(Number(block.h))) : 4
+  const x = finiteInt(block.x, 0, 0, 11)
+  const y = finiteInt(block.y, 0, 0, 500)
+  const w = finiteInt(block.w, 4, 1, 12)
+  const h = finiteInt(block.h, 4, 1, 12)
   return { ...block, x, y, w, h, html: elementHtml({ ...block, x, y, w, h }) }
 })
 

@@ -208,7 +208,7 @@ describe('routes', () => {
     const handlers: Handlers = {
       editable: true,
       index: async () => { calls.push(['index']); return { reports: [] } },
-      schema: () => { calls.push(['schema']); return { models: [], grains: [] } },
+      schema: () => { calls.push(['schema']); return { models: [], grains: [], operators: [] } },
       show: async (slug, published, range) => { calls.push(['show', slug, published, range]); return { report: { id: 1, name: 'Sales', slug }, blocks: [] } },
       download: async (slug, format, range) => { calls.push(['download', slug, format, range]); return { body: '', headers: {} } },
       saveLayout: async (slug, blocks) => { calls.push(['layout', slug, blocks]); return { layout: [] } },

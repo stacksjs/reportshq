@@ -1,7 +1,7 @@
 export { Compiler, type Db } from './compiler'
 export { defaults, type ReportsHQConfig, type ResolvedReportsHQConfig, resolveConfig } from './config'
 export { elementHtml, tagFor } from './elements'
-export { csv, filename, HEADINGS, toRows } from './export'
+export { csv, filename, HEADINGS, toRows, xlsx } from './export'
 export {
   BadRequest,
   createHandlers,

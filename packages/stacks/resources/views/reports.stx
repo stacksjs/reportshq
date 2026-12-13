@@ -17,9 +17,9 @@ const {
 
 function safeUrlPrefix(value: string, fallback: string): string {
   const trimmed = String(value ?? '').trim()
-  if (!trimmed)
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return fallback
-  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed))
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) || /^https?:\/\//i.test(trimmed))
     return trimmed.replace(/\/+$/, '')
   return fallback
 }
@@ -51,7 +51,9 @@ const items = (reports ?? []).map(report => ({
                 <span class="rhq-list-desc">{{ report.description }}</span>
               @endif
             </a>
-            <span class="rhq-pill">{{ report.status }}</span>
+            @if (report.status)
+              <span class="rhq-pill">{{ report.status }}</span>
+            @endif
           </li>
         @endforeach
       </ul>

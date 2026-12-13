@@ -56,24 +56,47 @@ export const defaults: Omit<ResolvedReportsHQConfig, 'models' | 'license'> = {
   },
 }
 
+function normalizeTimezone(value: unknown, fallback: string): string {
+  if (typeof value !== 'string')
+    return fallback
+  const trimmed = value.trim()
+  if (!trimmed)
+    return fallback
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed }).format(new Date(0))
+    return trimmed
+  }
+  catch {
+    return fallback
+  }
+}
+
+function normalizePrefix(value: unknown, fallback: string): string {
+  if (typeof value !== 'string')
+    return fallback
+  const trimmed = value.trim().replace(/\/+$/, '')
+  if (!trimmed)
+    return fallback
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+}
+
 export function resolveConfig(config: ReportsHQConfig): ResolvedReportsHQConfig {
-  const timezone = typeof config.timezone === 'string' && config.timezone.trim()
-    ? config.timezone.trim()
-    : defaults.timezone
+  const timezone = normalizeTimezone(config.timezone, defaults.timezone)
+  const rawLicense = typeof config.license === 'string' ? config.license.trim() : ''
 
   return {
     models: config.models,
-    license: config.license ?? null,
+    license: rawLicense || null,
     timezone,
     routes: {
       enabled: config.routes?.enabled ?? defaults.routes.enabled,
-      prefix: config.routes?.prefix ?? defaults.routes.prefix,
+      prefix: normalizePrefix(config.routes?.prefix, defaults.routes.prefix),
       middleware: [...(config.routes?.middleware ?? defaults.routes.middleware)],
       shareMiddleware: [...(config.routes?.shareMiddleware ?? defaults.routes.shareMiddleware)],
     },
     api: {
       enabled: config.api?.enabled ?? defaults.api.enabled,
-      prefix: config.api?.prefix ?? defaults.api.prefix,
+      prefix: normalizePrefix(config.api?.prefix, defaults.api.prefix),
       middleware: [...(config.api?.middleware ?? defaults.api.middleware)],
     },
   }

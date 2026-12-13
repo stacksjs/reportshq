@@ -1,7 +1,16 @@
-import type { Grain, MeasureDescription, ModelDescription, RelationDescription, TimeColumnDescription } from './types'
-import { AGGREGATES, GRAINS } from './types'
+import type { Grain, MeasureDescription, ModelDescription, RelationDescription, ScopeValue, TimeColumnDescription } from './types'
+import { AGGREGATES, FILTER_OPERATORS, GRAINS } from './types'
 
 const IDENTIFIER_RE = /^[A-Za-z_][\w$]*$/
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function assertSafeKey(key: unknown, label: string): string {
+  if (typeof key !== 'string' || !key.trim())
+    throw new SemanticError(`${label} must be a non-empty string.`)
+  if (FORBIDDEN_KEYS.has(key))
+    throw new SemanticError(`${label} '${key}' is reserved and cannot be used.`)
+  return key
+}
 
 function assertColumnIdentifier(value: unknown, label: string): string {
   if (typeof value !== 'string' || !IDENTIFIER_RE.test(value))
@@ -26,6 +35,14 @@ function normalizeTimeEntry(entry: TimeColumnDescription, label: string): { colu
   throw new SemanticError(`${label} must be a column name or { column, tz }.`)
 }
 
+function assertScopeValue(value: unknown, label: string): ScopeValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return value
+  if (typeof value === 'number' && Number.isFinite(value))
+    return value
+  throw new SemanticError(`${label} must be a string, finite number, boolean, or null.`)
+}
+
 /**
  * What may be asked, and of what.
  *
@@ -48,13 +65,12 @@ export class Registry {
   }
 
   describe(key: string, description: ModelDescription): this {
-    if (typeof key !== 'string' || !key.trim())
-      throw new SemanticError('Model key must be a non-empty string.')
-
+    assertSafeKey(key, 'Model key')
     assertTableIdentifier(description?.table, `Table for '${key}'`)
 
-    const measures: Record<string, MeasureDescription> = {}
+    const measures: Record<string, MeasureDescription> = Object.create(null)
     for (const [measureKey, measure] of Object.entries(description.measures ?? {})) {
+      assertSafeKey(measureKey, `Measure key on '${key}'`)
       if (!(AGGREGATES as readonly string[]).includes(measure.aggregate)) {
         throw new SemanticError(
           `Measure '${measureKey}' on '${key}' has unknown aggregate '${String(measure.aggregate)}'. Use one of: ${AGGREGATES.join(', ')}.`,
@@ -65,20 +81,24 @@ export class Registry {
       measures[measureKey] = { ...measure }
     }
 
-    const dimensions: Record<string, string> = {}
-    for (const [dimKey, col] of Object.entries(description.dimensions ?? {}))
+    const dimensions: Record<string, string> = Object.create(null)
+    for (const [dimKey, col] of Object.entries(description.dimensions ?? {})) {
+      assertSafeKey(dimKey, `Dimension key on '${key}'`)
       dimensions[dimKey] = assertColumnIdentifier(col, `Dimension '${dimKey}' on '${key}'`)
+    }
 
-    const time: Record<string, TimeColumnDescription> = {}
+    const time: Record<string, TimeColumnDescription> = Object.create(null)
     for (const [timeKey, entry] of Object.entries(description.time ?? {})) {
+      assertSafeKey(timeKey, `Time key on '${key}'`)
       const normalized = normalizeTimeEntry(entry, `Time column '${timeKey}' on '${key}'`)
       time[timeKey] = typeof entry === 'string' ? normalized.column : normalized
     }
 
     let relations: Record<string, RelationDescription> | undefined
     if (description.relations) {
-      relations = {}
+      relations = Object.create(null) as Record<string, RelationDescription>
       for (const [relKey, rel] of Object.entries(description.relations)) {
+        assertSafeKey(relKey, `Relation key on '${key}'`)
         assertTableIdentifier(rel?.table, `Relation '${relKey}' table on '${key}'`)
         assertColumnIdentifier(rel?.foreignKey, `Relation '${relKey}' foreignKey on '${key}'`)
         if (rel.ownerKey !== undefined)
@@ -97,12 +117,28 @@ export class Registry {
       }
     }
 
+    let where: Record<string, ScopeValue> | undefined
+    if (description.where) {
+      where = Object.create(null) as Record<string, ScopeValue>
+      for (const [column, value] of Object.entries(description.where)) {
+        assertSafeKey(column, `Where column on '${key}'`)
+        const col = assertColumnIdentifier(column, `Where column '${column}' on '${key}'`)
+        where[col] = assertScopeValue(value, `Where value for '${column}' on '${key}'`)
+      }
+    }
+
+    let softDeleteColumn: string | undefined
+    if (description.softDeleteColumn !== undefined)
+      softDeleteColumn = assertColumnIdentifier(description.softDeleteColumn, `softDeleteColumn on '${key}'`)
+
     this.models.set(key, {
       table: description.table,
       measures,
       dimensions,
       time,
       ...(relations ? { relations } : {}),
+      ...(where ? { where } : {}),
+      ...(softDeleteColumn ? { softDeleteColumn } : {}),
     })
     return this
   }
@@ -123,6 +159,11 @@ export class Registry {
 
   keys(): string[] {
     return [...this.models.keys()].sort()
+  }
+
+  hasTime(key: string): boolean {
+    const found = this.models.get(key)
+    return Boolean(found && Object.keys(found.time).length > 0)
   }
 
   measure(modelKey: string, measureKey: string): MeasureDescription {
@@ -185,7 +226,8 @@ export class Registry {
    *
    * When `relationName` is supplied, resolves that explicit relation key and
    * verifies its table matches `toKey`. Otherwise matches an explicit relation
-   * key whose table matches `toKey`, falling back to table match.
+   * key whose table matches `toKey`, falling back to a unique table match and
+   * refusing when multiple relations target the same table ambiguously.
    */
   relation(fromKey: string, toKey: string, relationName?: string): RelationDescription & { name: string } {
     const from = this.model(fromKey)
@@ -210,9 +252,19 @@ export class Registry {
     if (Object.hasOwn(relations, toKey) && relations[toKey]!.table === target.table)
       return { ...relations[toKey]!, name: toKey }
 
+    const matches: Array<RelationDescription & { name: string }> = []
     for (const [name, relation] of Object.entries(relations)) {
       if (relation.table === target.table)
-        return { ...relation, name }
+        matches.push({ ...relation, name })
+    }
+
+    if (matches.length === 1)
+      return matches[0]!
+
+    if (matches.length > 1) {
+      throw new SemanticError(
+        `'${fromKey}' has multiple relations to '${toKey}' (${matches.map(m => m.name).join(', ')}). Specify 'relation' explicitly.`,
+      )
     }
 
     throw new SemanticError(
@@ -229,21 +281,44 @@ export class Registry {
 
   /** Everything the builder may offer, which is exactly what the compiler accepts. */
   choices(): {
-    models: Array<{ key: string, measures: string[], dimensions: string[], time: string[] }>
+    models: Array<{
+      key: string
+      measures: string[]
+      measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'] }>
+      dimensions: string[]
+      time: string[]
+      relations: Array<{ name: string, table: string, fansOut: boolean }>
+    }>
     grains: readonly Grain[]
+    operators: readonly string[]
   } {
     return {
       models: this.keys().map((key) => {
         const model = this.model(key)
+        const measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'] }> = {}
+        for (const [mKey, measure] of Object.entries(model.measures)) {
+          measureMeta[mKey] = {
+            aggregate: measure.aggregate,
+            ...(measure.unit ? { unit: measure.unit } : {}),
+          }
+        }
+        const relations = Object.entries(model.relations ?? {}).map(([name, rel]) => ({
+          name,
+          table: rel.table,
+          fansOut: Boolean(rel.fansOut),
+        }))
 
         return {
           key,
           measures: Object.keys(model.measures),
+          measureMeta,
           dimensions: Object.keys(model.dimensions),
           time: Object.keys(model.time),
+          relations,
         }
       }),
       grains: GRAINS,
+      operators: FILTER_OPERATORS,
     }
   }
 }

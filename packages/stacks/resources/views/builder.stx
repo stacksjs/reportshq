@@ -40,22 +40,30 @@ const { report, tiles, choices, endpoint, assetPrefix = '/reportshq', csrf = '' 
 
 function safeUrlPrefix(value: string, fallback: string): string {
   const trimmed = String(value ?? '').trim()
-  if (!trimmed)
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return fallback
-  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed))
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) || /^https?:\/\//i.test(trimmed))
     return trimmed.replace(/\/+$/, '')
   return fallback
+}
+
+function finiteInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean')
+    return fallback
+  const num = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.floor(num))) : fallback
 }
 
 const safeAssets = safeUrlPrefix(assetPrefix, '/reportshq')
 const safeEndpoint = safeUrlPrefix(endpoint, '/reports')
 const choicesJson = JSON.stringify(choices ?? { models: [], grains: [] })
+const statusLabel = report.status && report.status !== 'published' ? report.status : ''
 
 const renderedTiles = (tiles ?? []).map((tile) => {
-  const x = Number.isFinite(Number(tile.x)) ? Math.max(0, Math.floor(Number(tile.x))) : 0
-  const y = Number.isFinite(Number(tile.y)) ? Math.max(0, Math.floor(Number(tile.y))) : 0
-  const w = Number.isFinite(Number(tile.w)) ? Math.max(1, Math.floor(Number(tile.w))) : 4
-  const h = Number.isFinite(Number(tile.h)) ? Math.max(1, Math.floor(Number(tile.h))) : 4
+  const x = finiteInt(tile.x, 0, 0, 11)
+  const y = finiteInt(tile.y, 0, 0, 500)
+  const w = finiteInt(tile.w, 4, 1, 12)
+  const h = finiteInt(tile.h, 4, 1, 12)
   const html = elementHtml({
     id: tile.id,
     kind: tile.kind as any,
@@ -78,15 +86,15 @@ const renderedTiles = (tiles ?? []).map((tile) => {
 })
 
 const palette = [
-  { kind: 'big_number', label: 'Big number', icon: 'i-hugeicons-chart-average' },
-  { kind: 'line', label: 'Line', icon: 'i-hugeicons-chart-line-data-02' },
-  { kind: 'area', label: 'Area', icon: 'i-hugeicons-chart-line-data-01' },
-  { kind: 'bar', label: 'Bar', icon: 'i-hugeicons-chart-bar-line' },
-  { kind: 'donut', label: 'Donut', icon: 'i-hugeicons-pie-chart' },
-  { kind: 'table', label: 'Table', icon: 'i-hugeicons-table' },
-  { kind: 'funnel', label: 'Funnel', icon: 'i-hugeicons-filter' },
-  { kind: 'heatmap', label: 'Heatmap', icon: 'i-hugeicons-grid' },
-  { kind: 'note', label: 'Note', icon: 'i-hugeicons-note' },
+  { kind: 'big_number', label: 'Big number', paths: ['M4 16h16', 'M6 12h4', 'M6 8h12'] },
+  { kind: 'line', label: 'Line', paths: ['M4 18V6', 'M4 18h16', 'M6 14l4-4 3 2 5-6'] },
+  { kind: 'area', label: 'Area', paths: ['M4 18V6', 'M4 18h16', 'M6 16l4-5 3 2 5-6v9H6z'] },
+  { kind: 'bar', label: 'Bar', paths: ['M4 18h16', 'M7 18v-5', 'M12 18V8', 'M17 18v-8'] },
+  { kind: 'donut', label: 'Donut', paths: ['M12 4a8 8 0 1 0 8 8h-4a4 4 0 1 1-4-4V4z'] },
+  { kind: 'table', label: 'Table', paths: ['M4 6h16v12H4z', 'M4 10h16', 'M4 14h16', 'M10 6v12'] },
+  { kind: 'funnel', label: 'Funnel', paths: ['M4 6h16l-5 6v5l-6 2v-7L4 6z'] },
+  { kind: 'heatmap', label: 'Heatmap', paths: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'] },
+  { kind: 'note', label: 'Note', paths: ['M5 4h14v16H5z', 'M8 9h8', 'M8 13h8', 'M8 17h5'] },
 ]
 </script>
 
@@ -106,7 +114,7 @@ const palette = [
       </div>
 
       <div class="rhq-builder-actions">
-        <span id="rhq-drafted" class="rhq-pill">{{ report.status }}</span>
+        <span id="rhq-drafted" class="rhq-pill" :hidden="!statusLabel">{{ statusLabel }}</span>
         <button id="rhq-publish" type="button" class="rhq-publish">Publish</button>
       </div>
     </header>
@@ -114,7 +122,11 @@ const palette = [
     <div class="rhq-palette" role="group" aria-label="Add a block">
       @foreach (palette as item)
         <button type="button" class="rhq-add" data-kind="{{ item.kind }}">
-          <i class="{{ item.icon }}" aria-hidden="true"></i>
+          <svg class="rhq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            @foreach (item.paths as d)
+              <path d="{{ d }}" />
+            @endforeach
+          </svg>
           <span>{{ item.label }}</span>
         </button>
       @endforeach
@@ -149,7 +161,11 @@ const palette = [
 
               <button type="button" class="rhq-resize" aria-label="Resize {{ tile.title || tile.kind }}"></button>
               <button type="button" class="rhq-remove" aria-label="Remove {{ tile.title || tile.kind }}">
-                <i class="i-hugeicons-delete-02" aria-hidden="true"></i>
+                <svg class="rhq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 7h14" />
+                  <path d="M9 7V5h6v2" />
+                  <path d="M7 7l1 12h8l1-12" />
+                </svg>
               </button>
             </div>
           @endforeach

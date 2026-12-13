@@ -34,6 +34,7 @@
   "files": [
     "dist",
     "resources",
+    "LICENSE",
     "README.md"
   ],
   "scripts": {
