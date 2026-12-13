@@ -31,8 +31,12 @@ export type Grain = 'hour' | 'day' | 'week' | 'month'
 
 export const GRAINS: readonly Grain[] = ['hour', 'day', 'week', 'month'] as const
 
+export type Dialect = 'sqlite' | 'mysql' | 'postgres'
+
 /** How a measure is computed. `count` needs no column; the rest do. */
 export type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max'
+
+export const AGGREGATES: readonly Aggregate[] = ['count', 'sum', 'avg', 'min', 'max'] as const
 
 export interface MeasureDescription {
   aggregate: Aggregate
@@ -102,6 +106,9 @@ export interface RenderedBlock {
   kind: BlockKind
   title?: string
   body?: string
+  unit?: 'number' | 'currency'
+  currency?: string
+  invert?: boolean
   x: number
   y: number
   w: number

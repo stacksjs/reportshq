@@ -4,14 +4,21 @@ import { defineProps } from 'stx'
 interface ReportsPageProps {
   reports: Array<{ name: string, slug: string, description?: string, status?: string }>
   notice?: string
+  prefix?: string
+  assetPrefix?: string
 }
 
-const { reports, notice } = defineProps<ReportsPageProps>()
+const {
+  reports,
+  notice,
+  prefix = '/reports',
+  assetPrefix = '/reportshq',
+} = defineProps<ReportsPageProps>()
 </script>
 
 <template>
   <div class="rhq">
-    <link rel="stylesheet" href="/reportshq/assets/charts.css">
+    <link rel="stylesheet" href="{{ assetPrefix }}/charts.css">
 
     <header class="rhq-header">
       <h1>Reports</h1>
@@ -22,7 +29,7 @@ const { reports, notice } = defineProps<ReportsPageProps>()
       <ul class="rhq-list">
         @foreach (reports as report)
           <li>
-            <a href="/reports/{{ report.slug }}">
+            <a href="{{ prefix }}/{{ report.slug }}">
               <span class="rhq-list-name">{{ report.name }}</span>
               @if (report.description)
                 <span class="rhq-list-desc">{{ report.description }}</span>

@@ -1,29 +1,32 @@
-import type { BlockQuery, RenderedBlock } from '../types'
+import type { BlockQuery, Grain, RenderedBlock } from '../types'
 import type { Registry } from '../semantic'
 import type { Runner, StoredBlock } from '../runner'
 import { csv, filename } from '../export'
 import { pack } from '../layout'
+import { GRAINS } from '../types'
 
-/**
- * The handlers, as plain functions.
- *
- * Deliberately not tied to the router. Each one takes what it needs and returns
- * a value, so it can be tested by calling it and mounted by whatever the
- * application uses. A handler that reaches for a global request object is a
- * handler that can only be exercised by booting the framework.
- */
+export interface ReportSummary {
+  id: number
+  name: string
+  slug: string
+  description?: string
+  status?: string
+  timezone?: string
+}
+
+export interface LayoutItem {
+  id: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 export interface ReportStore {
-  list: () => Promise<Array<{ id: number, name: string, slug: string, description?: string, status?: string, timezone?: string }>>
-  find: (slug: string) => Promise<{ id: number, name: string, slug: string, description?: string, timezone?: string } | null>
+  list: () => Promise<ReportSummary[]>
+  find: (slug: string) => Promise<Omit<ReportSummary, 'status'> | null>
   blocks: (reportId: number, published?: boolean) => Promise<StoredBlock[]>
-  saveLayout: (reportId: number, blocks: Array<{ id: number, x: number, y: number, w: number, h: number }>) => Promise<void>
-
-  /*
-   * The writes the builder makes. Optional, because a report defined in code
-   * has no editing surface and an application that wants one should not have to
-   * stub four methods to say so.
-   */
+  saveLayout?: (reportId: number, blocks: LayoutItem[]) => Promise<void>
   addBlock?: (reportId: number, kind: string) => Promise<StoredBlock>
   saveBlock?: (reportId: number, blockId: number, patch: Partial<StoredBlock>) => Promise<void>
   removeBlock?: (reportId: number, blockId: number) => Promise<void>
@@ -31,11 +34,11 @@ export interface ReportStore {
 }
 
 export interface Handlers {
-  index: () => Promise<{ reports: Awaited<ReturnType<ReportStore['list']>> }>
-  show: (slug: string, published?: boolean) => Promise<{ report: any, blocks: RenderedBlock[] }>
-  schema: () => { models: unknown, grains: unknown }
+  index: () => Promise<{ reports: ReportSummary[] }>
+  show: (slug: string, published?: boolean) => Promise<{ report: Omit<ReportSummary, 'status'>, blocks: RenderedBlock[] }>
+  schema: () => ReturnType<Registry['choices']>
   download: (slug: string, format: string) => Promise<{ body: string, headers: Record<string, string> }>
-  saveLayout: (slug: string, blocks: Array<{ id: number, x: number, y: number, w: number, h: number }>) => Promise<{ blocks: RenderedBlock[] }>
+  saveLayout: (slug: string, blocks: LayoutItem[], movedId?: number) => Promise<{ blocks: RenderedBlock[], layout: LayoutItem[] }>
   addBlock: (slug: string, kind: string) => Promise<{ block: StoredBlock }>
   saveBlock: (slug: string, blockId: number, patch: Record<string, unknown>) => Promise<{ saved: true }>
   removeBlock: (slug: string, blockId: number) => Promise<{ removed: true }>
@@ -45,9 +48,26 @@ export interface Handlers {
 }
 
 /** A write attempted against a store that does not accept writes. */
-export class ReadOnly extends Error {}
+export class ReadOnly extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ReadOnly'
+  }
+}
 
-export class NotFound extends Error {}
+export class NotFound extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'NotFound'
+  }
+}
+
+export class BadRequest extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BadRequest'
+  }
+}
 
 /** The kinds a block may be. Checked rather than trusted, since it is posted. */
 export const KINDS = ['big_number', 'line', 'area', 'bar', 'donut', 'table', 'funnel', 'heatmap', 'note'] as const as readonly string[]
@@ -67,10 +87,13 @@ export function createHandlers(
     return report
   }
 
-  const writable = Boolean(store.addBlock && store.saveBlock && store.removeBlock && store.publish)
+  const writable = Boolean(store.addBlock && store.saveBlock && store.removeBlock && store.publish && store.saveLayout)
 
   /** The block, if it belongs to this report. Both ids arrive from a browser. */
   const ownedBlock = async (slug: string, blockId: number) => {
+    if (!Number.isInteger(blockId) || blockId <= 0)
+      throw new NotFound(`No block ${blockId} on '${slug}'.`)
+
     const report = await locate(slug)
     const blocks = await store.blocks(report.id, false)
 
@@ -91,8 +114,6 @@ export function createHandlers(
     async addBlock(slug, kind) {
       mustWrite()
 
-      // The kind is matched against the set that exists rather than passed
-      // through: it arrives from a button in a page and ends up in storage.
       if (!KINDS.includes(kind))
         throw new NotFound(`'${kind}' is not a block kind.`)
 
@@ -103,15 +124,17 @@ export function createHandlers(
 
     async saveBlock(slug, blockId, patch) {
       mustWrite()
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch))
+        throw new BadRequest('A block update must be a JSON object.')
+
       const report = await ownedBlock(slug, blockId)
 
-      // Only the fields a panel edits. A patch straight from a request would
-      // let a browser set the report id and move a block between reports.
       const clean: Partial<StoredBlock> = {}
 
       if (typeof patch.title === 'string') clean.title = patch.title
       if (typeof patch.body === 'string') clean.body = patch.body
-      if (patch.query && typeof patch.query === 'object') clean.query = readQuery(patch.query as Record<string, unknown>)
+      if (patch.query && typeof patch.query === 'object' && !Array.isArray(patch.query))
+        clean.query = readQuery(patch.query as Record<string, unknown>)
 
       await store.saveBlock!(report.id, blockId, clean)
 
@@ -164,50 +187,126 @@ export function createHandlers(
         body,
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
-          // Generated on demand rather than stored and linked. The numbers are
-          // one query away, so there is nothing to clean up and no way to serve
-          // a stale copy.
           'Content-Disposition': `attachment; filename="${filename(report.name, 'csv')}"`,
         },
       }
     },
 
-    async saveLayout(slug, incoming) {
+    async saveLayout(slug, incoming, movedId) {
+      if (!store.saveLayout)
+        throw new ReadOnly('This report is defined in code and is not edited from the browser.')
+
+      if (!Array.isArray(incoming))
+        throw new BadRequest('Layout payload must be an array of blocks.')
+
       const report = await locate(slug)
       const stored = await store.blocks(report.id, false)
-      const known = new Set(stored.map(block => block.id))
+      const byId = new Map<number, StoredBlock>()
+      for (const block of stored) {
+        if (typeof block.id === 'number')
+          byId.set(block.id, block)
+      }
 
-      // A layout naming a block from another report is ignored rather than
-      // applied. Both ids arrive from a browser, so neither is trusted.
-      const claimed = incoming.filter(block => known.has(block.id))
-      const packed = pack(claimed)
+      // Deduplicate (last entry wins) and accept only blocks owned by this report,
+      // then merge any omitted owned blocks so partial payloads cannot create overlaps.
+      const updates = new Map<number, LayoutItem>()
 
-      await store.saveLayout(report.id, packed.map(block => ({
+      for (const item of incoming) {
+        if (!item || typeof item !== 'object')
+          continue
+        const id = Number((item as LayoutItem).id)
+        if (!byId.has(id))
+          continue
+        const base = byId.get(id)!
+        updates.set(id, {
+          id,
+          x: Number.isFinite(Number(item.x)) ? Number(item.x) : (base.x ?? 0),
+          y: Number.isFinite(Number(item.y)) ? Number(item.y) : (base.y ?? 0),
+          w: Number.isFinite(Number(item.w)) ? Number(item.w) : (base.w ?? 4),
+          h: Number.isFinite(Number(item.h)) ? Number(item.h) : (base.h ?? 4),
+        })
+      }
+
+      const merged: LayoutItem[] = [...updates.values()]
+
+      for (const [id, base] of byId) {
+        if (updates.has(id))
+          continue
+        merged.push({
+          id,
+          x: base.x ?? 0,
+          y: base.y ?? 0,
+          w: base.w ?? 4,
+          h: base.h ?? 4,
+        })
+      }
+
+      const pinned = typeof movedId === 'number' && Number.isInteger(movedId)
+        ? (block: LayoutItem) => block.id === movedId
+        : undefined
+      const packed = pack(merged, pinned)
+      const layout = packed.map(block => ({
         id: block.id,
         x: block.x,
         y: block.y,
         w: block.w,
         h: block.h,
-      })))
+      }))
 
-      // The canonical positions go back to the client, which is what stops the
-      // browser and the database disagreeing about where a block sits.
-      return { blocks: await runner.report(await store.blocks(report.id, false), report.timezone ?? timezone) }
+      await store.saveLayout(report.id, layout)
+
+      const rendered = await runner.report(await store.blocks(report.id, false), report.timezone ?? timezone)
+      return { blocks: rendered, layout }
     },
   }
 }
 
-/** The query a builder panel posts, narrowed before it reaches the compiler. */
+function readRef(value: unknown): { model?: string, key: string } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined
+  const raw = value as Record<string, unknown>
+  const key = typeof raw.key === 'string' ? raw.key.trim() : ''
+  if (!key)
+    return undefined
+  const model = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : undefined
+  return model ? { model, key } : { key }
+}
+
+/** The query a builder panel posts, validated and narrowed before it reaches storage. */
 export function readQuery(input: Record<string, unknown>): BlockQuery {
+  const rawGrain = typeof input.grain === 'string' && (GRAINS as readonly string[]).includes(input.grain)
+    ? input.grain as Grain
+    : undefined
+
+  const rawLimit = input.limit !== undefined && input.limit !== null && input.limit !== ''
+    ? Number(input.limit)
+    : undefined
+  const limit = rawLimit !== undefined && Number.isFinite(rawLimit) && rawLimit > 0
+    ? Math.floor(rawLimit)
+    : undefined
+
+  let filters: BlockQuery['filters']
+  if (Array.isArray(input.filters)) {
+    const clean = input.filters
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object' && !Array.isArray(entry)))
+      .map(entry => ({
+        key: typeof entry.key === 'string' ? entry.key.trim() : '',
+        op: typeof entry.op === 'string' ? entry.op.trim() : '',
+        value: entry.value,
+      }))
+      .filter(entry => entry.key.length > 0 && entry.op.length > 0)
+    filters = clean.length > 0 ? clean : undefined
+  }
+
   return {
-    model: String(input.model ?? ''),
-    measure: String(input.measure ?? ''),
-    dimension: input.dimension as BlockQuery['dimension'],
-    time: input.time as BlockQuery['time'],
-    grain: input.grain as BlockQuery['grain'],
+    model: input.model !== null && input.model !== undefined ? String(input.model) : '',
+    measure: input.measure !== null && input.measure !== undefined ? String(input.measure) : '',
+    dimension: readRef(input.dimension),
+    time: readRef(input.time),
+    grain: rawGrain,
     from: input.from ? String(input.from) : undefined,
     to: input.to ? String(input.to) : undefined,
-    filters: Array.isArray(input.filters) ? input.filters as BlockQuery['filters'] : undefined,
-    limit: input.limit ? Number(input.limit) : undefined,
+    filters,
+    limit,
   }
 }

@@ -1,10 +1,10 @@
-import type { Handlers, ReportStore, StoredBlock } from '@reportshq/stacks'
+import type { Dialect, Handlers, ReportStore, StoredBlock } from '@reportshq/stacks'
 import { Compiler, createHandlers, Registry, Runner } from '@reportshq/stacks'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { models, reports } from '../../config/reportshq'
 
-export type ReportDialect = 'sqlite' | 'postgres' | 'mysql'
+export type ReportDialect = Dialect
 
 /**
  * This application's own reports, through our own package.
@@ -43,10 +43,6 @@ const store: ReportStore = {
     // Published and draft are the same thing here: a report defined in code has
     // no half-finished state, because the pull request is the draft.
     return (reports.find(report => report.id === reportId)?.blocks ?? []) as StoredBlock[]
-  },
-
-  async saveLayout() {
-    throw new Error('Reports are defined in config/reportshq.ts and are not edited from the browser.')
   },
 }
 

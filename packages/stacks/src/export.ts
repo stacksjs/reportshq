@@ -3,13 +3,8 @@ import type { RenderedBlock } from './types'
 /**
  * A report, as a spreadsheet.
  *
- * Two shapes for two formats, and the difference is not an oversight. A CSV
- * stays long, because it has no word for a tab and one flat table a pivot can
- * read beats several stacked with blank lines between them.
- *
- * A block that would not run contributes a row saying so rather than nothing. A
- * silent gap in an export is indistinguishable from a quiet week, and the
- * person reading the file is not the person who saw the error on the tile.
+ * A CSV stays long so a pivot can read it directly. A block that would not run
+ * contributes a row carrying its refusal message rather than leaving a silent gap.
  */
 export const HEADINGS = ['Block', 'Point', 'Series', 'Value'] as const
 
@@ -22,22 +17,23 @@ const LABELS: Record<string, string> = {
   table: 'Table',
   funnel: 'Funnel',
   heatmap: 'Heatmap',
+  note: 'Note',
 }
 
 export function toRows(blocks: RenderedBlock[]): Array<Array<string | number>> {
   const rows: Array<Array<string | number>> = []
 
   for (const block of blocks) {
-    const title = block.title || LABELS[block.kind] || 'Block'
+    const fallback = Object.hasOwn(LABELS, block.kind) ? LABELS[block.kind]! : 'Block'
+    const title = block.title || fallback
 
     if (block.error) {
-      rows.push([title, 'error', 'error', 0])
+      rows.push([title, 'error', block.error, 0])
       continue
     }
 
-    // A note has no numbers. Its prose in a column of values would break every
-    // formula somebody wrote against the sheet, so it carries its own row with
-    // the text where a series name would be.
+    // A note has no numbers. Its prose stays in the Series column so the Value
+    // column remains strictly numeric for spreadsheet formulas.
     if (block.kind === 'note') {
       rows.push([title, '', block.body ?? '', 0])
       continue
@@ -61,16 +57,32 @@ export function csv(blocks: RenderedBlock[]): string {
   return `${lines.join('\n')}\n`
 }
 
-/** A filename somebody can find again in a downloads folder. */
+/** A safe, predictable filename for downloads. */
 export function filename(name: string, format: string, at: Date = new Date()): string {
-  const slug = name.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '')
+  const slug = name
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .replace(/[\s_]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '')
 
-  return `${(slug || 'report').slice(0, 60)}-${at.toISOString().slice(0, 10)}.${format}`
+  const ext = format.toLowerCase().replace(/[^a-z0-9]/g, '') || 'csv'
+
+  return `${slug || 'report'}-${at.toISOString().slice(0, 10)}.${ext}`
 }
 
-/** Quote only when the value would otherwise change meaning. */
+/**
+ * Neutralize spreadsheet formula triggers on strings (preventing CSV/DDE
+ * injection in Excel/Sheets/Calc) and quote RFC 4180 special characters.
+ */
 function cell(value: string | number): string {
-  const text = String(value)
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? String(value) : '0'
 
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  const raw = String(value)
+  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }

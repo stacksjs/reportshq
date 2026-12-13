@@ -1,61 +1,80 @@
 import type { RenderedBlock } from './types'
 
 export const COLUMNS = 12
+const MAX_Y = 10_000
+const MAX_H = 100
 
 /**
  * Settling a grid after somebody moved something.
  *
- * Runs on the server as well as in the browser, and that is the point. The
- * hosted builder packed client-side and stored whatever it was told, so the
- * browser and the database could disagree and only the browser was ever right.
- * Here the client packs optimistically for the feel of it, the server packs
- * again for the record, and the response carries the canonical positions back.
- *
- * The rules are the ones people expect without being able to state them: the
- * block you dropped keeps the cell you dropped it in, everything it displaces
- * moves down by the full height of what displaced it, and holes close.
+ * Bounded and jump-based (never loops step-by-step over arbitrary y values),
+ * pins the moved block by identity BEFORE sorting, and produces deterministic
+ * `(y, x)`-sorted canonical positions.
  */
 export function pack<T extends Pick<RenderedBlock, 'x' | 'y' | 'w' | 'h'>>(
   blocks: T[],
-  pinned?: number,
+  pinned?: number | ((block: T) => boolean),
 ): T[] {
-  // Sorted by position, with the pinned block first among equals so it keeps
-  // the cell it was dropped in and the others yield around it.
-  const ordered = [...blocks].sort((a, b) => {
-    if (a.y !== b.y) return a.y - b.y
-    if (a.x !== b.x) return a.x - b.x
+  const pinnedBlock = typeof pinned === 'function'
+    ? blocks.find(pinned)
+    : (typeof pinned === 'number' && Number.isInteger(pinned) && pinned >= 0 && pinned < blocks.length)
+        ? blocks[pinned]
+        : undefined
+
+  const sanitized = blocks.map((block) => {
+    const w = clamp(block.w, 1, COLUMNS)
+    const x = clamp(block.x, 0, COLUMNS - w)
+    const h = clamp(block.h, 1, MAX_H)
+    const y = clamp(block.y, 0, MAX_Y)
+    return { original: block, block: { ...block, x, y, w, h } }
+  })
+
+  const ordered = [...sanitized].sort((a, b) => {
+    if (a.block.y !== b.block.y) return a.block.y - b.block.y
+    if (a.block.x !== b.block.x) return a.block.x - b.block.x
     return 0
   })
 
-  if (pinned !== undefined) {
-    const index = ordered.findIndex((_, i) => i === pinned)
-
-    if (index > 0)
-      ordered.unshift(...ordered.splice(index, 1))
+  if (pinnedBlock !== undefined) {
+    const idx = ordered.findIndex(entry => entry.original === pinnedBlock)
+    if (idx > 0)
+      ordered.unshift(...ordered.splice(idx, 1))
   }
 
   const placed: T[] = []
 
-  for (const block of ordered) {
-    const w = clamp(block.w, 1, COLUMNS)
-    const x = clamp(block.x, 0, COLUMNS - w)
-    const h = Math.max(1, block.h)
+  for (const { original, block } of ordered) {
+    const isPinned = pinnedBlock !== undefined && original === pinnedBlock
+    const { x, w, h } = block
+    let y = block.y
 
-    let y = Math.max(0, block.y)
+    // Float up into the highest gap above `y` (skip floating a pinned block above
+    // its dropped row when it is placed first so dragging below another block keeps its row).
+    if (!isPinned) {
+      let ceiling = 0
+      for (const other of placed) {
+        if (x < other.x + other.w && x + w > other.x && other.y + other.h <= y)
+          ceiling = Math.max(ceiling, other.y + other.h)
+      }
+      y = ceiling
+    }
 
-    // Drop it until it rests on something rather than inside it.
-    while (placed.some(other => overlaps({ x, y, w, h }, other)))
-      y++
-
-    // Then float it up into any hole it can reach, which is what closes gaps
-    // left by a delete without needing a separate compaction pass.
-    while (y > 0 && !placed.some(other => overlaps({ x, y: y - 1, w, h }, other)))
-      y--
+    // Jump straight past any overlapping block in O(n) per block (zero O(y) DoS).
+    let moved = true
+    while (moved) {
+      moved = false
+      for (const other of placed) {
+        if (overlaps({ x, y, w, h }, other)) {
+          y = other.y + other.h
+          moved = true
+        }
+      }
+    }
 
     placed.push({ ...block, x, y, w, h })
   }
 
-  return placed
+  return placed.sort((a, b) => (a.y - b.y) || (a.x - b.x))
 }
 
 function overlaps(
@@ -66,5 +85,7 @@ function overlaps(
 }
 
 function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value))
+    return min
   return Math.max(min, Math.min(max, Math.floor(value)))
 }

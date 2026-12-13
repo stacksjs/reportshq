@@ -26,7 +26,24 @@ describe('exporting', () => {
 
   it('records a refused block rather than leaving a gap', () => {
     // A silent gap reads as a quiet week to whoever opens the file.
-    expect(csv([block({ title: 'Broken', error: 'nope' })])).toContain('Broken,error,error,0')
+    expect(csv([block({ title: 'Broken', error: 'nope' })])).toContain('Broken,error,nope,0')
+  })
+
+  it('neutralizes spreadsheet formula triggers on text cells and quotes carriage returns', () => {
+    const out = csv([block({
+      title: '=HYPERLINK("http://evil")',
+      series: [{ key: '+cmd|\' /C calc\'!A0', total: 1, points: [{ t: 'line1\rline2', value: 1 }] }],
+    })])
+
+    expect(out).toContain('\'=HYPERLINK(""http://evil"")')
+    expect(out).toContain('\'+cmd|\' /C calc\'!A0')
+    expect(out).toContain('"line1\rline2"')
+  })
+
+  it('sanitizes filename format and trims trailing hyphens', () => {
+    const at = new Date('2026-08-17T00:00:00Z')
+    expect(filename('Report!!!', '../csv;rm', at)).toBe('report-2026-08-17.csvrm')
+    expect(filename('Report', '---', at)).toBe('report-2026-08-17.csv')
   })
 
   it('keeps every value column numeric, even for a note', () => {

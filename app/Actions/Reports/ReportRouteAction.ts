@@ -1,6 +1,6 @@
 import type { RouteDescription } from '@reportshq/stacks'
 import { Action } from '@stacksjs/actions/runtime'
-import { isNotFound } from '@reportshq/stacks'
+import { isBadRequest, isNotFound, isReadOnly } from '@reportshq/stacks'
 import { response } from '@stacksjs/router'
 import { readBody } from '../Hq/shared'
 
@@ -10,10 +10,6 @@ import { readBody } from '../Hq/shared'
  * mismatch found in production.
  */
 export type ReportRouteDescription = RouteDescription
-
-function isReadOnlyError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'ReadOnly'
-}
 
 export function reportRouteAction(description: ReportRouteDescription) {
   return new Action({
@@ -42,7 +38,9 @@ export function reportRouteAction(description: ReportRouteDescription) {
       catch (error) {
         if (isNotFound(error))
           return response.json({ message: (error as Error).message }, 404)
-        if (isReadOnlyError(error))
+        if (isBadRequest(error))
+          return response.json({ message: (error as Error).message }, 400)
+        if (isReadOnly(error))
           return response.json({ message: (error as Error).message }, 405)
 
         throw error

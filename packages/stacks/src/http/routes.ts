@@ -1,29 +1,27 @@
-import type { Handlers } from './handlers'
-import { NotFound } from './handlers'
+import type { Handlers, LayoutItem } from './handlers'
+import { BadRequest, NotFound, ReadOnly } from './handlers'
 
-/**
- * The routes, as a description rather than as registrations.
- *
- * The package does not call the router. It describes what it needs and the
- * application mounts it, which is the difference between a package that works
- * in an application and a package that assumes it is the application. A Stacks
- * app has opinions about prefixes, middleware and where a route table lives,
- * and none of them are ours to overrule.
- *
- *     // routes/reports.ts
- *     import { reportRoutes } from '@reportshq/stacks'
- *     import { route } from '@stacksjs/router'
- *
- *     for (const r of reportRoutes(handlers))
- *       route[r.method](r.path, r.handle)
- */
 export interface RouteDescription {
-  method: 'get' | 'post'
+  method: 'get' | 'post' | 'delete'
   path: string
   name: string
   /** Whether this one is meant to be reachable without a session. */
   public?: boolean
   handle: (context: { params?: Record<string, string>, body?: any }) => Promise<unknown>
+}
+
+function param(params: Record<string, string> | undefined, key: string): string {
+  const value = params?.[key]
+  if (typeof value !== 'string' || value.length === 0)
+    throw new NotFound(`Missing route parameter '${key}'.`)
+  return value
+}
+
+function blockIdParam(params: Record<string, string> | undefined): number {
+  const raw = param(params, 'block')
+  if (!/^\d+$/.test(raw))
+    throw new NotFound(`Invalid block id '${raw}'.`)
+  return Number(raw)
 }
 
 export function reportRoutes(handlers: Handlers): RouteDescription[] {
@@ -35,8 +33,7 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       handle: async () => handlers.index(),
     },
     {
-      // Before `/{slug}`, or a report called "schema" is unreachable and the
-      // schema endpoint is read as a slug.
+      // Before `/{slug}`, or a report called "schema" is unreachable.
       method: 'get',
       path: '/schema',
       name: 'reportshq.schema',
@@ -46,56 +43,76 @@ export function reportRoutes(handlers: Handlers): RouteDescription[] {
       method: 'get',
       path: '/{slug}/download/{format}',
       name: 'reportshq.download',
-      handle: async ({ params }) => handlers.download(params!.slug, params!.format),
+      handle: async ({ params }) => handlers.download(param(params, 'slug'), param(params, 'format')),
     },
     {
       method: 'get',
       path: '/{slug}/draft',
       name: 'reportshq.draft',
-      // Its own path rather than a flag on the one below, so a client cannot
-      // ask for the draft by accident and show a half arranged grid.
-      handle: async ({ params }) => handlers.show(params!.slug, false),
+      handle: async ({ params }) => handlers.show(param(params, 'slug'), false),
     },
     {
       method: 'post',
       path: '/{slug}/blocks',
       name: 'reportshq.blocks.add',
-      handle: async ({ params, body }) => handlers.addBlock(params!.slug, String(body?.kind ?? '')),
+      handle: async ({ params, body }) => handlers.addBlock(param(params, 'slug'), String(body?.kind ?? '')),
     },
     {
       method: 'post',
       path: '/{slug}/blocks/{block}',
       name: 'reportshq.blocks.save',
-      handle: async ({ params, body }) => handlers.saveBlock(params!.slug, Number(params!.block), body ?? {}),
+      handle: async ({ params, body }) => handlers.saveBlock(param(params, 'slug'), blockIdParam(params), body ?? {}),
+    },
+    {
+      method: 'delete',
+      path: '/{slug}/blocks/{block}',
+      name: 'reportshq.blocks.delete',
+      handle: async ({ params }) => handlers.removeBlock(param(params, 'slug'), blockIdParam(params)),
     },
     {
       method: 'post',
       path: '/{slug}/blocks/{block}/delete',
       name: 'reportshq.blocks.remove',
-      handle: async ({ params }) => handlers.removeBlock(params!.slug, Number(params!.block)),
+      handle: async ({ params }) => handlers.removeBlock(param(params, 'slug'), blockIdParam(params)),
     },
     {
       method: 'post',
       path: '/{slug}/publish',
       name: 'reportshq.publish',
-      handle: async ({ params }) => handlers.publish(params!.slug),
+      handle: async ({ params }) => handlers.publish(param(params, 'slug')),
     },
     {
       method: 'post',
       path: '/{slug}/layout',
       name: 'reportshq.layout',
-      handle: async ({ params, body }) => handlers.saveLayout(params!.slug, body?.blocks ?? []),
+      handle: async ({ params, body }) => {
+        const items = (body?.layout ?? body?.blocks ?? []) as LayoutItem[]
+        const moved = body?.moved !== undefined && body?.moved !== null ? Number(body.moved) : undefined
+        return moved !== undefined && Number.isInteger(moved)
+          ? handlers.saveLayout(param(params, 'slug'), items, moved)
+          : handlers.saveLayout(param(params, 'slug'), items)
+      },
     },
     {
       method: 'get',
       path: '/{slug}',
       name: 'reportshq.show',
-      handle: async ({ params }) => handlers.show(params!.slug, true),
+      handle: async ({ params }) => handlers.show(param(params, 'slug'), true),
     },
   ]
 }
 
-/** A refusal the application can turn into whatever a 404 looks like for it. */
+/** A refusal the application can turn into a 404. */
 export function isNotFound(error: unknown): error is NotFound {
   return error instanceof NotFound
+}
+
+/** A write refusal the application can turn into a 403 or 405. */
+export function isReadOnly(error: unknown): error is ReadOnly {
+  return error instanceof ReadOnly
+}
+
+/** A malformed request error the application can turn into a 400. */
+export function isBadRequest(error: unknown): error is BadRequest {
+  return error instanceof BadRequest
 }

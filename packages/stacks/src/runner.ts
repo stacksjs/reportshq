@@ -8,6 +8,9 @@ export interface StoredBlock {
   kind: RenderedBlock['kind']
   title?: string
   body?: string
+  unit?: 'number' | 'currency'
+  currency?: string
+  invert?: boolean
   x?: number
   y?: number
   w?: number
@@ -15,23 +18,44 @@ export interface StoredBlock {
   query?: BlockQuery
 }
 
+export interface RunnerOptions {
+  /** Max concurrent block queries per report. Defaults to 6. */
+  concurrency?: number
+  /** Optional hook for unexpected non-semantic failures. Defaults to `console.error`. */
+  onError?: (context: { id?: number, error: unknown }) => void
+}
+
+function finiteInt(value: unknown, fallback: number, min: number): number {
+  const num = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(num) ? Math.max(min, Math.floor(num)) : fallback
+}
+
 /**
- * A report's blocks, run.
- *
- * One block that cannot be answered is not a failed report. A refusal is
- * carried on the block it belongs to and the rest of the page renders, because
- * the alternative is a reader losing eleven working charts to one bad question.
- *
- * Anything unexpected is caught here too, for a blunter reason: an exception
- * escaping this loop takes the whole page with it, and a report that will not
- * load tells nobody anything. What reaches the block is a sentence; what
- * reaches the log is the stack.
+ * A report's blocks, run with bounded concurrency and isolated failures.
  */
 export class Runner {
-  constructor(private readonly compiler: Compiler) {}
+  private readonly concurrency: number
+  private readonly onError: (context: { id?: number, error: unknown }) => void
+
+  constructor(private readonly compiler: Compiler, options: RunnerOptions = {}) {
+    this.concurrency = Math.max(1, Math.floor(options.concurrency ?? 6))
+    this.onError = options.onError ?? (({ id, error }) => console.error('[reportshq] block failed', { id, error }))
+  }
 
   async report(blocks: StoredBlock[], timezone = 'UTC'): Promise<RenderedBlock[]> {
-    return Promise.all(blocks.map(block => this.block(block, timezone)))
+    const results: RenderedBlock[] = new Array(blocks.length)
+    let cursor = 0
+
+    const worker = async () => {
+      while (cursor < blocks.length) {
+        const index = cursor++
+        results[index] = await this.block(blocks[index]!, timezone)
+      }
+    }
+
+    const workers = Math.min(this.concurrency, Math.max(1, blocks.length))
+    await Promise.all(Array.from({ length: workers }, () => worker()))
+    return results
   }
 
   async block(block: StoredBlock, timezone = 'UTC'): Promise<RenderedBlock> {
@@ -40,10 +64,13 @@ export class Runner {
       kind: block.kind,
       title: block.title,
       body: block.body,
-      x: block.x ?? 0,
-      y: block.y ?? 0,
-      w: block.w ?? 4,
-      h: block.h ?? 4,
+      ...(block.unit ? { unit: block.unit } : {}),
+      ...(block.currency ? { currency: block.currency } : {}),
+      ...(block.invert !== undefined ? { invert: block.invert } : {}),
+      x: finiteInt(block.x, 0, 0),
+      y: finiteInt(block.y, 0, 0),
+      w: finiteInt(block.w, 4, 1),
+      h: finiteInt(block.h, 4, 1),
       series: [],
       total: 0,
       error: null,
@@ -55,17 +82,13 @@ export class Runner {
 
     try {
       const result = await this.compiler.run(block.query, timezone)
-
       return { ...frame, ...result }
     }
     catch (error) {
       if (error instanceof SemanticError)
         return { ...frame, error: error.message }
 
-      // Not a refusal: something actually broke. The reader gets a sentence
-      // they can act on, and the detail goes where an engineer will find it.
-      console.error('[reportshq] block failed', { id: block.id, error })
-
+      this.onError({ id: block.id, error })
       return { ...frame, error: 'This block could not be calculated.' }
     }
   }

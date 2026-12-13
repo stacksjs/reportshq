@@ -1,37 +1,19 @@
 import type { ModelDescription } from './types'
 
-/**
- * What an application hands the package.
- *
- * Everything is optional except the descriptions, because everything else has
- * a defensible default and a reporting package should not need a page of
- * configuration before it shows a number.
- */
 export interface ReportsHQConfig {
   /** The models this application will report on. The allowlist. */
   models: Record<string, ModelDescription>
 
-  /**
-   * The licence key, checked offline and never sent anywhere.
-   *
-   * Nothing here gates a report. An application over its allowance keeps
-   * reporting on its own data exactly as before; the pages simply say they are
-   * unlicensed.
-   */
+  /** The licence key, checked offline and never sent anywhere. */
   license?: string | null
 
-  /** The zone buckets are computed in. The application's own, unless told otherwise. */
+  /** The zone buckets are computed in. */
   timezone?: string
 
   routes?: {
     enabled?: boolean
     prefix?: string
     middleware?: string[]
-    /**
-     * A share link is read by somebody with no account, so it deliberately does
-     * not inherit the middleware above. Do not add a guard here unless you mean
-     * the link to stop working for the people it was sent to.
-     */
     shareMiddleware?: string[]
   }
 
@@ -42,10 +24,24 @@ export interface ReportsHQConfig {
   }
 }
 
-export const defaults: Required<Pick<ReportsHQConfig, 'timezone'>> & {
-  routes: Required<NonNullable<ReportsHQConfig['routes']>>
-  api: Required<NonNullable<ReportsHQConfig['api']>>
-} = {
+export interface ResolvedReportsHQConfig {
+  models: Record<string, ModelDescription>
+  license: string | null
+  timezone: string
+  routes: {
+    enabled: boolean
+    prefix: string
+    middleware: string[]
+    shareMiddleware: string[]
+  }
+  api: {
+    enabled: boolean
+    prefix: string
+    middleware: string[]
+  }
+}
+
+export const defaults: Omit<ResolvedReportsHQConfig, 'models' | 'license'> = {
   timezone: 'UTC',
   routes: {
     enabled: true,
@@ -54,20 +50,27 @@ export const defaults: Required<Pick<ReportsHQConfig, 'timezone'>> & {
     shareMiddleware: [],
   },
   api: {
-    // Off unless asked for. A JSON surface is a decision, not a default, and an
-    // application that only wants the pages should not have to turn one off.
     enabled: false,
     prefix: '/api/reportshq',
     middleware: ['auth'],
   },
 }
 
-export function resolveConfig(config: ReportsHQConfig): Required<ReportsHQConfig> {
+export function resolveConfig(config: ReportsHQConfig): ResolvedReportsHQConfig {
   return {
     models: config.models,
     license: config.license ?? null,
     timezone: config.timezone ?? defaults.timezone,
-    routes: { ...defaults.routes, ...config.routes },
-    api: { ...defaults.api, ...config.api },
+    routes: {
+      enabled: config.routes?.enabled ?? defaults.routes.enabled,
+      prefix: config.routes?.prefix ?? defaults.routes.prefix,
+      middleware: [...(config.routes?.middleware ?? defaults.routes.middleware)],
+      shareMiddleware: [...(config.routes?.shareMiddleware ?? defaults.routes.shareMiddleware)],
+    },
+    api: {
+      enabled: config.api?.enabled ?? defaults.api.enabled,
+      prefix: config.api?.prefix ?? defaults.api.prefix,
+      middleware: [...(config.api?.middleware ?? defaults.api.middleware)],
+    },
   }
 }

@@ -1,6 +1,5 @@
-import type { BlockQuery, Grain, QueryResult, Series } from './types'
-import type { Registry } from './semantic'
-import { SemanticError } from './semantic'
+import type { Aggregate, BlockQuery, Dialect, Grain, QueryResult, Series } from './types'
+import { Registry, SemanticError } from './semantic'
 
 /**
  * A block's configuration, turned into one query and one answer.
@@ -8,21 +7,22 @@ import { SemanticError } from './semantic'
  * Everything reaching SQL comes from the registry rather than from the request:
  * a measure resolves to a described aggregate and column, a dimension to a
  * described column, a grain to one of four constants. The request supplies
- * keys; the registry supplies identifiers. That is the whole safety story, and
- * it is why block configuration can arrive from a browser.
- *
- * Values are parameterised. Identifiers cannot be, so they are never taken from
- * input at all, which is a stronger guarantee than escaping them would be.
+ * keys; the registry supplies identifiers.
  */
 export interface Db {
   unsafe: (query: string, values?: unknown[]) => Promise<any[]>
 }
 
+const MAX_FILTERS = 50
+const DEFAULT_DIMENSION_LIMIT = 500
+const MAX_DIMENSION_LIMIT = 500
+const MAX_TIME_LIMIT = 10_000
+
 export class Compiler {
   constructor(
     private readonly registry: Registry,
     private readonly db: Db,
-    private readonly dialect: 'sqlite' | 'mysql' | 'postgres' = 'sqlite',
+    private readonly dialect: Dialect = 'sqlite',
   ) {}
 
   async run(query: BlockQuery, timezone = 'UTC'): Promise<QueryResult> {
@@ -38,88 +38,152 @@ export class Compiler {
       )
     }
 
-    // The refusal that matters most. Crossing a one-to-many join multiplies the
-    // base row, so summing its column counts it once per match: revenue by
-    // product across order lines charges every order once per line. The number
-    // looks right, which is exactly why this cannot be a warning.
-    let join: string | null = null
-    let dimensionTable = model.table
+    // Crossing a one-to-many join multiplies base rows, inflating sum/avg/min/max
+    // AND COUNT(*). Refuse every measure when `fansOut` is true.
+    let join = ''
+    let dimensionTableRef = this.q(model.table)
 
     if (query.dimension && dimensionModel !== query.model) {
       const relation = this.registry.relation(query.model, dimensionModel)
 
-      if (relation.fansOut && measure.aggregate !== 'count') {
+      if (relation.fansOut) {
         throw new SemanticError(
-          `'${query.measure}' reads several rows per one ${query.model} once joined to ${dimensionModel}, so summing it would count each ${query.model} more than once. Measure ${dimensionModel} instead.`,
+          `'${query.measure}' reads several rows per one ${query.model} once joined to ${dimensionModel}, so aggregating it would count each ${query.model} more than once. Measure ${dimensionModel} instead.`,
         )
       }
 
-      dimensionTable = relation.table
+      const selfJoin = relation.table === model.table
+      const targetAlias = selfJoin ? this.q(`rhq_${relation.name}`) : this.q(relation.table)
+      const targetDecl = selfJoin ? `${this.q(relation.table)} AS ${targetAlias}` : targetAlias
+      dimensionTableRef = targetAlias
 
-      // A relation may pass through a join table, which is the ordinary
-      // commerce shape: an order reaches a product only by way of its lines.
-      // Describing the hop makes the fan-out visible rather than implied.
-      join = relation.through
-        ? ` INNER JOIN ${q(relation.through.table)} ON ${q(relation.through.table)}.${q(relation.through.foreignKey)} = ${q(model.table)}.${q(relation.through.ownerKey ?? 'id')}`
-          + ` INNER JOIN ${q(relation.table)} ON ${q(relation.table)}.${q(relation.ownerKey ?? 'id')} = ${q(relation.through.table)}.${q(relation.foreignKey)}`
-        : ` INNER JOIN ${q(relation.table)} ON ${q(relation.table)}.${q(relation.ownerKey ?? 'id')} = ${q(model.table)}.${q(relation.foreignKey)}`
+      if (relation.through) {
+        const throughSelf = relation.through.table === model.table
+        const throughAlias = throughSelf ? this.q(`rhq_through_${relation.name}`) : this.q(relation.through.table)
+        const throughDecl = throughSelf ? `${this.q(relation.through.table)} AS ${throughAlias}` : throughAlias
+        join = ` LEFT JOIN ${throughDecl} ON ${throughAlias}.${this.q(relation.through.foreignKey)} = ${this.q(model.table)}.${this.q(relation.through.ownerKey ?? 'id')}`
+          + ` LEFT JOIN ${targetDecl} ON ${targetAlias}.${this.q(relation.ownerKey ?? 'id')} = ${throughAlias}.${this.q(relation.foreignKey)}`
+      }
+      else {
+        join = ` LEFT JOIN ${targetDecl} ON ${targetAlias}.${this.q(relation.ownerKey ?? 'id')} = ${this.q(model.table)}.${this.q(relation.foreignKey)}`
+      }
     }
 
-    const value = measure.aggregate === 'count'
+    const baseTable = this.q(model.table)
+    const valueExpr = measure.aggregate === 'count'
       ? `COUNT(*)`
-      : `${measure.aggregate.toUpperCase()}(${q(model.table)}.${q(measure.column!)})`
+      : `${measure.aggregate.toUpperCase()}(${baseTable}.${this.q(measure.column!)})`
+    const weightSelect = measure.aggregate === 'avg' ? `, COUNT(${baseTable}.${this.q(measure.column!)}) AS weight` : ''
 
     const values: unknown[] = []
     const wheres: string[] = []
+    const pushValue = (val: unknown): string => {
+      values.push(val)
+      return this.dialect === 'postgres' ? `$${values.length}` : '?'
+    }
 
-    let bucket = `'total'`
+    const grain = query.time ? (query.grain !== undefined ? Registry.grain(query.grain) : 'day') : undefined
+    const hasBoth = Boolean(query.time && query.dimension)
+
+    let selectCols = `'total' AS bucket, ${valueExpr} AS value${weightSelect}`
     let groupBy = ''
+    let order = ''
 
-    if (query.time) {
-      const column = `${q(model.table)}.${q(this.registry.time(query.model, query.time.key))}`
-      const grain = query.grain ? Registry_grain(query.grain) : 'day'
-
-      bucket = this.bucket(column, grain, timezone)
-      groupBy = ` GROUP BY ${bucket}`
+    if (hasBoth) {
+      const timeCol = `${baseTable}.${this.q(this.registry.time(query.model, query.time!.key))}`
+      const dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension!.key))}`
+      const bucketExpr = this.bucket(timeCol, grain!, timezone, query.from)
+      selectCols = `${bucketExpr} AS bucket, ${dimCol} AS series, ${valueExpr} AS value${weightSelect}`
+      groupBy = ` GROUP BY ${bucketExpr}, ${dimCol}`
+      order = ' ORDER BY 1 ASC, 2 ASC'
+    }
+    else if (query.time) {
+      const timeCol = `${baseTable}.${this.q(this.registry.time(query.model, query.time.key))}`
+      const bucketExpr = this.bucket(timeCol, grain!, timezone, query.from)
+      selectCols = `${bucketExpr} AS bucket, ${valueExpr} AS value${weightSelect}`
+      groupBy = ` GROUP BY ${bucketExpr}`
+      order = ' ORDER BY 1 ASC'
     }
     else if (query.dimension) {
-      const column = `${q(dimensionTable)}.${q(this.registry.dimension(dimensionModel, query.dimension.key))}`
-      bucket = column
-      groupBy = ` GROUP BY ${column}`
+      const dimCol = `${dimensionTableRef}.${this.q(this.registry.dimension(dimensionModel, query.dimension.key))}`
+      selectCols = `${dimCol} AS bucket, ${valueExpr} AS value${weightSelect}`
+      groupBy = ` GROUP BY ${dimCol}`
+      order = ' ORDER BY 2 DESC'
     }
 
     if (query.from) {
-      wheres.push(`${q(model.table)}.${q(this.timeColumn(query))} >= ?`)
-      values.push(query.from)
+      const col = `${baseTable}.${this.q(this.timeColumn(query))}`
+      const p = pushValue(query.from)
+      wheres.push(this.dialect === 'sqlite' ? `datetime(${col}) >= datetime(${p})` : `${col} >= ${p}`)
     }
 
     if (query.to) {
-      wheres.push(`${q(model.table)}.${q(this.timeColumn(query))} < ?`)
-      values.push(query.to)
+      const col = `${baseTable}.${this.q(this.timeColumn(query))}`
+      const p = pushValue(query.to)
+      wheres.push(this.dialect === 'sqlite' ? `datetime(${col}) < datetime(${p})` : `${col} < ${p}`)
     }
 
-    for (const filter of query.filters ?? []) {
-      // The operator is matched against a fixed set rather than interpolated,
-      // and the column comes from the registry. A filter is the one place a
-      // reader's input reaches a query, so it gets the strictest treatment.
-      const op = OPERATORS[filter.op]
+    const filters = query.filters ?? []
+    if (filters.length > MAX_FILTERS)
+      throw new SemanticError(`A query may carry at most ${MAX_FILTERS} filters.`)
 
-      if (!op)
-        throw new SemanticError(`'${filter.op}' is not a filter operator. Use one of: ${Object.keys(OPERATORS).join(', ')}.`)
+    for (const filter of filters) {
+      if (!filter || typeof filter !== 'object' || typeof filter.op !== 'string' || !Object.hasOwn(OPERATORS, filter.op))
+        throw new SemanticError(`'${String(filter?.op)}' is not a filter operator. Use one of: ${Object.keys(OPERATORS).join(', ')}.`)
 
-      wheres.push(`${q(model.table)}.${q(this.registry.dimension(query.model, filter.key))} ${op} ?`)
-      values.push(filter.value)
+      const col = `${baseTable}.${this.q(this.registry.dimension(query.model, filter.key))}`
+
+      if (filter.value === null || filter.value === undefined) {
+        if (filter.op === '=') {
+          wheres.push(`${col} IS NULL`)
+          continue
+        }
+        if (filter.op === '!=') {
+          wheres.push(`${col} IS NOT NULL`)
+          continue
+        }
+      }
+
+      if (filter.op === 'contains' || filter.op === 'starts_with') {
+        const escaped = escapeLike(String(filter.value ?? ''))
+        const pattern = filter.op === 'contains' ? `%${escaped}%` : `${escaped}%`
+        const p = pushValue(pattern)
+        const likeOp = this.dialect === 'postgres' ? 'ILIKE' : 'LIKE'
+        wheres.push(`${col} ${likeOp} ${p} ESCAPE '\\'`)
+        continue
+      }
+
+      const op = OPERATORS[filter.op]!
+      const p = pushValue(filter.value)
+      if (filter.op === '!=')
+        wheres.push(`(${col} ${op} ${p} OR ${col} IS NULL)`)
+      else
+        wheres.push(`${col} ${op} ${p}`)
     }
 
     const where = wheres.length ? ` WHERE ${wheres.join(' AND ')}` : ''
-    const order = query.time ? ` ORDER BY 1 ASC` : ` ORDER BY 2 DESC`
-    const limit = query.dimension && query.limit ? ` LIMIT ${Math.max(1, Math.min(500, Math.floor(query.limit)))}` : ''
+    let limit = ''
+    if (query.dimension && !query.time) {
+      const requested = typeof query.limit === 'number' && Number.isFinite(query.limit) ? Math.floor(query.limit) : DEFAULT_DIMENSION_LIMIT
+      limit = ` LIMIT ${Math.max(1, Math.min(MAX_DIMENSION_LIMIT, requested))}`
+    }
+    else if (query.time) {
+      const requested = typeof query.limit === 'number' && Number.isFinite(query.limit) ? Math.floor(query.limit) : MAX_TIME_LIMIT
+      limit = ` LIMIT ${Math.max(1, Math.min(MAX_TIME_LIMIT, requested))}`
+    }
 
-    const sql = `SELECT ${bucket} AS bucket, ${value} AS value FROM ${q(model.table)}${join ?? ''}${where}${groupBy}${order}${limit}`
-
+    const sql = `SELECT ${selectCols} FROM ${baseTable}${join}${where}${groupBy}${order}${limit}`
     const rows = await this.db.unsafe(sql, values)
 
-    return this.shape(rows, query)
+    return this.shape(rows, query, measure.aggregate, grain)
+  }
+
+  /** Quote an identifier using the active SQL dialect. */
+  private q(identifier: string): string {
+    if (!/^[A-Za-z_][\w$]*$/.test(identifier))
+      throw new SemanticError(`'${identifier}' is not a usable identifier.`)
+
+    return this.dialect === 'mysql' ? `\`${identifier}\`` : `"${identifier}"`
   }
 
   /** Which column a range applies to: the one being bucketed, or the model's first. */
@@ -138,46 +202,75 @@ export class Compiler {
 
   /**
    * A date column, truncated to a grain, in the reader's timezone.
-   *
-   * The timezone is applied here rather than after the fact because a bucket
-   * boundary is a property of the query: a day that starts at midnight in
-   * Berlin is a different set of rows from one that starts at midnight in UTC,
-   * and no amount of relabelling afterwards fixes which rows landed where.
    */
-  private bucket(column: string, grain: Grain, timezone: string): string {
-    if (this.dialect === 'postgres') {
-      const local = `(${column} AT TIME ZONE 'UTC' AT TIME ZONE ${literal(timezone)})`
+  private bucket(column: string, grain: Grain, timezone: string, anchor?: string): string {
+    const validTz = validTimezone(timezone)
 
-      return `to_char(date_trunc('${grain}', ${local}), ${literal(FORMATS[grain].postgres)})`
+    if (this.dialect === 'postgres') {
+      // Shift via validated timezone offset on naive timestamps and UTC-normalized
+      // timestamptz safely: date_trunc in the target timezone, formatted cleanly.
+      const local = `(${column} AT TIME ZONE ${literal(validTz)})`
+      return `to_char(date_trunc(${literal(grain)}, ${local}), ${literal(FORMATS[grain].postgres)})`
     }
 
     if (this.dialect === 'mysql') {
-      const local = `CONVERT_TZ(${column}, '+00:00', ${literal(offsetFor(timezone))})`
-
+      const local = `CONVERT_TZ(${column}, '+00:00', ${literal(offsetFor(validTz, anchor))})`
       return `DATE_FORMAT(${local}, ${literal(FORMATS[grain].mysql)})`
     }
 
-    // SQLite has no timezone database, so the offset is resolved in JS and
-    // applied as a fixed shift. It is correct except across a DST boundary
-    // inside a single bucket, which is a known and stated limit rather than a
-    // silent one; see the note in the README.
-    const local = `datetime(${column}, ${literal(sqliteShift(timezone))})`
-
+    const local = `datetime(${column}, ${literal(sqliteShift(validTz, anchor))})`
     return `strftime(${literal(FORMATS[grain].sqlite)}, ${local})`
   }
 
-  /** Rows to series, with the total computed once rather than by every reader. */
-  private shape(rows: any[], query: BlockQuery): QueryResult {
-    const points = rows.map(row => ({
-      t: String(row.bucket ?? ''),
+  /** Rows to series, with the total computed accurately for every aggregate. */
+  private shape(rows: any[], query: BlockQuery, aggregate: Aggregate, grain?: Grain): QueryResult {
+    const computeTotal = (items: Array<{ value: number, weight: number }>): number => {
+      if (items.length === 0)
+        return 0
+      if (aggregate === 'min')
+        return Math.min(...items.map(item => item.value))
+      if (aggregate === 'max')
+        return Math.max(...items.map(item => item.value))
+      if (aggregate === 'avg') {
+        const totalWeight = items.reduce((sum, item) => sum + item.weight, 0)
+        if (totalWeight <= 0)
+          return 0
+        return items.reduce((sum, item) => sum + item.value * item.weight, 0) / totalWeight
+      }
+      return items.reduce((sum, item) => sum + item.value, 0)
+    }
+
+    if (query.time && query.dimension) {
+      const bySeries = new Map<string, Array<{ t: string, value: number, weight: number }>>()
+      const all: Array<{ value: number, weight: number }> = []
+      for (const row of rows) {
+        const key = row.series === null || row.series === undefined ? '(none)' : String(row.series)
+        const item = { t: String(row.bucket ?? ''), value: Number(row.value ?? 0), weight: Number(row.weight ?? 1) }
+        all.push(item)
+        const list = bySeries.get(key)
+        if (list)
+          list.push(item)
+        else bySeries.set(key, [item])
+      }
+
+      const series: Series[] = [...bySeries.entries()].map(([key, items]) => ({
+        key,
+        total: computeTotal(items),
+        points: items.map(({ t, value }) => ({ t, value })),
+      }))
+
+      return { series, total: computeTotal(all), grain, comparison: null }
+    }
+
+    const rawPoints = rows.map(row => ({
+      t: row.bucket === null || row.bucket === undefined ? '(none)' : String(row.bucket),
       value: Number(row.value ?? 0),
+      weight: Number(row.weight ?? 1),
     }))
 
-    const total = points.reduce((sum, point) => sum + point.value, 0)
+    const total = computeTotal(rawPoints)
+    const points = rawPoints.map(({ t, value }) => ({ t, value }))
 
-    // A dimensioned block is one series per bucket; a time series is one series
-    // with many points. The distinction is what a chart component reads to know
-    // whether it is drawing a line or a set of slices.
     const series: Series[] = query.dimension && !query.time
       ? points.map(point => ({ key: point.t, total: point.value, points: [point] }))
       : [{ key: query.measure, total, points }]
@@ -185,18 +278,10 @@ export class Compiler {
     return {
       series,
       total,
-      grain: query.time ? (query.grain ?? 'day') : undefined,
+      grain,
       comparison: null,
     }
   }
-}
-
-/** Quote an identifier. Identifiers never come from input, so this is belt and braces. */
-function q(identifier: string): string {
-  if (!/^[A-Za-z_][\w$]*$/.test(identifier))
-    throw new SemanticError(`'${identifier}' is not a usable identifier.`)
-
-  return `"${identifier}"`
 }
 
 /** A string literal for a fragment that cannot be parameterised, from a closed set. */
@@ -204,8 +289,8 @@ function literal(value: string): string {
   return `'${value.replace(/'/g, '\'\'')}'`
 }
 
-function Registry_grain(grain: Grain): Grain {
-  return grain
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, char => `\\${char}`)
 }
 
 const OPERATORS: Record<string, string> = {
@@ -216,6 +301,8 @@ const OPERATORS: Record<string, string> = {
   '<': '<',
   '<=': '<=',
   'like': 'LIKE',
+  'contains': 'LIKE',
+  'starts_with': 'LIKE',
 }
 
 const FORMATS: Record<Grain, { sqlite: string, mysql: string, postgres: string }> = {
@@ -225,44 +312,64 @@ const FORMATS: Record<Grain, { sqlite: string, mysql: string, postgres: string }
   month: { sqlite: '%Y-%m-01T00:00:00Z', mysql: '%Y-%m-01T00:00:00Z', postgres: 'YYYY-MM-01"T"00:00:00"Z"' },
 }
 
-/**
- * The offset for a zone, as SQLite's datetime modifier understands it.
- *
- * Minutes, not `+HH:MM hours`. SQLite does not parse the second form and does
- * not complain about it either: `datetime(col, '+12:00 hours')` returns NULL,
- * every bucket collapses to NULL, and the chart shows one bar holding
- * everything. It looks like a grouping bug and it is a modifier typo.
- */
-function sqliteShift(timezone: string): string {
-  const minutes = offsetMinutes(timezone)
+function validTimezone(timezone: string): string {
+  if (!timezone || timezone === 'UTC')
+    return 'UTC'
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date(0))
+    return timezone
+  }
+  catch {
+    return 'UTC'
+  }
+}
 
+function sqliteShift(timezone: string, anchor?: string): string {
+  const minutes = offsetMinutes(timezone, anchor)
   return `${minutes >= 0 ? '+' : '-'}${Math.abs(minutes)} minutes`
 }
 
-function offsetFor(timezone: string): string {
-  const minutes = offsetMinutes(timezone)
+function offsetFor(timezone: string, anchor?: string): string {
+  const minutes = offsetMinutes(timezone, anchor)
   const sign = minutes < 0 ? '-' : '+'
   const abs = Math.abs(minutes)
-
   return `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
 }
 
-/** A zone's current offset in minutes, read from the platform rather than a table. */
-function offsetMinutes(timezone: string): number {
+/**
+ * Resolve a zone's offset in minutes without depending on the host's local
+ * timezone (uses `formatToParts` + `Date.UTC`), anchored to `anchor` when given.
+ */
+function offsetMinutes(timezone: string, anchor?: string): number {
   if (timezone === 'UTC')
     return 0
 
   try {
-    const now = new Date()
-    const local = new Date(now.toLocaleString('en-US', { timeZone: timezone }))
-    const utc = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }))
-
-    return Math.round((local.getTime() - utc.getTime()) / 60000)
+    const parsed = anchor ? new Date(anchor) : new Date()
+    const at = Number.isNaN(parsed.getTime()) ? new Date() : parsed
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+    const parts = Object.fromEntries(formatter.formatToParts(at).map(part => [part.type, part.value]))
+    const asUtc = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour) % 24,
+      Number(parts.minute),
+      Number(parts.second),
+    )
+    const utcAligned = Math.floor(at.getTime() / 1000) * 1000
+    return Math.round((asUtc - utcAligned) / 60000)
   }
   catch {
-    // An unknown zone reads as UTC rather than throwing. A report with the
-    // wrong zone is wrong; a report that will not render at all is worse, and
-    // the project's own settings page is where a bad zone gets fixed.
     return 0
   }
 }
