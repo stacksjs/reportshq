@@ -1,4 +1,4 @@
-<div>
+<x-filament-panels::page>
     <style>{!! ReportsHQ\Laravel\Charts\Assets::css() !!}</style>
 
     <div class="rhq-page" style="padding: 0; max-width: none;">
@@ -32,4 +32,4 @@
             </ul>
         @endif
     </div>
-</div>
+</x-filament-panels::page>

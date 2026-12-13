@@ -110,14 +110,13 @@ final class Export
         $title = self::cell(self::title($block));
 
         if (($block['error'] ?? null) !== null) {
-            return [[$title, 'error', self::cell((string) $block['error']), 0]];
+            return [[$title, 'error', self::cell((string) $block['error']), '']];
         }
 
-        // A note has no numbers. Its prose in a column of values would break
-        // every formula somebody wrote against the sheet, so it carries its own
-        // row with the text where a series name would be.
+        // A note has no numbers. Its prose stays in the Series column with an
+        // empty Value cell so spreadsheet SUM/AVERAGE formulas ignore it cleanly.
         if (($block['kind'] ?? null) === 'note') {
-            return [[$title, '', self::cell((string) ($block['body'] ?? '')), 0]];
+            return [[$title, '', self::cell((string) ($block['body'] ?? '')), '']];
         }
 
         $rows = [];
@@ -156,7 +155,10 @@ final class Export
      */
     private static function sheetName(string $raw, array &$usedNames): string
     {
-        $clean = preg_replace('/[\[\]:*?\/\\\\]/', '', $raw) ?? '';
+        // Strip control chars and Excel-forbidden punctuation globally, then trim
+        // whitespace and apostrophes both before and after 31-char truncation.
+        $clean = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $raw) ?? '';
+        $clean = preg_replace('/[\[\]:*?\/\\\\]/', '', $clean) ?? '';
         $clean = trim($clean, " \t\n\r\0\x0B'");
         if ($clean === '') {
             $clean = 'Block';
@@ -167,13 +169,17 @@ final class Export
             $clean = 'History Data';
         }
 
-        $base = mb_substr($clean, 0, 31);
+        $base = trim(mb_substr($clean, 0, 31), " \t\n\r\0\x0B'");
+        if ($base === '') {
+            $base = 'Block';
+        }
         $candidate = $base;
         $suffix = 2;
 
         while (isset($usedNames[mb_strtolower($candidate)])) {
             $tag = " ({$suffix})";
-            $candidate = mb_substr($base, 0, max(1, 31 - mb_strlen($tag))).$tag;
+            $prefix = trim(mb_substr($base, 0, max(1, 31 - mb_strlen($tag))), " \t\n\r\0\x0B'");
+            $candidate = ($prefix === '' ? 'Block' : $prefix).$tag;
             $suffix++;
         }
 

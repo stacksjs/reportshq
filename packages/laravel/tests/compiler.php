@@ -350,8 +350,8 @@ $run->test('the range is half open', function (Runner $run): void {
         to: '2026-09-01T00:00:00Z',
     ));
 
-    $run->contains('>= ?', $compiled->sql, 'expected an inclusive start');
-    $run->contains('< ?', $compiled->sql, 'expected an exclusive end');
+    $run->contains('>= datetime(?)', $compiled->sql, 'expected an inclusive start');
+    $run->contains('< datetime(?)', $compiled->sql, 'expected an exclusive end');
 });
 
 $run->test('a non date column cannot be bucketed', function (Runner $run): void {

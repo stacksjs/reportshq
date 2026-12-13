@@ -114,14 +114,16 @@ class Report extends Model
      */
     public function publishedBlocks(): array
     {
-        $revision = $this->revisions()
-            ->where(static fn ($q) => $q->where('reason', 'publish')->orWhereNull('reason'))
-            ->first();
+        if ($this->isPublished()) {
+            $revision = $this->revisions()
+                ->where(static fn ($q) => $q->where('reason', 'publish')->orWhereNull('reason'))
+                ->first();
 
-        if ($revision === null) {
-            return $this->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all();
+            if ($revision !== null) {
+                return $revision->snapshotBlocks();
+            }
         }
 
-        return $revision->snapshotBlocks();
+        return $this->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all();
     }
 }

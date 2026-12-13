@@ -54,16 +54,19 @@ final class Registry
      */
     public function path(string $from, string $to): ?array
     {
-        return $this->search($from, $to, true) ?? $this->search($from, $to, false);
+        return $this->search($from, $to, true, true)
+            ?? $this->search($from, $to, true, false)
+            ?? $this->search($from, $to, false, false);
     }
 
     /**
      * Breadth first from one model to another.
      *
      * @param  bool  $cleanOnly  Ignore hops that multiply rows.
+     * @param  bool  $joinableOnly  Ignore hops missing declared join columns.
      * @return list<Relation>|null
      */
-    private function search(string $from, string $to, bool $cleanOnly): ?array
+    private function search(string $from, string $to, bool $cleanOnly, bool $joinableOnly = false): ?array
     {
         if ($from === $to) {
             return [];
@@ -87,6 +90,10 @@ final class Registry
 
             foreach ($model->relations as $relation) {
                 if ($cleanOnly && $relation->fansOut()) {
+                    continue;
+                }
+
+                if ($joinableOnly && ($relation->baseColumn === '' || $relation->targetColumn === '')) {
                     continue;
                 }
 

@@ -78,10 +78,14 @@ class Block extends Model
         ];
 
         $query = is_array($this->query) ? $this->query : [];
-        foreach (['unit', 'currency', 'invert'] as $hint) {
-            if (array_key_exists($hint, $query) && $query[$hint] !== null) {
-                $snapshot[$hint] = $query[$hint];
-            }
+        if (isset($query['unit']) && is_string($query['unit']) && in_array($query['unit'], ['number', 'currency'], true)) {
+            $snapshot['unit'] = $query['unit'];
+        }
+        if (isset($query['currency']) && is_string($query['currency']) && preg_match('/^[A-Za-z]{3}\z/', trim($query['currency'])) === 1) {
+            $snapshot['currency'] = strtoupper(trim($query['currency']));
+        }
+        if (array_key_exists('invert', $query) && is_bool($query['invert'])) {
+            $snapshot['invert'] = $query['invert'];
         }
 
         return $snapshot;

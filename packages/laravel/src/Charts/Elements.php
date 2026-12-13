@@ -62,31 +62,35 @@ final class Elements
             return '<figure class="rhq-error" role="status">'.$heading.'<p class="rhq-error-message">'.$message.'</p></figure>';
         }
 
-        $kind = (string) ($block['kind'] ?? 'note');
-        $payload = [
-            'kind' => $kind,
-            'title' => $block['title'] ?? null,
-            'body' => $block['body'] ?? null,
-            'series' => $block['series'] ?? [],
-            'total' => $block['total'] ?? null,
-            'grain' => $block['grain'] ?? null,
-            'comparison' => $block['comparison'] ?? null,
-            'error' => null,
-        ];
+        $kind = is_string($block['kind'] ?? null) ? $block['kind'] : 'note';
+        $attributes = [];
 
-        $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
-        $attributes = ['result' => is_string($json) ? $json : '{}'];
+        if ($kind !== 'note') {
+            $payload = [
+                'kind' => $kind,
+                'title' => is_scalar($block['title'] ?? null) ? (string) $block['title'] : null,
+                'body' => is_scalar($block['body'] ?? null) ? (string) $block['body'] : null,
+                'series' => is_array($block['series'] ?? null) ? $block['series'] : [],
+                'total' => $block['total'] ?? null,
+                'grain' => is_string($block['grain'] ?? null) ? $block['grain'] : null,
+                'comparison' => is_array($block['comparison'] ?? null) ? $block['comparison'] : null,
+                'error' => null,
+            ];
+
+            $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+            $attributes['result'] = is_string($json) ? $json : '{}';
+        }
 
         if ($kind === 'area') {
             $attributes['variant'] = 'area';
         }
 
-        if (($block['title'] ?? '') !== '') {
+        if (is_scalar($block['title'] ?? null) && (string) $block['title'] !== '') {
             $attributes['title'] = (string) $block['title'];
         }
 
         foreach (['unit', 'currency', 'body'] as $name) {
-            if (($block[$name] ?? null) !== null) {
+            if (is_scalar($block[$name] ?? null)) {
                 $attributes[$name] = (string) $block[$name];
             }
         }
@@ -114,7 +118,8 @@ final class Elements
 
     public static function css(): string
     {
-        return self::$cachedCss ??= Assets::css()."\n".self::readFile(__DIR__.'/../../resources/dist/reportshq-components.css');
+        // Load component stylesheet first so host/reportshq.css token overrides win.
+        return self::$cachedCss ??= self::readFile(__DIR__.'/../../resources/dist/reportshq-components.css')."\n".Assets::css();
     }
 
     private static function readFile(string $path): string

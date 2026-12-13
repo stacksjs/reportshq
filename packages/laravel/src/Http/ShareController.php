@@ -27,23 +27,24 @@ final class ShareController
         'Referrer-Policy' => 'no-referrer',
         'X-Robots-Tag' => 'noindex, nofollow',
         'Cache-Control' => 'no-store, private',
+        'X-Content-Type-Options' => 'nosniff',
+        'X-Frame-Options' => 'DENY',
+        'Content-Security-Policy' => "frame-ancestors 'none'",
     ];
 
     public function show(Runner $runner, string $token): Response
     {
-        $share = Share::query()->where('token', $token)->first();
+        // Reject malformed tokens before hitting the database, and verify exact
+        // case-sensitive token equality with hash_equals() (guards case-insensitive MySQL collations).
+        $share = preg_match('/^[0-9a-f]{64}\z/', $token) === 1
+            ? Share::query()->where('token', $token)->first()
+            : null;
 
-        // One page and status for an unknown or revoked token so callers cannot
-        // distinguish valid revoked tokens from invalid guesses.
-        if ($share === null || ! $share->isLive()) {
-            $expired = $share !== null && $share->revoked_at === null && $share->expires_at !== null;
-            $status = $expired ? 410 : 404;
-            $reason = $expired
-                ? ($share->deadBecause() ?? 'This link is no longer available.')
-                : 'This link is not available.';
-
+        // One uniform 404 page for unknown, revoked, or expired tokens so
+        // callers cannot distinguish expired valid tokens from random guesses.
+        if ($share === null || ! hash_equals((string) $share->token, $token) || ! $share->isLive()) {
             return response()
-                ->view('reportshq::share-gone', ['reason' => $reason], $status)
+                ->view('reportshq::share-gone', ['reason' => 'This link is not available.'], 404)
                 ->withHeaders(self::SECURITY_HEADERS);
         }
 

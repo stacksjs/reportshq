@@ -94,8 +94,8 @@ final class BuilderController
     {
         $layout = $request->input('layout');
 
-        if (! is_array($layout)) {
-            return response()->json(['message' => 'A layout is a list of blocks.'], 422);
+        if (! is_array($layout) || count($layout) > 1000) {
+            return response()->json(['message' => 'A layout must be a list of at most 1000 blocks.'], 422);
         }
 
         $items = [];
@@ -107,18 +107,16 @@ final class BuilderController
             if (! is_int($id) && ! is_string($id)) {
                 return response()->json(['message' => 'Each layout entry requires a scalar id.'], 422);
             }
+            $entry = ['id' => $id];
             foreach (['x', 'y', 'w', 'h'] as $coord) {
-                if (array_key_exists($coord, $block) && ! is_numeric($block[$coord])) {
-                    return response()->json(['message' => "Layout '{$coord}' must be numeric."], 422);
+                if (array_key_exists($coord, $block)) {
+                    if (! is_numeric($block[$coord])) {
+                        return response()->json(['message' => "Layout '{$coord}' must be numeric."], 422);
+                    }
+                    $entry[$coord] = (int) $block[$coord];
                 }
             }
-            $items[] = [
-                'id' => $id,
-                'x' => (int) ($block['x'] ?? 0),
-                'y' => (int) ($block['y'] ?? 0),
-                'w' => (int) ($block['w'] ?? 1),
-                'h' => (int) ($block['h'] ?? 1),
-            ];
+            $items[] = $entry;
         }
 
         $rawMoved = $request->input('moved');
@@ -163,8 +161,36 @@ final class BuilderController
             }
         }
 
-        if (array_key_exists('query', $changes) && $changes['query'] !== null && ! is_array($changes['query'])) {
-            return response()->json(['message' => 'Block query must be a JSON object or null.'], 422);
+        if (array_key_exists('query', $changes) && $changes['query'] !== null) {
+            if (! is_array($changes['query'])) {
+                return response()->json(['message' => 'Block query must be a JSON object or null.'], 422);
+            }
+
+            $encodedQuery = json_encode($changes['query']);
+            if (! is_string($encodedQuery) || strlen($encodedQuery) > 16384) {
+                return response()->json(['message' => 'Block query payload is too large (max 16 KB).'], 422);
+            }
+
+            $allowedQueryKeys = [
+                'model', 'measure', 'dimension', 'time', 'grain', 'from', 'to',
+                'filters', 'limit', 'compare', 'unit', 'currency', 'invert',
+            ];
+            $query = array_intersect_key($changes['query'], array_flip($allowedQueryKeys));
+
+            if (array_key_exists('unit', $query) && $query['unit'] !== null && (! is_string($query['unit']) || ! in_array($query['unit'], ['number', 'currency'], true))) {
+                return response()->json(['message' => "Block query 'unit' must be 'number' or 'currency'."], 422);
+            }
+            if (array_key_exists('currency', $query) && $query['currency'] !== null && (! is_string($query['currency']) || preg_match('/^[A-Za-z]{3}\z/', trim($query['currency'])) !== 1)) {
+                return response()->json(['message' => "Block query 'currency' must be a 3-letter ISO currency code."], 422);
+            }
+            if (array_key_exists('invert', $query) && $query['invert'] !== null && ! is_bool($query['invert'])) {
+                return response()->json(['message' => "Block query 'invert' must be a boolean."], 422);
+            }
+            if (array_key_exists('filters', $query) && $query['filters'] !== null && (! is_array($query['filters']) || count($query['filters']) > 50)) {
+                return response()->json(['message' => 'Block query may carry at most 50 filters.'], 422);
+            }
+
+            $changes['query'] = $query;
         }
 
         $builder->saveBlock($found, $changes);

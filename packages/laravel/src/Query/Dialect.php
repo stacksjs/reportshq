@@ -39,23 +39,65 @@ abstract class Dialect
         return $this->quote($table).'.'.$this->quote($column);
     }
 
+    /** Timestamp range comparison expression (`>=`, `<`, etc.). */
+    public function compareTimestamp(string $column, string $operator): string
+    {
+        return "{$column} {$operator} ?";
+    }
+
     /**
      * Format a range bound for comparison against this database's default
      * timestamp storage (`Y-m-d H:i:s` in UTC for SQLite and MySQL).
+     *
+     * Date-only bounds (`YYYY-MM-DD`) are interpreted in the report's timezone,
+     * and an end bound advances by one calendar day so `< to` includes the full day.
      */
-    public function normalizeTimestamp(string $value): string
-    {
+    public function normalizeTimestamp(
+        string $value,
+        string $timezone = 'UTC',
+        bool $dateOnlyEndExclusive = false,
+    ): string {
+        $parsed = $this->parseTimestamp($value, $timezone, $dateOnlyEndExclusive);
+
+        return $parsed === null ? $value : $parsed->format('Y-m-d H:i:s');
+    }
+
+    protected function parseTimestamp(
+        string $value,
+        string $timezone = 'UTC',
+        bool $dateOnlyEndExclusive = false,
+    ): ?\DateTimeImmutable {
         $trimmed = trim($value);
         if ($trimmed === '') {
-            return $value;
+            return null;
         }
 
         try {
-            $parsed = new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
+            $utc = new \DateTimeZone('UTC');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}\z/', $trimmed) === 1) {
+                try {
+                    $zone = new \DateTimeZone($timezone !== '' ? $timezone : 'UTC');
+                } catch (\Throwable) {
+                    $zone = $utc;
+                }
 
-            return $parsed->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+                $local = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed, $zone);
+                if ($local === false || $local->format('Y-m-d') !== $trimmed) {
+                    return null;
+                }
+
+                if ($dateOnlyEndExclusive) {
+                    $local = $local->modify('+1 day');
+                }
+
+                return $local->setTimezone($utc);
+            }
+
+            $parsed = new \DateTimeImmutable($trimmed, $utc);
+
+            return $parsed->setTimezone($utc);
         } catch (\Throwable) {
-            return $value;
+            return null;
         }
     }
 

@@ -46,6 +46,9 @@ final class ReportController
         // mistyped.
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
+        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to))) {
+            abort(422, 'Invalid date range parameters.');
+        }
 
         $blocks = $runner->report(
             $report->publishedBlocks(),
@@ -76,6 +79,9 @@ final class ReportController
         $report = $this->find($slug);
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
+        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to))) {
+            abort(422, 'Invalid date range parameters.');
+        }
 
         $blocks = $runner->report(
             $report->publishedBlocks(),
@@ -97,22 +103,48 @@ final class ReportController
         ]);
     }
 
-    private function validDateParam(mixed $raw): ?string
+    private function validDateParam(mixed $raw): string|null|false
     {
-        if (! is_string($raw)) {
+        if ($raw === null || $raw === '') {
             return null;
+        }
+        if (! is_string($raw)) {
+            return false;
         }
         $trimmed = trim($raw);
         if ($trimmed === '') {
             return null;
         }
 
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\z/', $trimmed, $m) !== 1) {
+            return false;
+        }
+
+        if (! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return false;
+        }
+
         try {
-            new \DateTimeImmutable($trimmed);
+            new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
 
             return $trimmed;
         } catch (\Throwable) {
-            return null;
+            return false;
+        }
+    }
+
+    private function isRangeInverted(string $from, string $to): bool
+    {
+        try {
+            $utc = new \DateTimeZone('UTC');
+            $start = new \DateTimeImmutable($from, $utc);
+            $end = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
+                ? (new \DateTimeImmutable($to, $utc))->modify('+1 day')
+                : new \DateTimeImmutable($to, $utc);
+
+            return $start >= $end;
+        } catch (\Throwable) {
+            return true;
         }
     }
 

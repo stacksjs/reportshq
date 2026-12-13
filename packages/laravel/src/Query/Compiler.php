@@ -42,6 +42,8 @@ final class Compiler
 {
     private const MAX_LIMIT = 10000;
 
+    private const DEFAULT_DIMENSION_LIMIT = 500;
+
     private const MAX_FILTERS = 50;
 
     public function __construct(
@@ -96,10 +98,11 @@ final class Compiler
         $hasBucket = false;
         if ($time !== null && $timeTable !== null && $query->grain !== null) {
             $column = $this->dialect->qualify($timeTable, $time->column);
-            $bucket = $this->dialect->bucket($column, $query->grain, $this->offsetHours($query->timezone, $query->from));
+            $bucket = $this->dialect->bucket($column, $query->grain, $this->offsetHours($query->timezone, $query->from ?? $query->to));
 
             $selects[] = "{$bucket} AS ".$this->dialect->quote('bucket');
             $groups[] = $bucket;
+            $wheres[] = "{$column} IS NOT NULL";
             $hasBucket = true;
         }
 
@@ -123,15 +126,15 @@ final class Compiler
             $column = $this->dialect->qualify($timeTable, $time->column);
 
             if ($query->from !== null) {
-                $wheres[] = "{$column} >= ?";
-                $whereBindings[] = $this->dialect->normalizeTimestamp($query->from);
+                $wheres[] = $this->dialect->compareTimestamp($column, '>=');
+                $whereBindings[] = $this->dialect->normalizeTimestamp($query->from, $query->timezone, false);
             }
 
             if ($query->to !== null) {
                 // Half open, so a row at exactly midnight belongs to one day
-                // rather than to two.
-                $wheres[] = "{$column} < ?";
-                $whereBindings[] = $this->dialect->normalizeTimestamp($query->to);
+                // rather than to two. Date-only `to` values advance +1 day.
+                $wheres[] = $this->dialect->compareTimestamp($column, '<');
+                $whereBindings[] = $this->dialect->normalizeTimestamp($query->to, $query->timezone, true);
             }
         }
 
@@ -145,7 +148,7 @@ final class Compiler
                 $pathAliases,
                 $usedAliases,
             );
-            [$sql, $values] = $this->condition($filter, $this->dialect->qualify($filterTable, $dimension->column));
+            [$sql, $values] = $this->condition($filter, $this->dialect->qualify($filterTable, $dimension->column), $dimension, $query->timezone);
 
             $wheres[] = $sql;
             $whereBindings = [...$whereBindings, ...$values];
@@ -177,6 +180,9 @@ final class Compiler
             // produced from an integer property and several drivers refuse a
             // bound parameter in LIMIT.
             $sql .= ' LIMIT '.min(self::MAX_LIMIT, (int) $query->limit);
+        } elseif ($groups !== []) {
+            // Bound unbounded high-cardinality grouped queries to protect PHP memory.
+            $sql .= ' LIMIT '.($hasBucket ? self::MAX_LIMIT : self::DEFAULT_DIMENSION_LIMIT);
         }
 
         return new Compiled($sql, [...$joinBindings, ...$whereBindings]);
@@ -270,11 +276,15 @@ final class Compiler
         }
 
         $base = $table.'__'.preg_replace('/[^a-zA-Z0-9_]/', '_', $relationName);
+        if (strlen($base) > 55) {
+            $base = substr($base, 0, 46).'_'.substr(md5($base), 0, 8);
+        }
         $alias = $base;
         $suffix = 2;
 
         while (isset($usedAliases[$alias])) {
-            $alias = $base.'_'.$suffix;
+            $tag = '_'.$suffix;
+            $alias = substr($base, 0, max(1, 55 - strlen($tag))).$tag;
             $suffix++;
         }
 
@@ -316,6 +326,13 @@ final class Compiler
         }
 
         $pivot = $relation->pivot;
+        if ($relation->baseColumn === '' || $relation->targetColumn === '' || $pivot->baseColumn === '' || $pivot->targetColumn === '') {
+            throw new GrainMismatch(
+                "The '{$relation->name}' pivot relationship does not say which columns link the tables, "
+                .'so it cannot be joined. Declare it in the config.'
+            );
+        }
+
         $pivotAlias = $this->allocateAlias($pivot->table, $relation->name.'_pivot', $usedAliases);
         $pivotRef = $pivotAlias === $pivot->table
             ? $this->dialect->quote($pivot->table)
@@ -363,19 +380,25 @@ final class Compiler
     }
 
     /** @return array{0: string, 1: list<string|int|float|bool>} */
-    private function condition(Filter $filter, string $column): array
+    private function condition(Filter $filter, string $column, Dimension $dimension, string $timezone): array
     {
+        $value = $filter->value;
+        $isTemporalCmp = $dimension->isTemporal() && is_string($value) && in_array($filter->operator, ['is', 'is_not', 'gt', 'lt'], true);
+        if ($isTemporalCmp) {
+            $value = $this->dialect->normalizeTimestamp($value, $timezone, false);
+        }
+
         return match ($filter->operator) {
-            'is' => ["{$column} = ?", [$filter->value]],
+            'is' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '=') : "{$column} = ?", [$value]],
             // `IS DISTINCT FROM` semantics by hand: a null column is not equal
             // to anything, so a plain `<> ?` silently drops every row that has
             // no value, and "status is not cancelled" would lose the orders
             // with no status at all.
-            'is_not' => ["({$column} <> ? OR {$column} IS NULL)", [$filter->value]],
-            'contains' => [$this->dialect->contains($column), ['%'.$this->escapeLike((string) $filter->value).'%']],
-            'starts_with' => [$this->dialect->contains($column), [$this->escapeLike((string) $filter->value).'%']],
-            'gt' => ["{$column} > ?", [$filter->value]],
-            'lt' => ["{$column} < ?", [$filter->value]],
+            'is_not' => [$isTemporalCmp ? '('.$this->dialect->compareTimestamp($column, '<>')." OR {$column} IS NULL)" : "({$column} <> ? OR {$column} IS NULL)", [$value]],
+            'contains' => [$this->dialect->contains($column), ['%'.$this->escapeLike((string) $value).'%']],
+            'starts_with' => [$this->dialect->contains($column), [$this->escapeLike((string) $value).'%']],
+            'gt' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '>') : "{$column} > ?", [$value]],
+            'lt' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '<') : "{$column} < ?", [$value]],
             'exists' => ["{$column} IS NOT NULL", []],
             'not_exists' => ["{$column} IS NULL", []],
         };

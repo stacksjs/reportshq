@@ -26,7 +26,7 @@
             <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'xlsx'], $rangeQuery)) }}">XLSX</a>
         </p>
 
-        @if ($report->published_at)
+        @if ($report->isPublished() && $report->published_at)
             <p class="rhq-meta">Published {{ $report->published_at->format('j M Y') }} &middot; {{ $report->timezone }}</p>
         @else
             <p class="rhq-meta rhq-warn">Not published. This is the draft.</p>

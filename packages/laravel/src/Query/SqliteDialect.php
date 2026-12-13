@@ -38,6 +38,13 @@ final class SqliteDialect extends Dialect
         };
     }
 
+    public function compareTimestamp(string $column, string $operator): string
+    {
+        // SQLite stores timestamps as TEXT and `'T' > ' '`; wrapping both sides
+        // in datetime() normalizes ISO-8601 and space-separated literals alike.
+        return "datetime({$column}) {$operator} datetime(?)";
+    }
+
     public function contains(string $column): string
     {
         // SQLite's LIKE is case insensitive for ASCII only. Folding both sides

@@ -44,20 +44,14 @@ final class PostgresDialect extends Dialect
         return "CAST({$column} AS TEXT) ILIKE ? ESCAPE '!'";
     }
 
-    public function normalizeTimestamp(string $value): string
-    {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
-            return $value;
-        }
+    public function normalizeTimestamp(
+        string $value,
+        string $timezone = 'UTC',
+        bool $dateOnlyEndExclusive = false,
+    ): string {
+        $parsed = $this->parseTimestamp($value, $timezone, $dateOnlyEndExclusive);
 
-        try {
-            $parsed = new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
-
-            return $parsed->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
-        } catch (\Throwable) {
-            return $value;
-        }
+        return $parsed === null ? $value : $parsed->format('Y-m-d\TH:i:s\Z');
     }
 
     public function orderByDesc(string $column): string

@@ -39,8 +39,8 @@ final class MySqlDialect extends Dialect
 
     public function contains(string $column): string
     {
-        // MySQL's default collations are already case insensitive, and LIKE
-        // follows the collation, so no folding is needed here.
-        return "{$column} LIKE ? ESCAPE '!'";
+        // Cast to CHAR and fold case so binary/case-sensitive collations and
+        // non-string columns still match case-insensitively.
+        return "LOWER(CAST({$column} AS CHAR)) LIKE LOWER(?) ESCAPE '!'";
     }
 }

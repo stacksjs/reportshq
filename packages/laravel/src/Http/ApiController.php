@@ -52,6 +52,10 @@ final class ApiController
             return response()->json(['message' => 'Invalid to date parameter.'], 422);
         }
 
+        if ($from !== null && $to !== null && $this->isRangeInverted($from, $to)) {
+            return response()->json(['message' => "'from' must be earlier than 'to'."], 422);
+        }
+
         return response()->json([
             'report' => $this->summary($report),
             'blocks' => $runner->report(
@@ -202,12 +206,35 @@ final class ApiController
             return null;
         }
 
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\z/', $trimmed, $m) !== 1) {
+            return false;
+        }
+
+        if (! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return false;
+        }
+
         try {
-            new \DateTimeImmutable($trimmed);
+            new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
 
             return $trimmed;
         } catch (\Throwable) {
             return false;
+        }
+    }
+
+    private function isRangeInverted(string $from, string $to): bool
+    {
+        try {
+            $utc = new \DateTimeZone('UTC');
+            $start = new \DateTimeImmutable($from, $utc);
+            $end = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
+                ? (new \DateTimeImmutable($to, $utc))->modify('+1 day')
+                : new \DateTimeImmutable($to, $utc);
+
+            return $start >= $end;
+        } catch (\Throwable) {
+            return true;
         }
     }
 

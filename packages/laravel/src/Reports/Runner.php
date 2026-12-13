@@ -116,10 +116,19 @@ final class Runner
             }
 
             $rendered['series'] = $series;
-        } catch (GrainMismatch $error) {
-            // The one error a person can act on without knowing any SQL, and
-            // the message is already written for them, so it is passed through
-            // rather than reworded.
+
+            if (($config['compare'] ?? false) === true && $query->from !== null && $query->to !== null) {
+                $rendered['comparison'] = $this->comparePreviousPeriod(
+                    $block,
+                    $timezone,
+                    $query->from,
+                    $query->to,
+                    $rendered['total'],
+                    $aggregate,
+                );
+            }
+        } catch (GrainMismatch|\InvalidArgumentException $error) {
+            // Refusals a person can act on without knowing SQL: pass through verbatim.
             $rendered['error'] = $error->getMessage();
         } catch (\Throwable $error) {
             // Everything else is ours. Log internally and keep raw driver messages
@@ -177,15 +186,86 @@ final class Runner
 
         foreach ($rows as $row) {
             $row = (array) $row;
-            $key = array_key_exists('series', $row) ? (string) ($row['series'] ?? '') : 'total';
-            if ($key === '') {
-                $key = '(none)';
-            }
+            $key = $this->formatSeriesKey($row);
             $raw = $row['value'] ?? null;
-            $totals[$key] = $raw === null ? null : $this->cast($raw, $cast);
+            $value = $raw === null ? null : $this->cast($raw, $cast);
+            if ($value !== null && array_key_exists($key, $totals) && $totals[$key] !== null) {
+                $totals[$key] += $value;
+            } elseif (! array_key_exists($key, $totals) || $value !== null) {
+                $totals[$key] = $value;
+            }
         }
 
         return $totals;
+    }
+
+    /**
+     * Compute the prior-period percentage change when `compare` is enabled.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array{change: float|null}
+     */
+    private function comparePreviousPeriod(
+        array $block,
+        string $timezone,
+        string $from,
+        string $to,
+        float|int|null $currentTotal,
+        string $aggregate,
+    ): array {
+        try {
+            $utc = new \DateTimeZone('UTC');
+            try {
+                $zone = new \DateTimeZone($timezone !== '' ? $timezone : 'UTC');
+            } catch (\Throwable) {
+                $zone = $utc;
+            }
+
+            $fromDt = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $from) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone)
+                : new \DateTimeImmutable($from, $utc);
+            $toDt = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone)?->modify('+1 day')
+                : new \DateTimeImmutable($to, $utc);
+
+            if (! $fromDt instanceof \DateTimeImmutable || ! $toDt instanceof \DateTimeImmutable) {
+                return ['change' => null];
+            }
+
+            $fromUtc = $fromDt->setTimezone($utc);
+            $toUtc = $toDt->setTimezone($utc);
+            $spanSeconds = $toUtc->getTimestamp() - $fromUtc->getTimestamp();
+            if ($spanSeconds <= 0) {
+                return ['change' => null];
+            }
+
+            $prevFromUtc = $fromUtc->modify("-{$spanSeconds} seconds");
+            $prevYear = (int) $prevFromUtc->format('Y');
+            if ($prevYear < 1 || $prevYear > 9999) {
+                return ['change' => null];
+            }
+
+            $prevTotal = $this->total(
+                $block,
+                $timezone,
+                $prevFromUtc->format('Y-m-d\TH:i:s\Z'),
+                $fromUtc->format('Y-m-d\TH:i:s\Z'),
+            );
+
+            if ($prevTotal === null || (float) $prevTotal === 0.0) {
+                return ['change' => null];
+            }
+
+            if ($currentTotal === null && in_array($aggregate, ['avg', 'min', 'max'], true)) {
+                return ['change' => null];
+            }
+
+            $cur = (float) ($currentTotal ?? 0);
+
+            return ['change' => ($cur - (float) $prevTotal) / abs((float) $prevTotal)];
+        } catch (\Throwable) {
+            return ['change' => null];
+        }
     }
 
     /**
@@ -205,19 +285,19 @@ final class Runner
 
         foreach ($config['filters'] ?? [] as $filter) {
             if (! is_array($filter)) {
-                continue;
+                throw new GrainMismatch('Every filter must be an object with model, field, and operator.');
             }
 
             $rawValue = $filter['value'] ?? null;
             if ($rawValue !== null && ! is_scalar($rawValue)) {
-                continue;
+                throw new GrainMismatch('Filter values must be strings, numbers, booleans, or null.');
             }
 
             $filterModel = is_string($filter['model'] ?? null) ? trim($filter['model']) : '';
             $filterField = is_string($filter['field'] ?? null) ? trim($filter['field']) : '';
             $filterOp = is_string($filter['operator'] ?? null) ? trim($filter['operator']) : 'is';
             if ($filterModel === '' || $filterField === '') {
-                continue;
+                throw new GrainMismatch('Every filter must name a model and field.');
             }
 
             $filters[] = new Filter(
@@ -243,10 +323,10 @@ final class Runner
             measureModel: is_string($config['model'] ?? null) ? trim($config['model']) : '',
             measure: is_string($config['measure'] ?? null) ? trim($config['measure']) : '',
             // A headline is one number: no split and no bucket, whatever the
-            // chart above it is drawn with.
+            // chart above it is drawn with. Gate grain on having a time column too.
             dimension: $headline ? null : $dimension,
             time: $time,
-            grain: ($headline || $dropGrain) ? null : $rawGrain,
+            grain: ($headline || $dropGrain || $time === null) ? null : $rawGrain,
             from: $resolvedFrom,
             to: $resolvedTo,
             filters: $filters,
@@ -320,11 +400,7 @@ final class Runner
 
         foreach ($rows as $row) {
             $row = (array) $row;
-            $key = array_key_exists('series', $row) ? (string) ($row['series'] ?? '') : 'total';
-
-            if ($key === '') {
-                $key = '(none)';
-            }
+            $key = $this->formatSeriesKey($row);
 
             $rawValue = $row['value'] ?? null;
             $value = $rawValue === null ? null : $this->cast($rawValue, $cast);
@@ -369,6 +445,28 @@ final class Runner
         }
 
         return array_values($series);
+    }
+
+    /**
+     * Format a row's series label, rendering PHP booleans as `'true'`/`'false'`
+     * before checking for empty/null values (since `(string) false === ''`).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function formatSeriesKey(array $row): string
+    {
+        if (! array_key_exists('series', $row)) {
+            return 'total';
+        }
+
+        $raw = $row['series'];
+        if (is_bool($raw)) {
+            return $raw ? 'true' : 'false';
+        }
+
+        $text = $raw === null ? '' : (string) $raw;
+
+        return $text === '' ? '(none)' : $text;
     }
 
     private function dialectForConnection(): Dialect

@@ -6,6 +6,7 @@ namespace ReportsHQ\Laravel\Filament;
 
 use Filament\Pages\Page;
 use Filament\Panel;
+use Livewire\Attributes\Locked;
 use ReportsHQ\Laravel\Reports\Report;
 use ReportsHQ\Laravel\Reports\Runner;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -61,6 +62,7 @@ class ReportPage extends Page
      * public property of the same name is a fatal redeclaration rather than a
      * shadow, so the class will not even parse.
      */
+    #[Locked]
     public ?string $reportSlug = null;
 
     private ?Report $cachedReport = null;
@@ -79,10 +81,16 @@ class ReportPage extends Page
     public function getViewData(): array
     {
         $report = $this->report();
+        $from = is_string(request()->query('from')) && trim((string) request()->query('from')) !== ''
+            ? trim((string) request()->query('from'))
+            : null;
+        $to = is_string(request()->query('to')) && trim((string) request()->query('to')) !== ''
+            ? trim((string) request()->query('to'))
+            : null;
 
         return [
             'report' => $report,
-            'blocks' => app(Runner::class)->report($report->publishedBlocks(), $report->timezone),
+            'blocks' => app(Runner::class)->report($report->publishedBlocks(), $report->timezone, $from, $to),
         ];
     }
 

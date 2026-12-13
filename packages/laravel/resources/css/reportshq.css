@@ -237,7 +237,7 @@ body.rhq-standalone {
 }
 .rhq-pill-live { background: var(--rhq-pos-soft); color: var(--rhq-pos); }
 
-a:focus-visible, .rhq-list a:focus-visible { outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
+.rhq-page a:focus-visible, .rhq-list a:focus-visible { outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
 
 /* ---- The builder ------------------------------------------------------- */
 

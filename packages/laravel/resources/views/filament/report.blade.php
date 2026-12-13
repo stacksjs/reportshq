@@ -5,7 +5,7 @@
     and nothing else. The stylesheet is scoped by its own class names rather
     than resetting anything, so it cannot fight the panel's own CSS.
 --}}
-<div>
+<x-filament-panels::page>
     <style>{!! ReportsHQ\Laravel\Charts\Elements::css() !!}</style>
 
     <div class="rhq-page" style="padding: 0; max-width: none;">
@@ -56,4 +56,4 @@
          script. The standalone layout has always inlined it; this view simply
          never did. --}}
     <script type="module">{!! ReportsHQ\Laravel\Charts\Elements::script() !!}</script>
-</div>
+</x-filament-panels::page>

@@ -100,7 +100,15 @@ final class Discovery
 
         $columns = method_exists($schema, 'getColumns')
             ? array_map(
-                static fn (array $col): array => ['name' => (string) $col['name'], 'type' => (string) ($col['type_name'] ?? $col['type'] ?? 'string')],
+                static function (array $col): array {
+                    $rawType = (string) ($col['type'] ?? '');
+                    $typeName = (string) ($col['type_name'] ?? '');
+                    $resolved = Str::lower(trim($rawType)) === 'tinyint(1)'
+                        ? $rawType
+                        : ($typeName !== '' ? $typeName : ($rawType !== '' ? $rawType : 'string'));
+
+                    return ['name' => (string) $col['name'], 'type' => $resolved];
+                },
                 $schema->getColumns($table),
             )
             : array_map(
@@ -108,18 +116,20 @@ final class Discovery
                 $schema->getColumnListing($table),
             );
 
+        $primaryKey = $instance->getKeyName();
         $dimensions = [];
         $measures = [];
 
         foreach ($columns as $info) {
             $column = $info['name'];
-            if (self::excluded($column) || isset($hidden[Str::lower($column)])) {
+            $cast = $casts[$column] ?? null;
+            if (self::excluded($column) || isset($hidden[Str::lower($column)]) || self::isSensitiveCast($cast)) {
                 continue;
             }
 
-            $type = self::typeOf($column, $casts[$column] ?? null, $info['type']);
+            $type = self::typeOf($column, is_string($cast) ? $cast : null, $info['type']);
 
-            if (! self::isIdentifier($column)) {
+            if (! self::isIdentifier($column, $primaryKey)) {
                 $dimensions[] = new Dimension(
                     key: $column,
                     label: Str::headline($column),
@@ -133,7 +143,7 @@ final class Discovery
             // Most will be wrong to use and are removed in the config; the
             // point of offering them is that the person editing that file sees
             // the candidates rather than having to remember them.
-            if ($type === 'number' && ! self::isIdentifier($column)) {
+            if ($type === 'number' && ! self::isIdentifier($column, $primaryKey)) {
                 $measures[] = new Measure(
                     key: "{$column}_sum",
                     label: 'Total '.Str::lower(Str::headline($column)),
@@ -284,9 +294,20 @@ final class Discovery
         return false;
     }
 
-    private static function isIdentifier(string $column): bool
+    private static function isSensitiveCast(mixed $cast): bool
     {
-        if ($column === 'id') {
+        if (! is_string($cast)) {
+            return false;
+        }
+
+        $lower = Str::lower(Str::before($cast, ':'));
+
+        return $lower === 'hashed' || $lower === 'encrypted' || str_starts_with($lower, 'encrypted:');
+    }
+
+    private static function isIdentifier(string $column, ?string $primaryKey = null): bool
+    {
+        if ($column === 'id' || ($primaryKey !== null && $primaryKey !== '' && $column === $primaryKey)) {
             return true;
         }
 

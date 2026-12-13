@@ -6,9 +6,10 @@
     tracking pixel by another name or a broken box; the attachment carries the
     detail and the link carries the rest.
 --}}
-@php($esc = static fn (?string $text): string => preg_replace('/([\\\\`*_{}\[\]()#+\-.!|>])/', '\\\$1', (string) ($text ?? '')) ?? '')
+@php($esc = static fn (?string $text): string => preg_replace('/([\\\\`*_{}\[\]()#+\-.!|>])/', '\\\$1', trim((string) ($text ?? ''))) ?? '')
+@php($escInline = static fn (?string $text): string => $esc(preg_replace('/[\r\n]+/', ' ', (string) ($text ?? '')) ?? ''))
 <x-mail::message>
-# {{ $esc($report->name) }}
+# {{ $escInline($report->name) }}
 
 @if ($report->description)
 {{ $esc($report->description) }}
@@ -23,7 +24,7 @@
 
 @elseif (isset($block['total']) && $block['total'] !== null)
 @php($shown++)
-@php($label = $esc(($block['title'] ?? '') !== '' ? (string) $block['title'] : ucfirst(str_replace('_', ' ', (string) ($block['kind'] ?? 'Total')))))
+@php($label = $escInline(($block['title'] ?? '') !== '' ? (string) $block['title'] : ucfirst(str_replace('_', ' ', (string) ($block['kind'] ?? 'Total')))))
 @php($formatted = (($block['unit'] ?? null) === 'currency') ? ReportsHQ\Laravel\Charts\Format::money($block['total'], (string) ($block['currency'] ?? 'USD')) : ReportsHQ\Laravel\Charts\Format::compact($block['total']))
 **{{ $label }}:** {{ $formatted }}
 

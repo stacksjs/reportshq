@@ -38,14 +38,16 @@ final class Builder
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                return Report::create([
+                // Wrap each attempt in a transaction/savepoint so a Postgres
+                // unique-constraint retry never aborts an outer transaction.
+                return DB::transaction(fn (): Report => Report::create([
                     'name' => $title,
                     'slug' => $this->slug($title, $attempt > 0 ? $attempt + 1 : 0),
                     'owner_id' => $ownerId,
                     'timezone' => $timezone,
-                ]);
+                ]));
             } catch (QueryException $error) {
-                if ($attempt === 2) {
+                if ($attempt === 2 || ! $this->isUniqueConstraintViolation($error)) {
                     throw $error;
                 }
             }
@@ -75,66 +77,70 @@ final class Builder
             default => [8, 5],
         };
 
-        return Block::create([
-            'report_id' => $report->id,
-            'kind' => $kind,
-            'x' => 0,
-            'y' => Layout::nextRow($this->rectangles($report)),
-            'w' => $w,
-            'h' => $h,
-            // A sensible first query, so a new block shows a number rather than
-            // an error. The first model with a count is the least surprising
-            // thing it could be, and anything else is a guess about what
-            // somebody meant to build.
-            'query' => $kind === 'note' ? null : $this->firstQuery(),
-        ]);
+        return DB::transaction(function () use ($report, $kind, $w, $h): Block {
+            $report->blocks()->lockForUpdate()->get();
+
+            return Block::create([
+                'report_id' => $report->id,
+                'kind' => $kind,
+                'x' => 0,
+                'y' => Layout::nextRow($this->rectangles($report)),
+                'w' => $w,
+                'h' => $h,
+                // A sensible first query, so a new block shows a number rather than
+                // an error. The first model with a count is the least surprising
+                // thing it could be, and anything else is a guess about what
+                // somebody meant to build.
+                'query' => $kind === 'note' ? null : $this->firstQuery(),
+            ]);
+        });
     }
 
     /**
      * Store a dragged layout, packed.
      *
-     * @param  list<array{id: int|string, x: int, y: int, w: int, h: int}>  $layout
+     * @param  list<array<string, mixed>>  $layout
      * @return list<array{id: int, x: int, y: int, w: int, h: int}> The canonical positions.
      */
     public function saveLayout(Report $report, array $layout, int|string|null $moved = null): array
     {
-        $existing = [];
-        foreach ($report->blocks()->get() as $block) {
-            $existing[(string) $block->id] = [
-                'id' => $block->id,
-                'x' => (int) $block->x,
-                'y' => (int) $block->y,
-                'w' => (int) $block->w,
-                'h' => (int) $block->h,
-            ];
-        }
-
-        // Only blocks of this report, deduplicated (last entry wins), and merged
-        // with any omitted owned blocks so partial payloads cannot create overlaps.
-        foreach ($layout as $item) {
-            if (! is_array($item)) {
-                continue;
+        return DB::transaction(static function () use ($report, $layout, $moved): array {
+            $existing = [];
+            foreach ($report->blocks()->lockForUpdate()->get() as $block) {
+                $existing[(string) $block->id] = [
+                    'id' => $block->id,
+                    'x' => (int) $block->x,
+                    'y' => (int) $block->y,
+                    'w' => (int) $block->w,
+                    'h' => (int) $block->h,
+                ];
             }
-            $rawId = $item['id'] ?? null;
-            if (! is_int($rawId) && ! is_string($rawId)) {
-                continue;
-            }
-            $id = (string) $rawId;
-            if (! isset($existing[$id])) {
-                continue;
-            }
-            $existing[$id] = [
-                'id' => $existing[$id]['id'],
-                'x' => (int) ($item['x'] ?? $existing[$id]['x']),
-                'y' => (int) ($item['y'] ?? $existing[$id]['y']),
-                'w' => (int) ($item['w'] ?? $existing[$id]['w']),
-                'h' => (int) ($item['h'] ?? $existing[$id]['h']),
-            ];
-        }
 
-        $packed = Layout::pack(array_values($existing), $moved);
+            // Only blocks of this report, deduplicated (last entry wins), and merged
+            // with any omitted owned blocks so partial payloads cannot create overlaps.
+            foreach ($layout as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $rawId = $item['id'] ?? null;
+                if (! is_int($rawId) && ! is_string($rawId)) {
+                    continue;
+                }
+                $id = (string) $rawId;
+                if (! isset($existing[$id])) {
+                    continue;
+                }
+                $existing[$id] = [
+                    'id' => $existing[$id]['id'],
+                    'x' => array_key_exists('x', $item) && is_numeric($item['x']) ? (int) $item['x'] : $existing[$id]['x'],
+                    'y' => array_key_exists('y', $item) && is_numeric($item['y']) ? (int) $item['y'] : $existing[$id]['y'],
+                    'w' => array_key_exists('w', $item) && is_numeric($item['w']) ? (int) $item['w'] : $existing[$id]['w'],
+                    'h' => array_key_exists('h', $item) && is_numeric($item['h']) ? (int) $item['h'] : $existing[$id]['h'],
+                ];
+            }
 
-        DB::transaction(static function () use ($packed, $report): void {
+            $packed = Layout::pack(array_values($existing), $moved);
+
             foreach ($packed as $block) {
                 Block::query()->whereKey($block['id'])->where('report_id', $report->id)->update([
                     'x' => $block['x'],
@@ -143,9 +149,9 @@ final class Builder
                     'h' => $block['h'],
                 ]);
             }
-        });
 
-        return $packed;
+            return $packed;
+        });
     }
 
     /**
@@ -308,5 +314,15 @@ final class Builder
         }
 
         return $slug;
+    }
+
+    private function isUniqueConstraintViolation(QueryException $error): bool
+    {
+        $sqlState = (string) ($error->errorInfo[0] ?? $error->getCode());
+        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+
+        return $sqlState === '23505'
+            || ($sqlState === '23000' && in_array($driverCode, [1062, 19, 2067], true))
+            || (bool) preg_match('/unique constraint|duplicate entry|duplicate key/i', $error->getMessage());
     }
 }

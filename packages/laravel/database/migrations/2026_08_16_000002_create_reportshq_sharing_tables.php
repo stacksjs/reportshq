@@ -31,9 +31,9 @@ return new class extends Migration
             $table->string('created_by')->nullable();
 
             // Null means it does not expire, which is a real thing to want for
-            // a dashboard on a wall. Revoking is the other half and is separate
-            // on purpose: an expiry is a plan and a revocation is a decision.
-            $table->timestamp('expires_at')->nullable();
+            // a dashboard on a wall. Use dateTime (not MySQL 2038-limited timestamp)
+            // so multi-year expiries (up to 3650 days) never overflow.
+            $table->dateTime('expires_at')->nullable();
             $table->timestamp('revoked_at')->nullable();
 
             // Not a counter of who: the point of a share link is that the
