@@ -10,8 +10,24 @@ Two independent halves, and an application may use either, both or neither.
 
 ## Install
 
+`stacksjs/php-spreadsheets` is not on Packagist yet, so add its VCS repository
+entry in your application's `composer.json` first (Composer reads `repositories`
+only from the root package):
+
+```json
+{
+  "repositories": [
+    { "type": "vcs", "url": "https://github.com/stacksjs/php-spreadsheets" }
+  ]
+}
+```
+
+Then install, publish configuration, and run the package migrations:
+
 ```bash
 composer require reportshq/laravel
+php artisan vendor:publish --tag=reportshq-config
+php artisan migrate
 ```
 
 For reports, nothing else is required. See [Reports](#reports) below, which run entirely inside your application.
@@ -72,7 +88,16 @@ Then pick a surface. All three are off until asked for:
 |---|---|
 | Filament plugin | register the plugin; the panel slug defaults to `reportshq` |
 | Standalone pages | `REPORTSHQ_ROUTES=true`, and set `routes.middleware` to your own authorisation |
+| JSON API | `REPORTSHQ_API=true`, and set `api.middleware` (token or Sanctum auth) |
 | Query engine only | resolve `ReportsHQ\Laravel\Reports\Runner` and use it directly |
+
+When standalone pages are disabled (`REPORTSHQ_ROUTES=false`) and `REPORTSHQ_API=true`,
+the public share link route (`/reports/s/{token}`) stays registered whenever sharing
+is used; configure `routes.share_middleware` independently of page or API auth.
+
+For scheduled email delivery, register `reportshq:send` in your Laravel scheduler
+(for example `$schedule->command('reportshq:send')->everyFiveMinutes()`) and run a
+queue worker.
 
 The routes stay off by default because a package that mounts pages unasked publishes something you find out about from a security review. When you do switch them on, `routes.middleware` is where you say who may read a total of everybody's orders: the package cannot know, so it does not guess.
 

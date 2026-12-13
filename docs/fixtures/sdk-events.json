@@ -14,7 +14,7 @@
     "that do supply one assert it is used.",
     "",
     "Adding a case here is how a taxonomy change reaches both SDKs: add the name",
-    "to docs/events.md, add a case, then make each SDK pass it."
+    "to Mapper::MAPPINGS in packages/laravel/src/Mapper.php, add a case, then make each SDK pass it."
   ],
   "cases": [
     {

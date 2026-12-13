@@ -60,7 +60,7 @@ export const models: Record<string, ModelDescription> = {
 ],
 ```
 
-Compiled SQL does not apply ORM scopes or soft deletes automatically. Declare the same row restrictions in the reporting model description when those rows must be excluded.
+Compiled SQL does not apply ORM scopes or soft deletes automatically. In `@reportshq/stacks`, declare `softDeleteColumn` and/or `where` predicates on `ModelDescription` to enforce row restrictions on every query. In `reportshq/laravel`, add explicit query filters or point the model description at a database view that applies the restriction.
 
 ## 2. Decide where reports are stored
 
@@ -82,7 +82,7 @@ The compiler returns an explicit refusal on a block when a query names an undecl
 
 ## 4. Export or distribute
 
-The Stacks package currently downloads CSV only. The Laravel source supports CSV and XLSX, plus local sharing and scheduled delivery. Those Laravel features require the host's route, middleware, queue, and mail decisions. See [exports and schedules](/docs/schedules-exports) and [sharing](/docs/sharing) for the package-specific behavior.
+Both the current Stacks and Laravel sources download CSV and XLSX on demand. Laravel also supports local sharing and scheduled delivery, which require the host's route, middleware, queue, and mail decisions. See [exports and schedules](/docs/schedules-exports) and [sharing](/docs/sharing) for the package-specific behavior.
 
 ## What next
 

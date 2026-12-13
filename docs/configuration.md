@@ -55,7 +55,7 @@ These are values in the current repository source, not the published v0.1.0 pack
 Keep the registry narrow:
 
 - Declare only tables and columns intended for reporting.
-- Put row-level restrictions in the reporting description. ORM global scopes and soft-delete behavior do not automatically apply to compiled SQL.
+- Enforce row-level restrictions explicitly. ORM global scopes and soft-delete behavior do not automatically apply to compiled SQL; in `@reportshq/stacks`, set `softDeleteColumn` and `where` on `ModelDescription`, and in `reportshq/laravel`, pass explicit filters or query a scoped SQL view.
 - Mark fan-out relations accurately.
 - Use explicit currency and timezone semantics.
 - Bound high-cardinality dimensions.

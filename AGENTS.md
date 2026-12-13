@@ -43,15 +43,16 @@ rows. Nothing is sent anywhere. Two published artifacts carry the product, and n
 this app:
 
 - **`@reportshq/stacks`** (`packages/stacks/`) - the Stacks/TypeScript library. A semantic `Registry`
-  (an allowlist of measures and dimensions), a `Compiler` that turns a block's configuration into one
-  SQL query, a `Runner`, grid layout, custom-element rendering, CSV export, HTTP route
-  *descriptions* the host application mounts itself, and an offline `License`. Its own top docblock
-  is the summary: nothing here reaches the network, and a test asserts the source contains no
-  `fetch(`, `XMLHttpRequest`, `WebSocket` or `Bun.connect`.
+  (an allowlist of measures, dimensions, relations, `where` scopes, and `softDeleteColumn`), a
+  `Compiler` that turns a block's configuration into one SQL query, a `Runner`, grid layout,
+  custom-element rendering, CSV and XLSX export, HTTP route *descriptions* the host application
+  mounts itself, and an offline `License`. Its own top docblock is the summary: nothing here reaches
+  the network, and a test asserts the source contains no `fetch(`, `XMLHttpRequest`, `WebSocket` or
+  `Bun.connect`.
 - **`reportshq/laravel`** (`packages/laravel/`, on Packagist) - the same product for Laravel, plus a
-  second thing. It exports both CSV and XLSX (`src/Reports/Export.php`), which the TypeScript package
-  does not. The service provider keeps **two independent halves** apart on purpose, separated by a
-  single early return in `boot()`:
+  second thing. Both packages export CSV and XLSX (`src/Reports/Export.php` in Laravel,
+  `packages/stacks/src/export.ts` in Stacks). The service provider keeps **two independent halves**
+  apart on purpose, separated by a single early return in `boot()`:
   - the **reports half** (`src/Query/`, `src/Semantic/`, `src/Reports/`, `src/Charts/`,
     `src/Filament/`, `src/Console/`, `src/License.php`) - in-process, always registered, reads the
     application's own connection;
@@ -71,9 +72,10 @@ Licensing is **offline and gates nothing**. A key is `rhq_lic_` plus 32 hex char
 locally; an absent or malformed key changes only the notice printed under a report. Free, Hobby and
 Pro are priced per *installed application* in `app/Billing/limits.ts` (per event died with the
 pipeline: there is no ingest to count), and that file is a pricing-page data source, not an enforcer.
-Some tier lines there describe capabilities that do not exist yet (XLSX export from the TypeScript
-package among them); treat it as pricing copy, not as an inventory of shipped features. No checkout
-is wired: `config/payment.ts` and `config/saas.ts` are still untouched Stacks scaffold.
+Some tier lines there describe capabilities that do not exist yet (scheduled delivery and sharing in
+the TypeScript package among them); treat it as pricing copy, not as an inventory of shipped
+features. No checkout is wired: `config/payment.ts` and `config/saas.ts` are still untouched Stacks
+scaffold.
 
 The whole roadmap lives as GitHub issues on `stacksjs/reportshq`, tracked from
 [issue #1](https://github.com/stacksjs/reportshq/issues/1). **Read the issue before starting its
@@ -90,8 +92,8 @@ study, not to copy verbatim.
 | Concern | Where it lives |
 |---|---|
 | What this app serves | `resources/views/` - marketing (`index`, `pricing`, `features/`, `use-cases/`, `compare/`), auth (`login`, `register`, `forgot`, `reset`), `account.stx`, and the read-only viewer `reports/index.stx` + `reports/[slug].stx` |
-| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (auth + 2FA endpoints under `/api/auth`, guarded by `same-origin` and rate limits) and `routes/reports.ts` (mounts read-only report routes under `/api/reports`, behind `auth` and `reports-access`). `routes/api.ts` is comment only, and says why |
-| This app's reports | `config/reportshq.ts` - the model allowlist and the one code-defined report; read through `app/Support/reports.ts`, which builds the Registry, Runner (lazy dialect from `config.database.default`), store and handlers |
+| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (auth + 2FA endpoints under `/api/auth`, guarded by `same-origin` and rate limits), `routes/reports.ts` (mounts read-only report routes under `/api/reports`, behind `auth`, `reports-access`, and rate limits), and `routes/hq.ts` (HQ CLI connect flow under `/api/hq/connect`). `routes/api.ts` is comment only, and says why |
+| This app's reports | `config/reportshq.ts` - the model allowlist and the one code-defined report; read through `app/Support/reports.ts`, which builds the Registry, Runner (dialect via `getDatabaseDialect()`), store and handlers |
 | Query engine (TS) | `packages/stacks/src/compiler.ts`, `runner.ts`, `semantic.ts` - block config in, one query and one answer out |
 | Query engine (PHP) | `packages/laravel/src/Query/` (`Compiler.php` plus a dialect per database), `src/Semantic/`, `src/Reports/` |
 | HTTP surface of the package | `packages/stacks/src/http/routes.ts` describes routes, `handlers.ts` implements them over a `ReportStore`. The package never calls the router; the application mounts it |
@@ -213,12 +215,11 @@ one.
   hours')` returns NULL rather than erroring, every bucket collapses to NULL, and
   the chart shows one bar holding everything. It looks like a grouping bug and it
   is a modifier typo, which is why `sqliteShift()` emits minutes.
-- **`app/Support/access.ts` queries tables that may not exist.** `projectsFor()`
-  is imported by `resources/views/account.stx` and runs a raw `SELECT` against
-  `projects`, a table the pivot left in the migrations and in production but not
-  in a freshly migrated local database. Combined with the `<script server>` trap
-  below, that blanks the whole account page locally. The other five exports in
-  that file have no callers at all.
+- **Derived chart/builder bundles under `public/reportshq/` are gitignored build outputs.**
+  Run `bun run build:artifacts` (which executes `scripts/build-charts.ts`) to regenerate
+  `public/reportshq/{charts.js,charts.css,builder.js}`, `packages/stacks/resources/dist/*`, and
+  `packages/laravel/resources/{dist/*,js/builder.js}`. `packages/laravel/resources/js/builder.js`
+  remains tracked so Packagist installs do not require a JS build step.
 - **Never declare a bare-local-part forward on the shared mail server.** The
   bare form is not domain-scoped, and the box hosts a dozen domains: a `support`
   key catches support@ for every tenant with no real mailbox at that address.
@@ -282,36 +283,31 @@ one.
   lives in `app/Support/loghq.ts`, wired through the `resources/plugins/loghq.ts`
   entry that `bunfig.toml` preloads, and wraps the `log` singleton in place. It
   must stay a preload: a wrap only captures what is logged after it, so anything
-  later has already let the framework's own startup lines past. The original
-  reason for avoiding the sibling apps' declarative `transports` key has
-  expired - this app is now on `@stacksjs/logging` 0.74.5, which exports
-  `registerTransport`, and `LoggingConfig` declares `transports`. The comments in
-  `config/logging.ts` and `app/Support/loghq.ts` still cite 0.70.378 and are
-  wrong. `captureStruct: false` is still set in `app/Support/loghq.ts` for that
-  same expired version reason, and its own comment says to revisit it if the app
-  upgrades, which it now has. Both that flag and the move to the declarative seam
-  are open decisions rather than bug fixes; if you take either, check that the
-  preload ordering guarantee survives.
+  later has already let the framework's own startup lines past. This app runs on
+  Stacks `0.75.833+` (where `@stacksjs/logging` exports `registerTransport` and
+  `LoggingConfig` declares `transports`), so moving to declarative transports is
+  an open option if preload ordering is preserved.
 
 ## 5. Known upstream state
 
-- This app runs on Stacks `0.75.832+` with `stx` / `@stacksjs/components` `0.2.1032`. The old 0.74
+- This app runs on Stacks `0.75.833+` with `stx` / `@stacksjs/components` `0.2.1034`. The old 0.74
   `overrides` workaround (`stacksjs/stacks#2425`) is resolved and removed from `package.json`.
 - `LibraryBuildOptions` in `@stacksjs/types` now includes `prefix?: string` upstream in
   `stacksjs/stacks` (`stacksjs/stacks#2426`); `app/library.d.ts` can be deleted once the next
   `@stacksjs/types` release carrying `prefix` is installed.
-
 - `config/mobile.ts` is deliberately absent. ReportsHQ ships no native application, and there is
   nothing to configure. The old blocker
   ([stacksjs/stacks#2322](https://github.com/stacksjs/stacks/issues/2322)) is closed:
   `@stacksjs/mobile` is installed and `MobileConfig` is published, so the file could be added if a
   native surface ever became a product decision. It has not.
 - `@reportshq/stacks` is **not** published in its current form. npm still serves `0.1.0`, which is
-  the deleted event SDK; the local rewrite carries the same version number, so publishing needs a
-  bump. `packages/stacks/resources/dist/builder.js` is also copied in by the *root* `build:charts`
-  script rather than by the package's own build, so a naive publish ships a tarball missing it.
-- `reportshq/laravel` v0.1.0 is live on Packagist. Its README still prints the pre-`78d5523` endpoint
-  default and still links `docs/events.md`, which does not exist.
+  the deleted event SDK; the local rewrite is versioned `0.2.0` in `packages/stacks/package.json`.
+  `packages/stacks/resources/dist/{charts.js,charts.css,builder.js}` are copied in by the *root*
+  `bun run build:artifacts` script (`release.yml` runs this before `pantry publish`), so a naive
+  publish inside `packages/stacks` without running root `build:artifacts` first ships an incomplete
+  tarball.
+- `reportshq/laravel` v0.1.0 is live on Packagist (predating the in-process reporting rewrite); its
+  source README in `packages/laravel/README.md` documents the current source cleanly.
 
 ---
 
@@ -331,9 +327,9 @@ one.
 
 ### Dependencies
 - Dependency updates arrive through **renovate** (`.github/renovate.json`, extending
-  `ow3org/renovate-config`), and its dashboard is issue #25. `config/buddy-bot.ts` exists but still
-  targets `stacksjs/stacks` and has no workflows in `.github/workflows/`, so treat buddy-bot as
-  unwired here rather than as the mechanism.
+  `ow3org/renovate-config`), and its dashboard is issue #25. `config/buddy-bot.ts` targets
+  `stacksjs/reportshq` but has no workflows in `.github/workflows/`, so treat Renovate as the active
+  update mechanism.
 - **better-dx** bundles the shared dev tooling (`typescript`, `pickier`, `bun-plugin-dtsx`,
   `bun-git-hooks`, `@stacksjs/gitlint`, `bunfig`, `@types/bun`, ...). If `better-dx` is in a
   `package.json`, do not also declare what it ships - two ranges for one tool only drift. A package

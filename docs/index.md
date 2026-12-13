@@ -24,7 +24,7 @@ features:
   - title: It refuses rather than guesses
     details: Ask for a measure at a grain it does not have and the block says why, instead of returning a number that is quietly wrong.
   - title: Honest about refusals
-    details: A block reports why it could not run instead of presenting a plausible wrong number. The current TypeScript compiler does not calculate prior-period comparison.
+    details: A block reports why it could not run instead of presenting a plausible wrong number. Both compilers calculate prior-period comparison when a bounded date range is set.
   - title: Laravel sharing
     details: The current Laravel source has revocable links for one published report. The Stacks package does not yet describe a share route.
   - title: It never sees your data

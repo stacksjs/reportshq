@@ -177,9 +177,21 @@ worse than an empty block, because nobody checks a number that looks right.
 
 Be aware of what this does *not* do. The compiler builds SQL and the runner
 executes it on the application's existing connection, not through the ORM, so
-model scopes and soft deletes do **not** apply on their own. If rows are
-excluded by a scope in your application, declare the same condition on the
-model here, or the report will count them. A soft-deleted order is still a row.
+ORM model scopes and soft deletes do **not** apply automatically. To exclude
+soft-deleted or out-of-scope rows on every query against a model, declare
+`softDeleteColumn` and/or `where` predicates directly on `ModelDescription`:
+
+```ts
+order: {
+  table: 'orders',
+  softDeleteColumn: 'deleted_at',
+  where: [{ column: 'status', op: '!=', value: 'draft' }],
+  // measures, time, dimensions ...
+}
+```
+
+The compiler automatically applies `deleted_at IS NULL` and every configured
+`where` clause on both the base model and any joined relation that defines them.
 
 ## Timezone
 
@@ -219,7 +231,7 @@ for (const description of reportRoutes(reportHandlers)) {
       })
 
       if (result && typeof result === 'object' && 'body' in result && 'headers' in result)
-        return new Response(result.body as string, { status: result.status, headers: result.headers })
+        return new Response(result.body as BodyInit, { status: result.status, headers: result.headers })
 
       return Response.json(result, {
         headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
@@ -241,16 +253,16 @@ Or [the JSON API](/docs/api), for a front end of your own.
 
 ## Exports, sharing, schedules
 
-The current Stacks package generates CSV on demand. Its download handler
-rejects XLSX. The Laravel source implements both formats. Neither format is
-stored as a report file by the Stacks handler.
+The current Stacks package generates both CSV and XLSX workbooks on demand via
+`csv()`, `xlsx()`, and `GET /{slug}/download/{format}` (`csv` or `xlsx`).
+Neither format is stored as a report file on disk.
 
 Sharing and scheduling in the current source are Laravel features, documented
 in [sharing](/docs/sharing) and [schedules and exports](/docs/schedules-exports).
 
 ## Requirements
 
-Bun 1.3+ and a Stacks application. The package imports every `@stacksjs/*`
+Bun 1.4.4+ and a Stacks application. The package imports every `@stacksjs/*`
 specifier by name and never reaches for a path inside the framework, which is
 what lets one build serve both a vendored checkout, where those are workspaces
 under `storage/framework/core`, and an unvendored one, where they come from npm.

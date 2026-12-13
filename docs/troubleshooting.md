@@ -12,7 +12,7 @@ The measure is probably crossing a one-to-many relation. Mark the relation `fans
 
 ## Soft-deleted or tenant rows appear
 
-The runner executes compiled SQL on the application's connection. ORM scopes do not apply automatically. Add the equivalent restrictions to the model description and ensure tenant identity comes from trusted application context, not the request body.
+The runner executes compiled SQL on the application's connection. ORM scopes do not apply automatically. In `@reportshq/stacks`, configure `softDeleteColumn` and `where` predicates on `ModelDescription`; in `reportshq/laravel`, apply explicit query filters or point the model at a scoped SQL view. Always derive tenant identity from trusted application context, not the request body.
 
 ## Day or month buckets do not match another report
 
@@ -40,7 +40,7 @@ For the current Laravel source, check that the host scheduler and queue worker a
 
 ## XLSX or scheduled delivery is unavailable
 
-The current Stacks package exports CSV only and has no scheduled delivery. The current Laravel source implements CSV, XLSX and scheduled email, but the published v0.1.0 artifact predates the reporting rewrite. The offline licence does not gate these methods. See [limits](/docs/limits) and [release status](/docs/quickstart).
+Both the current Stacks and Laravel sources export CSV and XLSX on demand. Scheduled email delivery is implemented in the current Laravel source; the Stacks package has no schedule runner. Published 0.1.0 artifacts predate the reporting rewrite. The offline licence does not gate these methods. See [limits](/docs/limits) and [release status](/docs/quickstart).
 
 ## The docs build succeeds locally but fails during deploy
 

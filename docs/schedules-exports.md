@@ -5,14 +5,14 @@ without anybody asking.
 
 ## Exports
 
-The current Stacks source exports CSV only. Its handler rejects XLSX. The
-current Laravel source exports both CSV and XLSX. The published package
-versions still predate this reporting source, so check [release status](/docs/quickstart)
-before using either as a customer installation.
+Both the current Stacks and Laravel sources export CSV and XLSX on demand.
+The published 0.1.0 package versions still predate this reporting source, so
+check [release status](/docs/quickstart) before using either as a customer
+installation.
 
-CSV is one long table with block, point, series and value columns. Laravel XLSX
-uses a separate sheet per query-bearing block, with point, series and value
-columns. The two formats are deliberately different.
+CSV is one long table with block, point, series and value columns. XLSX uses a
+separate sheet per query-bearing block, with point, series and value columns.
+The two formats are deliberately different.
 
 | block | point | series | value |
 |---|---|---|---|

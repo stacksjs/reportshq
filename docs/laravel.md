@@ -83,9 +83,9 @@ column nobody meant to expose is not one click away.
 Be aware of what this does *not* do. The compiler builds SQL and the runner
 executes it on the application's existing connection, not through Eloquent, so
 global scopes and soft deletes do **not** apply on their own. If rows are
-excluded by a scope in your application, declare the same condition as a filter
-on the model here, or the report will count them. A soft-deleted order is still
-a row.
+excluded by a scope in your application, either pass explicit filters on the
+block query or point the model description at a scoped SQL view, or the report
+will count them. A soft-deleted order is still a row.
 
 ## Timezone
 
@@ -112,9 +112,9 @@ same compiled components in all three, so they cannot drift.
 
 ## Exports, sharing, schedules
 
-The current Laravel source generates CSV and XLSX on demand. Its CSV is one
-long table with block, point, series and value columns. Its XLSX uses one sheet
-per query-bearing block. The current Stacks package generates CSV only.
+The current Laravel and Stacks sources both generate CSV and XLSX on demand.
+CSV is one long table with block, point, series and value columns. XLSX uses
+one sheet per query-bearing block.
 
 Sharing and scheduling are documented in [sharing](/docs/sharing) and
 [schedules and exports](/docs/schedules-exports).

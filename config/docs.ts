@@ -59,7 +59,7 @@ const config: BunPressOptions = {
           text: 'Reporting',
           items: [
             { text: 'Report builder', link: '/builder' },
-            { text: 'Sharing and embeds', link: '/sharing' },
+            { text: 'Sharing', link: '/sharing' },
             { text: 'Schedules and exports', link: '/schedules-exports' },
           ],
         },

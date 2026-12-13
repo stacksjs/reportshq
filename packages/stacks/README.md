@@ -33,10 +33,11 @@ const registry = new Registry({
     },
     time: { placed: 'created_at' },
     dimensions: { status: 'status' },
+    softDeleteColumn: 'deleted_at',
   },
 })
 
-const runner = new Runner(new Compiler(registry, db))
+const runner = new Runner(new Compiler(registry, db, 'postgres'))
 ```
 
 **A description is an allowlist, not a hint.** Nothing outside it is reachable
@@ -114,8 +115,10 @@ for (const r of reportRoutes(handlers)) {
     try {
       const body = r.method === 'get' || r.method === 'delete' ? undefined : await request.json().catch(() => undefined)
       const result = await r.handle({ params: request?.params ?? {}, query: request?.query ?? {}, body })
-      if (result && typeof result === 'object' && 'body' in result && 'headers' in result)
-        return new Response(result.body as string, { status: result.status, headers: result.headers })
+      if (result && typeof result === 'object' && 'body' in result && 'headers' in result) {
+        const res = result as { status?: number, body: string | Uint8Array, headers: Record<string, string> }
+        return new Response(res.body as BodyInit, { status: res.status ?? 200, headers: res.headers })
+      }
       return Response.json(result)
     }
     catch (error) {
@@ -135,6 +138,12 @@ server script with `elementHtml(block)` and printed with `{!! !!}`, not written
 as a tag in the template. A template cannot interpolate a tag name, and
 `<div is="{{ tag }}">` is the customized-built-in form, which renders a plain
 div with an attribute nobody reads.
+
+## Exports
+
+Generate CSV or XLSX workbooks on demand from rendered blocks using `csv(blocks)`
+and `xlsx(blocks)`, or through the `GET /{slug}/download/{format}` route
+(`csv` or `xlsx`).
 
 ## Licence
 
