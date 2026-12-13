@@ -35,15 +35,3 @@ declare const shotCaption: string
  * render that did not supply it, so the page guards it with typeof.
  */
 declare const slug: string | undefined
-
-// --- stx type gaps ------------------------------------------------------------
-
-/**
- * stx's runtime useSeoMeta accepts and emits `ogSiteName` (dist/head.js, and
- * its own `SeoMeta` type declares it), but the global StxSeoMetaConfig the
- * checker uses omits it, so all 18 marketing pages failed. Interface merging
- * adds the one field. Delete once stx declares it (stacksjs/stx#2209).
- */
-interface StxSeoMetaConfig {
-  ogSiteName?: string
-}

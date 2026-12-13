@@ -29,8 +29,7 @@
     "noUncheckedSideEffectImports": true,
     "noUnusedLocals": false,
 
-    /* Performance - worth keeping `skipLibCheck` on */
-    "incremental": true,
+    /* Performance - keep `skipLibCheck` on; inherit `incremental: false` from framework (#2405) */
     "skipLibCheck": true
   }
 }
