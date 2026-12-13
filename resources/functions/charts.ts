@@ -56,11 +56,13 @@ export interface Box {
  * the plot; bottom fits one line of tick text. These are the only two places a
  * chart is allowed to spend space on chrome.
  */
-export const DEFAULT_BOX: Box = { width: 720, height: 260, top: 12, right: 12, bottom: 26, left: 52 }
+export const DEFAULT_BOX: Box = { width: 720, height: 260, top: 12, right: 24, bottom: 26, left: 52 }
 
 export interface PlotArea {
   x: (value: number) => number
   y: (value: number) => number
+  /** The bottom of the y domain (0 for non-negative series, negative floor when data goes below zero). */
+  yMin: number
   /**
    * The top of the y domain, carried explicitly.
    *
@@ -111,50 +113,69 @@ export function compact(value: number): string {
 
 /** Currency, in the report's own currency, without inventing precision. */
 export function money(value: number, currency = 'USD'): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2,
-  }).format(value)
+  const safeValue = Number.isFinite(value) ? value : 0
+  const code = typeof currency === 'string' && /^[A-Z]{3}$/i.test(currency.trim()) ? currency.trim().toUpperCase() : 'USD'
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      maximumFractionDigits: Math.abs(safeValue) >= 1000 ? 0 : 2,
+    }).format(safeValue)
+  }
+  catch {
+    return `${compact(safeValue)} ${code}`
+  }
 }
 
 /** A percentage change, signed, or a dash when there is nothing to compare to. */
 export function delta(change: number | null): string {
-  if (change === null)
+  if (change === null || !Number.isFinite(change))
     return '-'
 
   const percent = change * 100
   const rounded = Math.abs(percent) >= 100 ? Math.round(percent) : Math.round(percent * 10) / 10
-  return `${change >= 0 ? '+' : ''}${rounded}%`
+  if (Object.is(rounded, -0) || rounded === 0)
+    return '0%'
+  return `${rounded > 0 ? '+' : ''}${rounded}%`
 }
 
 export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX): PlotArea {
   const innerWidth = box.width - box.left - box.right
   const innerHeight = box.height - box.top - box.bottom
-  const points = result.series[0]?.points.length ?? 0
+  const list = Array.isArray(result?.series) ? result.series : []
+  const points = list[0]?.points?.length ?? 0
 
-  const max = Math.max(
-    // A chart of all zeros still needs a scale, or every point lands on the
-    // axis and the line disappears into it.
-    1,
-    ...result.series.flatMap(series => series.points.map(point => point.value)),
-  )
+  let minVal = 0
+  let maxVal = 0
+  for (const series of list) {
+    if (!Array.isArray(series?.points))
+      continue
+    for (const point of series.points) {
+      const v = Number(point?.value)
+      if (!Number.isFinite(v))
+        continue
+      if (v > maxVal) maxVal = v
+      if (v < minVal) minVal = v
+    }
+  }
+
+  const yMin = minVal < 0 ? -niceCeiling(Math.abs(minVal)) : 0
+  const yMax = maxVal > 0 ? niceCeiling(maxVal) : (yMin < 0 ? 0 : 1)
 
   const x = scaleLinear()
     .domain([0, Math.max(1, points - 1)])
     .range([box.left, box.left + innerWidth])
 
   const y = scaleLinear()
-    // Rounded up so the top gridline is a number a person would choose.
-    .domain([0, niceCeiling(max)])
+    .domain([yMin, yMax])
     .range([box.top + innerHeight, box.top])
 
-  return { x, y, yMax: niceCeiling(max), innerWidth, innerHeight, box }
+  return { x, y, yMin, yMax, innerWidth, innerHeight, box }
 }
 
 /** The next 1, 2 or 5 times a power of ten, so axis labels read cleanly. */
 export function niceCeiling(value: number): number {
-  if (value <= 0)
+  if (!Number.isFinite(value) || value <= 0)
     return 1
 
   const magnitude = 10 ** Math.floor(Math.log10(value))
@@ -164,12 +185,12 @@ export function niceCeiling(value: number): number {
   return step * magnitude
 }
 
-/** Four gridlines and their labels, including zero. */
+/** Four gridlines and their labels, spanning yMin to yMax. */
 export function ticks(_result: EngineResult, plot: PlotArea, count = 4): Array<{ value: number, y: number, label: string }> {
-  const step = plot.yMax / count
+  const step = (plot.yMax - plot.yMin) / count
 
   return Array.from({ length: count + 1 }, (_, i) => {
-    const value = step * i
+    const value = plot.yMin + step * i
     return { value, y: plot.y(value), label: compact(value) }
   })
 }
@@ -177,33 +198,41 @@ export function ticks(_result: EngineResult, plot: PlotArea, count = 4): Array<{
 /**
  * X-axis labels, thinned so they never collide.
  *
- * Chooses a stride from the available width rather than a fixed count: 30 daily
- * points in a narrow block get every fifth label, the same 30 in a full-width
- * block get every third.
+ * Pass `centered = true` for bar charts so each label sits under the center of
+ * its bar slot rather than on the linear line-chart scale.
  */
 export function timeLabels(
   result: EngineResult,
   plot: PlotArea,
   formatLabel: (iso: string) => string,
+  centered = false,
 ): Array<{ x: number, label: string }> {
-  const points = result.series[0]?.points ?? []
+  const list = Array.isArray(result?.series) ? result.series : []
+  const points = Array.isArray(list[0]?.points) ? list[0]!.points : []
   if (points.length === 0)
     return []
 
   const perLabel = 64
   const maximum = Math.max(2, Math.floor(plot.innerWidth / perLabel))
   const stride = Math.max(1, Math.ceil(points.length / maximum))
+  const slot = plot.innerWidth / Math.max(1, points.length)
 
   const labels: Array<{ x: number, label: string }> = []
-  for (let i = 0; i < points.length; i += stride)
-    labels.push({ x: plot.x(i), label: formatLabel(points[i]!.t) })
+  for (let i = 0; i < points.length; i += stride) {
+    const xPos = centered ? plot.box.left + (i + 0.5) * slot : plot.x(i)
+    labels.push({ x: xPos, label: formatLabel(points[i]!.t) })
+  }
 
   return labels
 }
 
 /** A short date for an axis: "14 Aug", or "Aug" at month grain. */
-export function shortDate(iso: string, grain: string): string {
+export function shortDate(iso: string, grain?: string): string {
+  if (typeof iso !== 'string' || !iso)
+    return ''
   const date = new Date(iso)
+  if (Number.isNaN(date.getTime()))
+    return iso
 
   if (grain === 'month')
     return new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(date)
@@ -215,8 +244,12 @@ export function shortDate(iso: string, grain: string): string {
 }
 
 /** The full date, for a tooltip, where there is room to be unambiguous. */
-export function longDate(iso: string, grain: string): string {
+export function longDate(iso: string, grain?: string): string {
+  if (typeof iso !== 'string' || !iso)
+    return ''
   const date = new Date(iso)
+  if (Number.isNaN(date.getTime()))
+    return iso
 
   if (grain === 'hour')
     return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(date)
@@ -262,25 +295,29 @@ export interface BarRect {
  * has to come from something other than hue.
  */
 export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): BarRect[] {
-  const series = result.series[seriesIndex]
-  if (!series)
+  const list = Array.isArray(result?.series) ? result.series : []
+  const series = list[seriesIndex]
+  if (!series || !Array.isArray(series.points))
     return []
 
   const count = series.points.length
   const slot = plot.innerWidth / Math.max(1, count)
   const width = Math.max(1, slot - 2)
-  const baseline = plot.box.top + plot.innerHeight
+  const baseline = plot.y(0)
 
   return series.points.map((point, index) => {
-    const y = plot.y(point.value)
+    const val = Number.isFinite(point.value) ? point.value : 0
+    const py = plot.y(val)
+    const top = Math.min(py, baseline)
+    const rawHeight = Math.abs(baseline - py)
     return {
       x: plot.box.left + index * slot + 1,
-      y,
+      y: top,
       width,
       // Never negative, and never zero-height for a non-zero value: a bar that
       // rounds away is a value the reader cannot see.
-      height: Math.max(point.value > 0 ? 1 : 0, baseline - y),
-      value: point.value,
+      height: val === 0 ? 0 : Math.max(1, rawHeight),
+      value: val,
       label: point.t,
     }
   })
@@ -301,18 +338,26 @@ export interface DonutSlice {
  * reader compares arc lengths rather than trying to judge angles at the centre.
  */
 export function donut(result: EngineResult, radius = 90, thickness = 28): DonutSlice[] {
-  const total = result.series.reduce((sum, series) => sum + series.total, 0)
+  const list = (Array.isArray(result?.series) ? result.series : []).filter(
+    series => Number.isFinite(series?.total) && series.total > 0,
+  )
+  const total = list.reduce((sum, series) => sum + series.total, 0)
   if (total <= 0)
     return []
 
-  const ordered = [...result.series].sort((a, b) => b.total - a.total)
-  const gap = 0.02
+  const ordered = list.slice().sort((a, b) => b.total - a.total)
+  const gap = ordered.length > 1 ? 0.02 : 0
 
   let start = -Math.PI / 2
   return ordered.map((series, index) => {
     const fraction = series.total / total
-    const end = start + fraction * Math.PI * 2
-    const path = arcPath(start + gap / 2, Math.max(start + gap / 2, end - gap / 2), radius, radius - thickness)
+    const span = fraction * Math.PI * 2
+    // Full-circle SVG arc from start to start is degenerate; clamp just under 2*PI.
+    const clampedSpan = ordered.length === 1 ? Math.PI * 1.9999 : span
+    const end = start + clampedSpan
+    const arcStart = start + gap / 2
+    const arcEnd = Math.max(arcStart + 0.001, end - gap / 2)
+    const path = arcPath(arcStart, arcEnd, radius, radius - thickness)
     const slice = {
       path,
       value: series.total,
@@ -355,5 +400,5 @@ function arcPath(start: number, end: number, outer: number, inner: number): stri
  * is a box that says the same thing twice.
  */
 export function needsLegend(result: EngineResult): boolean {
-  return result.series.length > 1
+  return Array.isArray(result?.series) && result.series.length > 1
 }

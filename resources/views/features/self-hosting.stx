@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -25,20 +26,20 @@ const breadcrumbs = [
 
 const sections = [
   {
-    "heading": "The whole application is public",
-    "body": "ReportsHQ is a Stacks application and the source is public, including the parts that enforce billing. What you run yourself is the same code, not a hobbled community edition with the useful half removed."
+    "heading": "There is no hosted collector to depend on",
+    "body": "ReportsHQ is a library installed directly inside your Stacks or Laravel application. Queries compile to SQL against your existing database connection, in process, with zero outbound network calls."
   },
   {
-    "heading": "Limits fall away because nothing enforces them",
-    "body": "Leave the billing keys unset and every tier limit stops applying. This is not generosity. There is no billing provider configured, so there is nothing to enforce a limit against, and pretending otherwise would just be a nag screen."
+    "heading": "Offline licence check that never blanks a report",
+    "body": "The licence key is validated locally against its format and never phones home. Leave it unset and every report still compiles, renders, and exports in full, with a quiet notice at the bottom of the page."
   },
   {
-    "heading": "What you take on",
-    "body": "Your own database, your own backups, your own mail server for scheduled delivery, and your own upgrades. That is the real cost of self-hosting anything, and it is worth stating plainly rather than letting somebody discover it the first time a report fails to send."
+    "heading": "Your data never leaves your perimeter",
+    "body": "Your database, your backups, your mail server for scheduled delivery, and your authentication middleware stay under your control. There are no external credentials to rotate and no second copy of production rows to govern."
   },
   {
-    "heading": "The same deployment path we use",
-    "body": "The hosted service runs the deploy path that ships in the repository, so the instructions are exercised continuously rather than written once and left to rot."
+    "heading": "Public source from top to bottom",
+    "body": "Both packages and the chart component bundle live in the same public repository, so you can inspect every compiled query, audit the allowlist, and upgrade on your own schedule."
   }
 ]
 </script>
@@ -62,12 +63,12 @@ const sections = [
       </div>
 
       <div class="mt-16 p-8 bg-panel border border-line rounded-2xl">
-        <h2 class="font-semibold text-xl tracking-tight">Or let us run it</h2>
+        <h2 class="font-semibold text-xl tracking-tight">Install it into your app today</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          The hosted plans exist so that backups, upgrades and the mail server are somebody else’s evening. The pricing page has the numbers.
+          Free for one installed application, with Hobby and Pro licences priced per installed app. The pricing page has the numbers.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/pricing" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          See pricing
         </StxLink>
       </div>
     </main>

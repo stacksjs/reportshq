@@ -64,13 +64,12 @@ const steps = raw.map((step: any, index: number) => {
     ofFirst: first === 0 ? '-' : `${Math.round((step.value / first) * 100)}%`,
     ofPrevious: previous === 0 ? '-' : `${Math.round((step.value / previous) * 100)}%`,
     dropped: index === 0 ? null : compact(Math.max(0, previous - step.value)),
-    color: seriesColor(index),
+    color: seriesColor(index, step.name),
   }
 })
 
 const empty = steps.length === 0 || first === 0
 const emptyMessage = 'No data in this range'
-const legend: Array<{ key: string, color: string, value?: string }> = []
 </script>
 
 <template>
@@ -83,7 +82,7 @@ const legend: Array<{ key: string, color: string, value?: string }> = []
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
         <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
-        <p class="text-subtle text-xs">Events that arrive later will appear here.</p>
+        <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">
@@ -110,24 +109,6 @@ const legend: Array<{ key: string, color: string, value?: string }> = []
       @endforeach
     </ol>
       </div>
-
-      @if (legend.length > 1)
-        {{-- Always present for two or more series: identity must never rest on
-             colour alone, and one adjacent pair in this palette sits in the
-             band where a legend is the condition of the palette being usable.
-             Text wears text tokens; the swatch carries the identity. --}}
-        <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
-          @foreach (legend as entry)
-            <li class="flex gap-2 items-center text-muted text-xs">
-              <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ entry.color }}"></span>
-              <span>{{ entry.key }}</span>
-              @if (entry.value)
-                <span class="text-subtle num">{{ entry.value }}</span>
-              @endif
-            </li>
-          @endforeach
-        </ul>
-      @endif
     @endif
   </figure>
 </template>

@@ -13,10 +13,16 @@
 // recomputes them from the TOKENS preflight in config/css.ts and fails
 // if this page has drifted.
 
+useSeoMeta({
+  title: 'Design tokens | ReportsHQ',
+  description: 'Internal visual token reference for ReportsHQ.',
+  robots: 'noindex, nofollow',
+})
+
 const surfaces = [
-  { name: 'canvas', token: '--bg', utility: 'bg-canvas', note: 'The page itself.' },
-  { name: 'panel', token: '--panel', utility: 'bg-panel', note: 'Cards, report blocks, tables.' },
-  { name: 'line', token: '--border', utility: 'border-line', note: 'Hairlines and dividers.' },
+  { name: 'canvas', token: '--bg', utility: 'bg-canvas', preview: 'bg-canvas border border-line', note: 'The page itself.' },
+  { name: 'panel', token: '--panel', utility: 'bg-panel', preview: 'bg-panel border border-line', note: 'Cards, report blocks, tables.' },
+  { name: 'line', token: '--border', utility: 'border-line', preview: 'bg-canvas border-2 border-line', note: 'Hairlines and dividers.' },
 ]
 
 const textTokens = [
@@ -27,9 +33,9 @@ const textTokens = [
 ]
 
 const statusTokens = [
-  { name: 'pos', token: '--pos', utility: 'text-pos', ratio: '4.85', note: 'A number that went up. Always with an arrow.' },
-  { name: 'neg', token: '--neg', utility: 'text-neg', ratio: '6.08', note: 'A number that went down. Always with an arrow.' },
-  { name: 'warn', token: '--warn', utility: 'text-warn', ratio: '4.86', note: 'Quota warnings, stale data.' },
+  { name: 'pos', token: '--pos', utility: 'text-pos', icon: 'i-hugeicons-arrow-up-right', sample: '+12.4%', ratio: '4.85', note: 'A number that went up. Always with an arrow.' },
+  { name: 'neg', token: '--neg', utility: 'text-neg', icon: 'i-hugeicons-arrow-down-right', sample: '-4.2%', ratio: '6.08', note: 'A number that went down. Always with an arrow.' },
+  { name: 'warn', token: '--warn', utility: 'text-warn', icon: 'i-hugeicons-alert-02', sample: 'Notice', ratio: '4.86', note: 'Unlicensed notices, stale data.' },
 ]
 
 const series = [1, 2, 3, 4, 5]
@@ -53,7 +59,7 @@ const series = [1, 2, 3, 4, 5]
         <div class="grid gap-4 sm:grid-cols-3">
           @foreach (surfaces as surface)
             <div class="p-5 bg-panel border border-line rounded-xl">
-              <div class="mb-4 h-16 bg-canvas border border-line rounded-lg"></div>
+              <div class="mb-4 h-16 {{ surface.preview }} rounded-lg"></div>
               <p class="font-medium font-mono text-sm">{{ surface.utility }}</p>
               <p class="mt-1 font-mono text-subtle text-xs">{{ surface.token }}</p>
               <p class="mt-2 text-muted text-sm">{{ surface.note }}</p>
@@ -90,8 +96,8 @@ const series = [1, 2, 3, 4, 5]
           @foreach (statusTokens as entry)
             <div class="p-5 bg-panel border border-line rounded-xl">
               <p class="flex gap-2 items-center text-2xl font-semibold {{ entry.utility }}">
-                <i class="h-5 w-5 i-hugeicons-arrow-up-right"></i>
-                <span class="num">12.4%</span>
+                <i class="h-5 w-5 {{ entry.icon }}"></i>
+                <span class="num">{{ entry.sample }}</span>
               </p>
               <p class="mt-3 font-mono text-subtle text-xs">{{ entry.utility }} &middot; {{ entry.token }}</p>
               <p class="mt-2 text-muted text-sm">{{ entry.note }}</p>

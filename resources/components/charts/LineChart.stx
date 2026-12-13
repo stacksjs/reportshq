@@ -48,25 +48,27 @@ const { result, title, variant, height } = withDefaults(
   { variant: 'line', height: DEFAULT_HEIGHT },
 )
 
+const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
 const box = { ...DEFAULT_BOX, height: height ?? DEFAULT_HEIGHT }
-const plot = plotArea(result, box)
-const gridlines = ticks(result, plot)
-const xLabels = timeLabels(result, plot, iso => shortDate(iso, result.grain))
-const empty = result.series.every((series: any) => series.points.every((point: any) => point.value === 0))
+const plot = plotArea(safeResult, box)
+const gridlines = ticks(safeResult, plot)
+const xLabels = timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain))
+const empty = safeResult.series.length === 0 || safeResult.series.every((series: any) => !Array.isArray(series.points) || series.points.every((point: any) => point.value === 0))
 
-const series = result.series.map((entry: any, index: number) => ({
+const series = safeResult.series.map((entry: any, index: number) => ({
   key: entry.key,
   color: seriesColor(index, entry.key),
   line: linePath(entry, plot),
   // Only a single series gets a fill. Two overlapping translucent areas read as
   // a third colour that means nothing.
-  fill: variant === 'area' && result.series.length === 1 ? areaPath(entry, plot) : '',
+  fill: variant === 'area' && safeResult.series.length === 1 ? areaPath(entry, plot) : '',
   total: compact(entry.total),
-  points: entry.points.map((point: any, i: number) => ({
+  singlePoint: Array.isArray(entry.points) && entry.points.length === 1,
+  points: (Array.isArray(entry.points) ? entry.points : []).map((point: any, i: number) => ({
     cx: plot.x(i),
     cy: plot.y(point.value),
     value: compact(point.value),
-    label: longDate(point.t, result.grain),
+    label: longDate(point.t, safeResult.grain),
   })),
 }))
 
@@ -84,7 +86,7 @@ const emptyMessage = 'No data in this range'
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
         <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
-        <p class="text-subtle text-xs">Events that arrive later will appear here.</p>
+        <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">
@@ -93,7 +95,6 @@ const emptyMessage = 'No data in this range'
       class="h-full w-full chart"
       role="img"
       aria-label="{{ title ?? 'Time series' }}"
-      preserveAspectRatio="none"
     >
       {{-- Gridlines sit under the data and never compete with it. --}}
       @foreach (gridlines as tick)
@@ -136,17 +137,22 @@ const emptyMessage = 'No data in this range'
           <circle
             cx="{{ point.cx }}" cy="{{ point.cy }}" r="9"
             fill="transparent"
+            tabindex="0"
+            role="img"
+            aria-label="{{ entry.key }} {{ point.label }}: {{ point.value }}"
             class="chart-hit"
             data-label="{{ point.label }}"
             data-series="{{ entry.key }}"
             data-value="{{ point.value }}"
-          />
+          >
+            <title>{{ entry.key }} ({{ point.label }}): {{ point.value }}</title>
+          </circle>
           <circle
             cx="{{ point.cx }}" cy="{{ point.cy }}" r="4"
             fill="{{ entry.color }}"
             stroke="var(--panel)"
             stroke-width="2"
-            class="chart-dot"
+            class="chart-dot {{ entry.singlePoint ? 'chart-dot-visible' : '' }}"
           />
         @endforeach
       @endforeach
@@ -183,7 +189,10 @@ const emptyMessage = 'No data in this range'
   pointer-events: none;
 }
 
-.chart-hit:hover + .chart-dot {
+.chart-dot-visible,
+.chart-hit:hover + .chart-dot,
+.chart-hit:focus + .chart-dot,
+.chart-hit:focus-visible + .chart-dot {
   opacity: 1;
 }
 

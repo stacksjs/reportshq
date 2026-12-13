@@ -8,7 +8,7 @@ export default {
     siteName: 'ReportsHQ',
     title: 'ReportsHQ - Reports without the busywork',
     description,
-    image: 'https://reportshq.org/og.png',
+    image: 'https://reportshq.org/images/og-image.png',
     favicon: '/favicon.svg',
     locale: 'en_US',
     type: 'website',

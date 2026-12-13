@@ -3,14 +3,14 @@
  *
  * Plain JavaScript, inlined into the page. A package that needs a build step to
  * make its own UI work is a package that fails differently in every application
- * it is installed into, and this is two hundred lines.
+ * it is installed into.
  *
  * ## On stx-standards rule 8, and why this file is outside it
  *
  * This file is full of document.getElementById and friends, and they stay.
  * Rule 8 governs vanilla DOM in *stx templates*, and this is not one. It is
  * not mounted in this app at all (AGENTS.md says so), and `build:charts`
- * copies it verbatim into packages/laravel/resources/js/builder.js,
+ * copies it into packages/laravel/resources/js/builder.js,
  * packages/stacks/resources/dist/builder.js and public/reportshq/builder.js,
  * where Charts/Assets.php inlines it into a Blade view. It runs in Laravel
  * applications that have no stx, no composables and no runtime to offer a
@@ -18,63 +18,82 @@
  * on plain JavaScript with no build step.
  *
  * Every call below still carries a `stx-strict-ignore-next-line` marker, so a
- * source sweep over resources/ reports this file clean rather than reporting
- * twenty-five findings that all resolve to the paragraph above. The markers
- * are documentation, not enforcement: the stx validator scans views, and this
- * is neither a view nor referenced by one, so it never reads this file.
- *
- * They do ship. `build:charts` copies this file verbatim into both packages,
- * and Charts/Assets.php inlines it, so these comments reach Laravel and Stacks
- * applications where the convention they name does not exist. That cost is
- * accepted deliberately in exchange for a sweep that stays at zero and an
- * exemption that is visible at each call site rather than only in this header.
- * If the inlined payload ever matters, strip comments at the copy step rather
- * than removing the markers here.
- *
- * Every rule below was learned from the hosted builder, several of them the
- * expensive way, and they are written here rather than rediscovered:
- *
- * - **Adding a block is wired outside the grid guard.** An empty report renders
- *   no grid at all, and while this listener lived inside the arranging script
- *   every button in the palette did nothing, silently, on exactly the report
- *   somebody had just created.
- * - **`setPointerCapture` is guarded.** It throws for any pointer the browser
- *   does not consider active, and it runs before the move listeners are
- *   attached, so an exception means the block simply never moves and nothing
- *   says why.
- * - **Selection is suppressed during a drag.** A pointer dragged across a grid
- *   full of text selects it, which leaves a blue smear and makes a working drag
- *   look broken.
- * - **The server's layout wins.** The client packs optimistically so the drag
- *   feels immediate; the response carries the canonical positions and they are
- *   applied over the top.
+ * source sweep over resources/ reports this file clean.
  */
 (() => {
   // stx-strict-ignore-next-line document.querySelector
   const root = document.querySelector('.rhq-builder')
   if (!root) return
 
-  /*
-   * What the panel may offer.
-   *
-   * From the root's own attribute when the page puts it there, and from the
-   * script tag the Laravel package has always used otherwise. stx does not
-   * interpolate inside a script block at all, in either the escaped or the raw
-   * form, so a Stacks page cannot write the JSON there: it emits the braces
-   * literally and this dies parsing them.
-   */
-  // stx-strict-ignore-next-line document.getElementById
-  const choicesNode = document.getElementById('rhq-choices')
-  const choices = JSON.parse(root.dataset.choices || (choicesNode ? choicesNode.textContent : '{}'))
+  function parseJson(raw, fallback) {
+    if (!raw || typeof raw !== 'string') return fallback
+    try { return JSON.parse(raw) }
+    catch { return fallback }
+  }
 
   /*
-   * Where to post, and how to prove it is us.
-   *
-   * Read from the root element when the page says, and inferred the way the
-   * Laravel package has always inferred it otherwise. One script serves both
-   * packages: a second copy is a second set of rules about what a drag meant,
-   * and the two would agree right up until somebody fixed a bug in one.
+   * Normalize choices from both Laravel and Stacks schemas into one shape:
+   * - Laravel: { models: [{ key, label, measures: [{ key, label }], dimensions }], dimensions, grains }
+   * - Stacks:  { models: [{ key, measures: string[], dimensions: string[], time: string[] }], grains }
    */
+  function normalizeChoices(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {}
+    const rawModels = Array.isArray(src.models) ? src.models : []
+    const models = rawModels.map((model) => {
+      const mKey = String(model.key || '')
+      const mLabel = String(model.label || mKey)
+      const measures = (Array.isArray(model.measures) ? model.measures : []).map((entry) => {
+        if (typeof entry === 'string') return { key: entry, label: entry }
+        return { key: String(entry.key || ''), label: String(entry.label || entry.key || '') }
+      })
+      return { key: mKey, label: mLabel, measures }
+    })
+
+    const dimensions = []
+    if (Array.isArray(src.dimensions)) {
+      src.dimensions.forEach((entry) => {
+        if (!entry || typeof entry !== 'object') return
+        dimensions.push({
+          model: String(entry.model || ''),
+          key: String(entry.key || ''),
+          label: String(entry.label || entry.key || ''),
+          type: String(entry.type || 'string'),
+        })
+      })
+    }
+    else {
+      rawModels.forEach((model) => {
+        const mKey = String(model.key || '')
+        const seen = new Set()
+        ;(Array.isArray(model.time) ? model.time : []).forEach((tKey) => {
+          const key = String(tKey)
+          seen.add(key)
+          dimensions.push({ model: mKey, key, label: mKey + ': ' + key, type: 'date' })
+        })
+        ;(Array.isArray(model.dimensions) ? model.dimensions : []).forEach((dEntry) => {
+          const key = typeof dEntry === 'string' ? dEntry : String(dEntry.key || '')
+          if (!key || seen.has(key)) return
+          dimensions.push({
+            model: mKey,
+            key,
+            label: typeof dEntry === 'string' ? mKey + ': ' + key : String(dEntry.label || key),
+            type: typeof dEntry === 'string' ? 'string' : String(dEntry.type || 'string'),
+          })
+        })
+      })
+    }
+
+    const grains = Array.isArray(src.grains) && src.grains.length
+      ? src.grains.map(String)
+      : ['hour', 'day', 'week', 'month']
+
+    return { models, dimensions, grains }
+  }
+
+  // stx-strict-ignore-next-line document.getElementById
+  const choicesNode = document.getElementById('rhq-choices')
+  const choices = normalizeChoices(parseJson(root.dataset.choices || (choicesNode ? choicesNode.textContent : '{}'), {}))
+
   // stx-strict-ignore-next-line window.location
   const base = root.dataset.endpoint || window.location.pathname.replace(/\/edit\/?$/, '')
   // stx-strict-ignore-next-line document.getElementById
@@ -107,15 +126,19 @@
   // stx-strict-ignore-next-line document.querySelector
   Array.prototype.forEach.call(document.querySelectorAll('.rhq-add'), (button) => {
     button.addEventListener('click', () => {
+      if (button.disabled) return
+      button.disabled = true
       say('Adding')
 
       post('/blocks', { kind: button.dataset.kind }).then((response) => {
-        // A reload rather than an optimistic insert: the new block has to be
-        // rendered by the engine anyway, and the server already knows how.
         // stx-strict-ignore-next-line window.location
-        if (response.ok) window.location.reload()
-        else say('Could not add that')
-      }).catch(() => { say('Could not add that') })
+        if (response.ok) { window.location.reload(); return }
+        button.disabled = false
+        say('Could not add that')
+      }).catch(() => {
+        button.disabled = false
+        say('Could not add that')
+      })
     })
   })
 
@@ -123,12 +146,18 @@
   const publish = document.getElementById('rhq-publish')
   if (publish) {
     publish.addEventListener('click', () => {
+      if (publish.disabled) return
+      publish.disabled = true
       say('Publishing')
 
       post('/publish', {}).then((response) => {
         say(response.ok ? 'Published' : 'Could not publish')
         if (response.ok && drafted) drafted.hidden = true
-      }).catch(() => { say('Could not publish') })
+      }).catch(() => {
+        say('Could not publish')
+      }).finally(() => {
+        publish.disabled = false
+      })
     })
   }
 
@@ -139,13 +168,17 @@
   if (!grid) return
 
   const COLUMNS = 12
+  const MAX_H = 100
   const ROW = 56
   const GAP = 12
 
-  // Below the breakpoint there is no twelve column grid to drag against: the
-  // blocks stack. Selecting still works so the panel is reachable; only the
-  // dragging is off.
-  const arrangeable = window.matchMedia('(min-width: 1024px)').matches
+  // stx-strict-ignore-next-line window.matchMedia
+  const desktopQuery = window.matchMedia('(min-width: 1024px)')
+  let arrangeable = desktopQuery.matches
+  if (desktopQuery.addEventListener) {
+    desktopQuery.addEventListener('change', (event) => { arrangeable = event.matches })
+  }
+
   let selected = null
   let pending = null
 
@@ -159,6 +192,7 @@
     tile.dataset.w = String(w)
     tile.dataset.h = String(h)
     tile.style.setProperty('--x', String(x + 1))
+    tile.style.setProperty('--y', String(y + 1))
     tile.style.setProperty('--w', String(w))
     tile.style.setProperty('--h', String(h))
     tile.setAttribute('aria-label', (tile.getAttribute('aria-label') || '')
@@ -166,14 +200,20 @@
   }
 
   function layout() {
-    return tiles().map((tile) => {
-      return {
-        id: Number(tile.dataset.id),
-        x: Number(tile.dataset.x),
-        y: Number(tile.dataset.y),
-        w: Number(tile.dataset.w),
-        h: Number(tile.dataset.h),
-      }
+    return tiles().map((tile) => ({
+      id: Number(tile.dataset.id),
+      x: Number(tile.dataset.x),
+      y: Number(tile.dataset.y),
+      w: Number(tile.dataset.w),
+      h: Number(tile.dataset.h),
+    }))
+  }
+
+  function applyLayout(blocks) {
+    if (!Array.isArray(blocks)) return
+    blocks.forEach((block) => {
+      const tile = grid.querySelector('.rhq-tile[data-id="' + block.id + '"]')
+      if (tile) place(tile, block.x, block.y, block.w, block.h)
     })
   }
 
@@ -181,7 +221,11 @@
     return (grid.clientWidth - GAP * (COLUMNS - 1)) / COLUMNS
   }
 
-  /* The same packing the server does, for the preview only. */
+  function overlaps(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+  }
+
+  /* Mirrors server-side jump-based packing so preview matches canonical state. */
   function pack(movedId) {
     const blocks = layout()
 
@@ -194,49 +238,66 @@
     const placed = []
 
     blocks.forEach((block) => {
-      function hits(y) {
-        return placed.some((other) => {
-          return !(block.x + block.w <= other.x || other.x + other.w <= block.x
-            || y + block.h <= other.y || other.y + other.h <= y)
+      const isMoved = block.id === movedId
+
+      if (!isMoved) {
+        let ceiling = 0
+        placed.forEach((other) => {
+          if (block.x < other.x + other.w && block.x + block.w > other.x && other.y + other.h <= block.y) {
+            ceiling = Math.max(ceiling, other.y + other.h)
+          }
         })
+        block.y = ceiling
       }
 
-      while (block.y > 0 && !hits(block.y - 1)) block.y--
-      while (hits(block.y)) block.y++
+      let shifted = true
+      while (shifted) {
+        shifted = false
+        placed.forEach((other) => {
+          if (overlaps(block, other)) {
+            block.y = other.y + other.h
+            shifted = true
+          }
+        })
+      }
 
       placed.push(block)
     })
 
-    placed.forEach((block) => {
-      const tile = grid.querySelector('.rhq-tile[data-id="' + block.id + '"]')
-      if (tile) place(tile, block.x, block.y, block.w, block.h)
-    })
+    applyLayout(placed)
   }
 
-  function save(movedId) {
+  function save(movedId, rollbackSnapshot) {
     say('Saving')
     clearTimeout(pending)
 
-    // Debounced: a drag ends in one commit, and dropping three blocks quickly
-    // should not be three round trips racing each other.
     pending = setTimeout(() => {
-      post('/layout', { layout: layout(), moved: movedId })
-        .then((response) => { return response.ok ? response.json() : null })
+      const snapshot = layout()
+      post('/layout', { layout: snapshot, blocks: snapshot, moved: movedId })
+        .then((response) => (response.ok ? response.json() : null))
         .then((payload) => {
-          if (!payload) { say('Could not save'); return }
+          const canonical = payload && (Array.isArray(payload.layout) ? payload.layout : (Array.isArray(payload.blocks) ? payload.blocks : null))
+          if (!canonical) {
+            if (rollbackSnapshot) applyLayout(rollbackSnapshot)
+            say('Could not save')
+            return
+          }
 
-          // The server's answer over the top of ours. If the two packed
-          // differently, this is where it is resolved rather than stored.
-          payload.layout.forEach((block) => {
-            const tile = grid.querySelector('.rhq-tile[data-id="' + block.id + '"]')
-            if (tile) place(tile, block.x, block.y, block.w, block.h)
-          })
-
+          applyLayout(canonical)
           say('Saved')
           if (drafted) drafted.hidden = false
         })
-        .catch(() => { say('Could not save') })
+        .catch(() => {
+          if (rollbackSnapshot) applyLayout(rollbackSnapshot)
+          say('Could not save')
+        })
     }, 220)
+  }
+
+  function deselect() {
+    if (panel) panel.hidden = true
+    tiles().forEach((tile) => { tile.classList.remove('is-selected') })
+    selected = null
   }
 
   function select(tile) {
@@ -250,30 +311,41 @@
     if (tile) select(tile)
   })
 
+  // Support inline `.rhq-remove` buttons rendered on tiles (Stacks builder).
+  grid.addEventListener('click', (event) => {
+    const btn = event.target.closest ? event.target.closest('.rhq-remove') : null
+    if (!btn) return
+    event.stopPropagation()
+    const tile = btn.closest('.rhq-tile')
+    if (tile) confirmRemove(Number(tile.dataset.id))
+  })
+
   grid.addEventListener('pointerdown', (event) => {
+    // Only primary mouse button or touch/pen starts a drag.
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (event.target.closest && event.target.closest('.rhq-remove')) return
+
     const tile = event.target.closest ? event.target.closest('.rhq-tile') : null
     if (!tile) return
 
     select(tile)
     if (!arrangeable) return
 
-    const resizing = event.target.classList && event.target.classList.contains('rhq-resize')
+    const resizing = Boolean(event.target.closest && event.target.closest('.rhq-resize'))
     const startX = event.clientX
     const startY = event.clientY
     const originX = Number(tile.dataset.x)
     const originY = Number(tile.dataset.y)
     const originW = Number(tile.dataset.w)
     const originH = Number(tile.dataset.h)
+    const beforeDrag = layout()
     const unit = cellWidth()
     const id = Number(tile.dataset.id)
 
-    // Best effort. Capture keeps a fast drag that outruns the tile from
-    // dropping the gesture, and it throws for any pointer the browser does not
-    // consider active. An exception here happens before the listeners below are
-    // attached, so the block would simply not move and nothing would say why.
-    try { tile.setPointerCapture(event.pointerId) } catch (error) { /* not fatal */ }
+    try { tile.setPointerCapture(event.pointerId) } catch { /* not fatal */ }
 
     tile.classList.add('is-dragging')
+    tile.setAttribute('data-dragging', 'true')
     grid.classList.add('is-arranging')
 
     function move(moveEvent) {
@@ -281,32 +353,40 @@
       const dy = Math.round((moveEvent.clientY - startY) / (ROW + GAP))
 
       if (resizing) {
-        place(tile, originX, originY, Math.max(1, Math.min(COLUMNS - originX, originW + dx)), Math.max(1, originH + dy))
-      } else {
-        place(tile, Math.max(0, Math.min(COLUMNS - originW, originX + dx)), Math.max(0, originY + dy), originW, originH)
+        place(
+          tile,
+          originX,
+          originY,
+          Math.max(1, Math.min(COLUMNS - originX, originW + dx)),
+          Math.max(1, Math.min(MAX_H, originH + dy)),
+        )
+      }
+      else {
+        place(
+          tile,
+          Math.max(0, Math.min(COLUMNS - originW, originX + dx)),
+          Math.max(0, originY + dy),
+          originW,
+          originH,
+        )
       }
 
-      // Push the others out of the way as it moves rather than at the drop.
-      // Seeing where a block will land while still holding it is the whole
-      // difference between arranging a grid and guessing at one.
       pack(id)
     }
 
     function end() {
-      try { tile.releasePointerCapture(event.pointerId) } catch (error) { /* not fatal */ }
+      try { tile.releasePointerCapture(event.pointerId) } catch { /* not fatal */ }
 
       tile.classList.remove('is-dragging')
+      tile.removeAttribute('data-dragging')
       grid.classList.remove('is-arranging')
       tile.removeEventListener('pointermove', move)
       tile.removeEventListener('pointerup', end)
       tile.removeEventListener('pointercancel', end)
 
-      // Nothing moved, so nothing is written. Otherwise every click on a block
-      // costs a request and marks the report as having unpublished changes for
-      // the crime of being looked at.
       if (Number(tile.dataset.x) !== originX || Number(tile.dataset.y) !== originY
         || Number(tile.dataset.w) !== originW || Number(tile.dataset.h) !== originH) {
-        save(id)
+        save(id, beforeDrag)
       }
     }
 
@@ -315,33 +395,54 @@
     tile.addEventListener('pointercancel', end)
   })
 
-  // Keyboard equivalents, because a grid that can only be arranged by dragging
-  // cannot be arranged at all by somebody who does not use a mouse.
+  // Keyboard equivalents: arrows move, Shift+arrows resize, Escape closes, Delete removes.
   // stx-strict-ignore-next-line document.addEventListener
   document.addEventListener('keydown', (event) => {
     if (!selected) return
 
     const tag = event.target && event.target.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      if (event.key === 'Escape') deselect()
+      return
+    }
+
+    if (event.key === 'Escape') {
+      deselect()
+      return
+    }
 
     const x = Number(selected.dataset.x)
     const y = Number(selected.dataset.y)
     const w = Number(selected.dataset.w)
     const h = Number(selected.dataset.h)
     const id = Number(selected.dataset.id)
-    const handled = true
+    const beforeKey = layout()
+    let handled = true
 
-    if (event.key === 'ArrowLeft') place(selected, Math.max(0, x - 1), y, w, h)
-    else if (event.key === 'ArrowRight') place(selected, Math.min(COLUMNS - w, x + 1), y, w, h)
-    else if (event.key === 'ArrowUp') place(selected, x, Math.max(0, y - 1), w, h)
-    else if (event.key === 'ArrowDown') place(selected, x, y + 1, w, h)
-    else if (event.key === 'Delete' || event.key === 'Backspace') { remove(id); return }
-    else handled = false
+    if (event.shiftKey) {
+      if (event.key === 'ArrowLeft') place(selected, x, y, Math.max(1, w - 1), h)
+      else if (event.key === 'ArrowRight') place(selected, x, y, Math.min(COLUMNS - x, w + 1), h)
+      else if (event.key === 'ArrowUp') place(selected, x, y, w, Math.max(1, h - 1))
+      else if (event.key === 'ArrowDown') place(selected, x, y, w, Math.min(MAX_H, h + 1))
+      else handled = false
+    }
+    else {
+      if (event.key === 'ArrowLeft') place(selected, Math.max(0, x - 1), y, w, h)
+      else if (event.key === 'ArrowRight') place(selected, Math.min(COLUMNS - w, x + 1), y, w, h)
+      else if (event.key === 'ArrowUp') place(selected, x, Math.max(0, y - 1), w, h)
+      else if (event.key === 'ArrowDown') place(selected, x, y + 1, w, h)
+      else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault()
+        confirmRemove(id)
+        return
+      }
+      else handled = false
+    }
 
     if (handled) {
       event.preventDefault()
       pack(id)
-      save(id)
+      save(id, beforeKey)
     }
   })
 
@@ -366,16 +467,15 @@
   // stx-strict-ignore-next-line document.querySelector
   const query = document.querySelector('.rhq-query')
 
-  function option(select, value, label) {
+  function option(selectEl, value, label) {
+    if (!selectEl) return
     // stx-strict-ignore-next-line document.createElement
     const element = document.createElement('option')
     element.value = value
     element.textContent = label
-    select.appendChild(element)
+    selectEl.appendChild(element)
   }
 
-  // Filled from the registry, so the panel cannot offer a field a query would
-  // then be refused for using.
   choices.models.forEach((model) => {
     model.measures.forEach((entry) => {
       option(measure, model.key + '::' + entry.key, model.label + ': ' + entry.label)
@@ -403,16 +503,38 @@
     if (query) query.hidden = isNote
     if (bodyField) bodyField.hidden = !isNote
 
-    const stored = tile.dataset.query ? JSON.parse(tile.dataset.query) : {}
-    const heading = tile.querySelector('.rhq-title')
+    const stored = parseJson(tile.dataset.query, {})
+    const heading = tile.querySelector('.rhq-title, figcaption')
 
-    title.value = heading ? heading.textContent.trim() : ''
-    if (body) body.value = (tile.querySelector('.rhq-note p') || {}).textContent || ''
+    if (title) {
+      title.value = tile.dataset.title !== undefined
+        ? tile.dataset.title
+        : (heading ? heading.textContent.trim() : '')
+    }
+    if (body) {
+      body.value = tile.dataset.body !== undefined
+        ? tile.dataset.body
+        : ((tile.querySelector('.rhq-note p') || {}).textContent || '')
+    }
 
-    measure.value = stored.model && stored.measure ? stored.model + '::' + stored.measure : measure.options[0] ? measure.options[0].value : ''
-    dimension.value = stored.dimension ? stored.dimension.model + '::' + stored.dimension.key : ''
-    time.value = stored.time ? stored.time.model + '::' + stored.time.key : ''
-    grain.value = stored.grain || 'day'
+    if (measure) {
+      measure.value = stored.model && stored.measure
+        ? stored.model + '::' + stored.measure
+        : (measure.options[0] ? measure.options[0].value : '')
+    }
+    if (dimension) {
+      const dimModel = stored.dimension && (stored.dimension.model || stored.model)
+      dimension.value = stored.dimension && dimModel && stored.dimension.key
+        ? dimModel + '::' + stored.dimension.key
+        : ''
+    }
+    if (time) {
+      const timeModel = stored.time && (stored.time.model || stored.model)
+      time.value = stored.time && timeModel && stored.time.key
+        ? timeModel + '::' + stored.time.key
+        : ''
+    }
+    if (grain) grain.value = stored.grain || 'day'
   }
 
   function split(value) {
@@ -424,23 +546,27 @@
   function saveBlock() {
     if (!selected) return
 
-    const measured = split(measure.value)
+    const stored = parseJson(selected.dataset.query, {})
+    const measured = measure ? split(measure.value) : null
+
+    // Preserve existing filters, date range, limit, and compare flags not edited in this panel.
+    const nextQuery = selected.dataset.kind === 'note'
+      ? null
+      : Object.assign({}, stored, {
+          model: measured ? measured.model : null,
+          measure: measured ? measured.key : null,
+          dimension: dimension ? split(dimension.value) : null,
+          time: time ? split(time.value) : null,
+          grain: time && time.value && grain ? grain.value : null,
+        })
 
     say('Saving')
 
     post('/blocks/' + selected.dataset.id, {
-      title: title.value,
-      body: body ? body.value : null,
-      query: selected.dataset.kind === 'note' ? null : {
-        model: measured ? measured.model : null,
-        measure: measured ? measured.key : null,
-        dimension: split(dimension.value),
-        time: split(time.value),
-        grain: time.value ? grain.value : null,
-      },
+      title: title ? title.value : undefined,
+      body: body ? body.value : undefined,
+      query: nextQuery,
     }).then((response) => {
-      // A reload rather than a patch: the block has to be recomputed and
-      // redrawn by the engine, and the server already knows how.
       // stx-strict-ignore-next-line window.location
       if (response.ok) window.location.reload()
       else say('Could not save')
@@ -451,6 +577,13 @@
     if (!field) return
     field.addEventListener('change', saveBlock)
   })
+
+  function confirmRemove(id) {
+    // stx-strict-ignore-next-line window.confirm
+    if (typeof window.confirm === 'function' && !window.confirm('Remove this block from the report?'))
+      return
+    remove(id)
+  }
 
   function remove(id) {
     say('Removing')
@@ -466,17 +599,13 @@
   const removeButton = document.getElementById('rhq-remove')
   if (removeButton) {
     removeButton.addEventListener('click', () => {
-      if (selected) remove(Number(selected.dataset.id))
+      if (selected) confirmRemove(Number(selected.dataset.id))
     })
   }
 
   // stx-strict-ignore-next-line document.getElementById
   const close = document.getElementById('rhq-close')
   if (close) {
-    close.addEventListener('click', () => {
-      panel.hidden = true
-      tiles().forEach((tile) => { tile.classList.remove('is-selected') })
-      selected = null
-    })
+    close.addEventListener('click', deselect)
   }
 })()

@@ -94,7 +94,7 @@ export const PAGES: MarketingPage[] = [
     slug: 'self-hosting',
     group: 'features',
     title: 'Running it yourself',
-    description: 'A Stacks application with public source. Run it on your own machines and every tier limit falls away, because there is nothing left to enforce them against.',
+    description: 'Installed directly inside your Stacks or Laravel application with public source, zero outbound calls, and an offline licence check that never blanks a report.',
     icon: 'i-hugeicons-server-stack-01',
   },
 
@@ -110,7 +110,7 @@ export const PAGES: MarketingPage[] = [
     slug: 'saas-users',
     group: 'use-cases',
     title: 'SaaS user reporting',
-    description: 'Signups, activation and the steps between them. Funnels keep whole people when data is sampled, so a conversion rate still means what it says.',
+    description: 'Signups, active subscriptions, and churn straight from your User and Subscription tables, reading live state rather than guessing from event streams.',
     icon: 'i-hugeicons-user-group',
   },
   {
@@ -124,7 +124,7 @@ export const PAGES: MarketingPage[] = [
     slug: 'agencies',
     group: 'use-cases',
     title: 'Reporting for agencies',
-    description: 'A project per client, a share link per stakeholder, and a scheduled email that arrives before the meeting rather than being assembled during it.',
+    description: 'One package per client application, a revocable share link per stakeholder, and a scheduled email that arrives before the meeting rather than being assembled during it.',
     icon: 'i-hugeicons-briefcase-01',
   },
 

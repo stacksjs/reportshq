@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -71,13 +72,12 @@ const shotCaption = 'The builder, with a block palette and resize corners on eve
       </div>
 
       <div class="mt-16 p-8 bg-panel border border-line rounded-2xl">
-        <h2 class="font-semibold text-xl tracking-tight">Try it on your own events</h2>
+        <h2 class="font-semibold text-xl tracking-tight">Try it on your own tables</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          The free plan carries a real month of a small project's events, and the builder is the
-          same one on every tier.
+          The free tier covers one installed application with the exact same builder, compiler, and chart components as every paid licence.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Read the docs
         </StxLink>
       </div>
     </main>

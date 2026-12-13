@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -74,12 +75,12 @@ const sections = [
            own `rounded-panel` are single-class selectors of equal specificity,
            so without it the winner is whichever crosswind emits later. --}}
       <Card padding="lg" className="mt-16 !rounded-2xl">
-        <h2 class="font-semibold text-xl tracking-tight">One project per client</h2>
+        <h2 class="font-semibold text-xl tracking-tight">One install per client application</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          The paid tiers carry enough projects and share links for a small book of clients. The pricing page has the counts.
+          Paid licences cover multiple installed applications with share links and scheduled delivery included. The pricing page has the counts.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/pricing" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          See pricing
         </StxLink>
       </Card>
     </main>

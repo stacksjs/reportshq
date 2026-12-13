@@ -238,7 +238,7 @@ async function handleSignOut(): Promise<void> {
     <main class="mx-auto px-6 py-10 max-w-2xl">
       {{-- The server is the only side that can see the HttpOnly session cookie,
            so it decides here. A visitor it could not identify is shown a way in
-           rather than a page of empty fields — and the panel below is never
+           rather than a page of empty fields, and the panel below is never
            rendered for them, so nothing dereferences a null user. --}}
       @if (user)
         <h1 class="font-semibold text-2xl tracking-tight">Account</h1>

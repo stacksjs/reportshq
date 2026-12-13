@@ -10,11 +10,11 @@
    its container resolves to zero without a width: correct paths, nothing
    visible. Both are stated here rather than discovered again. */
 .rhq-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; grid-auto-rows: 56px; margin-top: 2rem; }
-.rhq-cell { grid-column: var(--x) / span var(--w); grid-row: span var(--h);
+.rhq-cell { grid-column: var(--x) / span var(--w); grid-row: var(--y, auto) / span var(--h);
   background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12));
   border-radius: 12px; padding: 1rem; min-height: 6rem; }
 stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
-stacks-table-chart, stacks-funnel-chart, stacks-text-block { display: block; height: 100%; }
+stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block { display: block; height: 100%; }
 
 /* The components lay themselves out with utility classes the host page may not
    generate: Crosswind extracts utilities from rendered HTML, and these elements
@@ -24,19 +24,19 @@ stacks-table-chart, stacks-funnel-chart, stacks-text-block { display: block; hei
 stacks-big-number > div, stacks-text-block > div { display: flex; flex-direction: column; justify-content: center; height: 100%; }
 stacks-big-number p, stacks-text-block p { margin: 0; }
 stacks-big-number p + p { margin-top: 0.35rem; }
-stacks-big-number .num { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
+stacks-big-number .rhq-big-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
 stacks-big-number .text-muted, stacks-text-block .text-muted { font-size: 0.8rem; color: var(--text-3, #6b7180); }
 stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
-stacks-funnel-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
+stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
 
 /* The chain that makes `height: 100%` mean anything. A percentage height
    resolves against a parent with a definite height, so without these the
    component's own wrapper is auto-height, the SVG falls back to its natural
    size, and a wide cell renders a donut taller than the card holding it. */
 stacks-bar-chart > div, stacks-line-chart > div, stacks-donut-chart > div,
-stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+stacks-funnel-chart > div, stacks-table-chart > div, stacks-heatmap-chart > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .rhq-cell { overflow: hidden; min-width: 0; }
-@media (max-width: 720px) { .rhq-cell { grid-column: 1 / -1; } }
+@media (max-width: 720px) { .rhq-cell { grid-column: 1 / -1; grid-row: auto / span var(--h); } }
 
 /*
  * The builder.
@@ -55,7 +55,7 @@ stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 
   border-radius: 999px; background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12)); color: var(--text-3, #6b7180); }
 
 .rhq-publish { padding: .5rem .9rem; font-size: .85rem; font-weight: 500; border-radius: .55rem;
-  background: var(--accent, #3a4fd0); color: #fff; border: 0; cursor: pointer; }
+  background: var(--accent, #3a4fd0); color: var(--accent-ink, #fff); border: 0; cursor: pointer; }
 .rhq-publish:active { transform: translateY(1px); }
 
 .rhq-palette { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
@@ -69,7 +69,8 @@ stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 
    what the drag actually binds, and the corner says where resize lives. */
 .rhq-grid-edit .rhq-tile { position: relative; cursor: grab; }
 .rhq-grid-edit .rhq-tile:focus-visible { outline: 2px solid var(--accent, #3a4fd0); outline-offset: 2px; }
-.rhq-grid-edit .rhq-tile[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: 0 12px 32px rgba(20,22,28,.14); }
+.rhq-grid-edit .rhq-tile[data-dragging],
+.rhq-grid-edit .rhq-tile.is-dragging { cursor: grabbing; z-index: 2; box-shadow: 0 12px 32px rgba(20,22,28,.14); }
 
 .rhq-resize { position: absolute; right: .3rem; bottom: .3rem; width: 1rem; height: 1rem; padding: 0;
   border: 0; background: transparent; cursor: nwse-resize; opacity: .45; }

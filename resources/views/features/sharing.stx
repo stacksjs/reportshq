@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -26,7 +27,7 @@ const breadcrumbs = [
 const sections = [
   {
     "heading": "A link, not an account",
-    "body": "A share link shows one published report and nothing around it. No navigation into the rest of your project, no sign-in wall, no account for the recipient to forget the password to. The people who most need to see a number are usually the least willing to create a login for it."
+    "body": "A share link shows one published report and nothing around it. No navigation into the rest of your application, no sign-in wall, no account for the recipient to forget the password to. The people who most need to see a number are usually the least willing to create a login for it."
   },
   {
     "heading": "Revoking actually revokes",
@@ -69,10 +70,10 @@ const shotCaption = 'A published report as somebody with no account sees it. Sam
       <div class="mt-16 p-8 bg-panel border border-line rounded-2xl">
         <h2 class="font-semibold text-xl tracking-tight">Share a report this afternoon</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          Every plan includes share links. The free plan carries one, which is enough to find out whether the person you are sending it to actually opens it.
+          Publish a report and mint a revocable link on your own domain, with no separate analytics accounts to manage.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Read the docs
         </StxLink>
       </div>
     </main>

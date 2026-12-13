@@ -1,4 +1,5 @@
-@scope (stacks-bar-chart){.chart-bar{transition:opacity 0.12s ease}.chart-bar:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-bar{transition:none}}}@scope (stacks-donut-chart){.donut-total{font-family:var(--mono);font-size:20px;font-weight:600;fill:var(--text)}.donut-caption{font-size:11px;fill:var(--text-3)}.chart-slice{transition:opacity 0.12s ease}.chart-slice:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-slice{transition:none}}}@scope (stacks-heatmap-chart){.heat-cell{transition:outline-color 0.12s ease;outline:2px solid transparent}.heat-cell:hover{outline-color:var(--accent)}@media (prefers-reduced-motion:reduce){.heat-cell{transition:none}}}@scope (stacks-line-chart){.chart-dot{opacity:0;transition:opacity 0.12s ease;pointer-events:none}.chart-hit:hover + .chart-dot{opacity:1}@media (prefers-reduced-motion:reduce){.chart-dot{transition:none}}}
+@scope (stacks-bar-chart){.chart-bar{transition:opacity 0.12s ease}.chart-bar:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-bar{transition:none}}}@scope (stacks-donut-chart){.donut-total{font-family:var(--mono);font-size:20px;font-weight:600;fill:var(--text)}.donut-caption{font-size:11px;fill:var(--text-3)}.chart-slice{transition:opacity 0.12s ease}.chart-slice:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-slice{transition:none}}}@scope (stacks-heatmap-chart){.heat-cell{transition:outline-color 0.12s ease;outline:2px solid transparent}.heat-cell:hover{outline-color:var(--accent)}@media (prefers-reduced-motion:reduce){.heat-cell{transition:none}}}@scope (stacks-line-chart){.chart-dot{opacity:0;transition:opacity 0.12s ease;pointer-events:none}.chart-dot-visible,.chart-hit:hover + .chart-dot,.chart-hit:focus + .chart-dot,.chart-hit:focus-visible + .chart-dot{opacity:1}@media (prefers-reduced-motion:reduce){.chart-dot{transition:none}}}
+
 /*
  * The chart components' own styles.
  *
@@ -204,17 +205,22 @@ stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; m
  */
 :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
     stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+  & .h-2\.5 { height: .625rem; }
   & .h-4 { height: 1rem; }
   & .h-5 { height: 1.25rem; }
   & .h-6 { height: 1.5rem; }
+  & .w-2\.5 { width: .625rem; }
   & .w-4 { width: 1rem; }
   & .w-5 { width: 1.25rem; }
   & .w-6 { width: 1.5rem; }
+  & .w-24 { width: 6rem; }
   & .gap-0\.5 { gap: .125rem; }
   & .gap-1 { gap: .25rem; }
   & .gap-2 { gap: .5rem; }
   & .gap-3 { gap: .75rem; }
+  & .pt-3 { padding-top: .75rem; }
   & .border { border: 1px solid var(--rhq-line); }
+  & .border-t { border-top: 1px solid var(--rhq-line); }
   & .border-line { border-color: var(--rhq-line); }
   & .rounded-sm { border-radius: .25rem; }
   & .rounded-full { border-radius: 9999px; }
@@ -222,9 +228,18 @@ stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; m
   & .min-h-0 { min-height: 0; }
   & .shrink-0 { flex-shrink: 0; }
   & .justify-end { justify-content: flex-end; }
+  & .justify-between { justify-content: space-between; }
   & .items-center { align-items: center; }
   & .text-center { text-align: center; }
+  & .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .mt-1 { margin-top: .25rem; }
+
+  /* Axis tick labels inside SVG charts. */
+  & .chart-tick {
+    fill: var(--rhq-subtle);
+    font-size: 11px;
+    font-family: inherit;
+  }
 
   /* The icon font's glyphs come from the host. A missing icon should leave a
      gap rather than a broken-image box, since the empty state around it is
@@ -253,9 +268,17 @@ stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
   /* The direction a number moved. Interpolated into the template as `tone`, so
      these never appear as literal classes in the markup and an extractor
      scanning for them finds nothing. */
-  & .text-pos { color: var(--pos, #1f7a6b); }
-  & .text-neg { color: var(--neg, #b8336a); }
+  & .text-pos { color: var(--pos, #15803d); }
+  & .text-neg { color: var(--neg, #be123c); }
 }
+
+@media print {
+  .rhq-palette, .rhq-panel, .rhq-actions, .rhq-downloads, .rhq-resize, .rhq-remove {
+    display: none !important;
+  }
+  .rhq-cell { break-inside: avoid; page-break-inside: avoid; }
+}
+
 /*
  * The report grid.
  *
@@ -268,11 +291,11 @@ stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
    its container resolves to zero without a width: correct paths, nothing
    visible. Both are stated here rather than discovered again. */
 .rhq-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; grid-auto-rows: 56px; margin-top: 2rem; }
-.rhq-cell { grid-column: var(--x) / span var(--w); grid-row: span var(--h);
+.rhq-cell { grid-column: var(--x) / span var(--w); grid-row: var(--y, auto) / span var(--h);
   background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12));
   border-radius: 12px; padding: 1rem; min-height: 6rem; }
 stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
-stacks-table-chart, stacks-funnel-chart, stacks-text-block { display: block; height: 100%; }
+stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block { display: block; height: 100%; }
 
 /* The components lay themselves out with utility classes the host page may not
    generate: Crosswind extracts utilities from rendered HTML, and these elements
@@ -282,19 +305,19 @@ stacks-table-chart, stacks-funnel-chart, stacks-text-block { display: block; hei
 stacks-big-number > div, stacks-text-block > div { display: flex; flex-direction: column; justify-content: center; height: 100%; }
 stacks-big-number p, stacks-text-block p { margin: 0; }
 stacks-big-number p + p { margin-top: 0.35rem; }
-stacks-big-number .num { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
+stacks-big-number .rhq-big-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.02em; }
 stacks-big-number .text-muted, stacks-text-block .text-muted { font-size: 0.8rem; color: var(--text-3, #6b7180); }
 stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
-stacks-funnel-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
+stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
 
 /* The chain that makes `height: 100%` mean anything. A percentage height
    resolves against a parent with a definite height, so without these the
    component's own wrapper is auto-height, the SVG falls back to its natural
    size, and a wide cell renders a donut taller than the card holding it. */
 stacks-bar-chart > div, stacks-line-chart > div, stacks-donut-chart > div,
-stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+stacks-funnel-chart > div, stacks-table-chart > div, stacks-heatmap-chart > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .rhq-cell { overflow: hidden; min-width: 0; }
-@media (max-width: 720px) { .rhq-cell { grid-column: 1 / -1; } }
+@media (max-width: 720px) { .rhq-cell { grid-column: 1 / -1; grid-row: auto / span var(--h); } }
 
 /*
  * The builder.
@@ -313,7 +336,7 @@ stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 
   border-radius: 999px; background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12)); color: var(--text-3, #6b7180); }
 
 .rhq-publish { padding: .5rem .9rem; font-size: .85rem; font-weight: 500; border-radius: .55rem;
-  background: var(--accent, #3a4fd0); color: #fff; border: 0; cursor: pointer; }
+  background: var(--accent, #3a4fd0); color: var(--accent-ink, #fff); border: 0; cursor: pointer; }
 .rhq-publish:active { transform: translateY(1px); }
 
 .rhq-palette { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
@@ -327,7 +350,8 @@ stacks-funnel-chart > div, stacks-table-chart > div { height: 100%; min-height: 
    what the drag actually binds, and the corner says where resize lives. */
 .rhq-grid-edit .rhq-tile { position: relative; cursor: grab; }
 .rhq-grid-edit .rhq-tile:focus-visible { outline: 2px solid var(--accent, #3a4fd0); outline-offset: 2px; }
-.rhq-grid-edit .rhq-tile[data-dragging] { cursor: grabbing; z-index: 2; box-shadow: 0 12px 32px rgba(20,22,28,.14); }
+.rhq-grid-edit .rhq-tile[data-dragging],
+.rhq-grid-edit .rhq-tile.is-dragging { cursor: grabbing; z-index: 2; box-shadow: 0 12px 32px rgba(20,22,28,.14); }
 
 .rhq-resize { position: absolute; right: .3rem; bottom: .3rem; width: 1rem; height: 1rem; padding: 0;
   border: 0; background: transparent; cursor: nwse-resize; opacity: .45; }

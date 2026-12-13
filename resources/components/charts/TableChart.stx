@@ -55,8 +55,9 @@ interface TableChartProps {
 
 const { result, title, label } = withDefaults(defineProps<TableChartProps>(), { label: 'Series' })
 
-const total = result.series.reduce((sum: number, series: any) => sum + series.total, 0)
-const rows = result.series
+const list = Array.isArray(result?.series) ? result.series : []
+const total = list.reduce((sum: number, series: any) => sum + (Number.isFinite(series.total) ? series.total : 0), 0)
+const rows = list
   .slice()
   .sort((a: any, b: any) => b.total - a.total)
   .map((series: any, index: number) => ({
@@ -71,7 +72,6 @@ const rows = result.series
   }))
 
 const empty = rows.length === 0 || total === 0
-const legend: Array<{ key: string, color: string, value?: string }> = []
 const emptyMessage = 'No data in this range'
 </script>
 
@@ -85,7 +85,7 @@ const emptyMessage = 'No data in this range'
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
         <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
-        <p class="text-subtle text-xs">Events that arrive later will appear here.</p>
+        <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">
@@ -115,24 +115,6 @@ const emptyMessage = 'No data in this range'
       </table>
     </div>
       </div>
-
-      @if (legend.length > 1)
-        {{-- Always present for two or more series: identity must never rest on
-             colour alone, and one adjacent pair in this palette sits in the
-             band where a legend is the condition of the palette being usable.
-             Text wears text tokens; the swatch carries the identity. --}}
-        <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
-          @foreach (legend as entry)
-            <li class="flex gap-2 items-center text-muted text-xs">
-              <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ entry.color }}"></span>
-              <span>{{ entry.key }}</span>
-              @if (entry.value)
-                <span class="text-subtle num">{{ entry.value }}</span>
-              @endif
-            </li>
-          @endforeach
-        </ul>
-      @endif
     @endif
   </figure>
 </template>

@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -70,12 +71,12 @@ const sections = [
            own `rounded-panel` are single-class selectors of equal specificity,
            so without it the winner is whichever crosswind emits later. --}}
       <Card padding="lg" className="mt-16 !rounded-2xl">
-        <h2 class="font-semibold text-xl tracking-tight">Start with signups</h2>
+        <h2 class="font-semibold text-xl tracking-tight">Start with your users table</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          One event when somebody signs up is enough to get a real report, and the funnel follows once you send the step after it.
+          Describe your User and Subscription models once to track signups, active plans, and churn from rows already in your database.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Read the docs
         </StxLink>
       </Card>
     </main>

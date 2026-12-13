@@ -185,12 +185,12 @@ const features = [
   },
   {
     title: 'Yours to host',
-    body: 'A Stacks application with public source. Run it yourself and every tier limit falls away, because there is nothing left to enforce them against.',
+    body: 'Installed directly inside your own Stacks or Laravel application with public source. Queries run in process against your own database, and the licence check stays completely offline.',
     icon: 'i-hugeicons-server-stack-01',
   },
   {
     title: 'Honest about its numbers',
-    body: 'Comparisons say when there was no previous period rather than inventing a percentage. Bounded dimensions say what went into Other. Sampling keeps whole people, so funnels still mean something.',
+    body: 'Comparisons say when there was no previous period rather than inventing a percentage. Fan-out joins are refused before a query runs rather than silently inflating totals.',
     icon: 'i-hugeicons-scales-01',
   },
 ]
@@ -227,8 +227,8 @@ const docLinks = [
          ships, so the marketing charts and a customer's charts cannot diverge.
          In the body because stx generates the head itself; a module script runs
          after parse wherever it sits. --}}
-    <link rel="stylesheet" href="/reportshq-charts.css">
-    <script type="module" src="/reportshq-charts.js"></script>
+    <link rel="stylesheet" href="/reportshq/charts.css">
+    <script type="module" src="/reportshq/charts.js"></script>
 
     @include('SiteNav')
 
@@ -355,7 +355,7 @@ const docLinks = [
           <StxLink to="/docs" class="no-underline text-accent text-sm hover:underline">All documentation</StxLink>
         </div>
 
-        <div class="grid gap-4 lg:grid-cols-3 mt-10">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-10">
           @foreach (docLinks as doc)
             <a href="{{ doc.href }}" class="block p-5 no-underline bg-panel border border-line rounded-xl hover:border-accent">
               <h3 class="font-medium text-ink text-sm">{{ doc.title }}</h3>

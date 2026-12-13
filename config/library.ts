@@ -48,6 +48,6 @@ export default {
     description: 'Client helpers the chart elements use.',
     keywords: ['reports', 'charts', 'functions', 'composables', 'typescript'],
     shouldGenerateSourcemap: false,
-    files: ['charts', 'counter', 'dark'],
+    files: ['charts'],
   },
 } satisfies LibraryConfig

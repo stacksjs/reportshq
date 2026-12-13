@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -76,10 +77,10 @@ const sections = [
       <Card padding="lg" className="mt-16 !rounded-2xl">
         <h2 class="font-semibold text-xl tracking-tight">Point it at your orders</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          If your shop already fires an event when an order is created, the first commerce report builds itself.
+          Describe your Order and OrderItem models once, and your first commerce report reads every order already in your database.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Read the docs
         </StxLink>
       </Card>
     </main>

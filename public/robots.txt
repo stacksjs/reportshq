@@ -6,5 +6,11 @@ Disallow: /reports
 Disallow: /s/
 Disallow: /embed
 Disallow: /api/
+Disallow: /cli/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot
+Disallow: /reset
+Disallow: /design-tokens
 
 Sitemap: https://reportshq.org/sitemap.xml

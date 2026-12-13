@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -116,10 +117,10 @@ const compare = [
       <div class="mt-16 p-8 bg-panel border border-line rounded-2xl">
         <h2 class="font-semibold text-xl tracking-tight">Fewer moving parts</h2>
         <p class="mt-2 leading-relaxed text-muted text-sm">
-          One place that collects the events and draws the charts, rather than a drawing tool plus the pipeline that feeds it.
+          One package inside your application that queries your tables directly and renders the charts, with no connector and no pipeline to babysit.
         </p>
-        <StxLink to="/register" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-          Start free
+        <StxLink to="/docs" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+          Read the docs
         </StxLink>
       </div>
     </main>

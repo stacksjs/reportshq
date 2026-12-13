@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -38,11 +39,11 @@ const sections = [
   },
   {
     "heading": "Scheduled delivery, in your timezone",
-    "body": "The headline numbers by email, daily, weekly or monthly, at an hour you choose in your project’s own timezone. The hour stays the hour after the clocks change, because the schedule is evaluated in that timezone rather than by adding an offset to UTC and hoping."
+    "body": "The headline numbers by email, daily, weekly or monthly, at an hour you choose in your report's own timezone. The hour stays the hour after the clocks change, because the schedule is evaluated in that timezone rather than by adding an offset to UTC and hoping."
   },
   {
     "heading": "Delivery runs on your own queue",
-    "body": "Scheduled mail goes out through the mailer and queue the application already has, so it obeys whatever sending rules you already enforce. Note that the recipient list is a plain field and is not validated against anything. A reporting tool that emails on a timer deserves the same review you would give any other outbound mail."
+    "body": "Scheduled mail goes out through the mailer and queue the application already has, validating recipient addresses and sending each recipient their own message so addresses are never leaked across recipients."
   }
 ]
 </script>

@@ -12,6 +12,7 @@ useSeoMeta({
   ogTitle: page.title,
   ogDescription: page.description,
   ogType: 'article',
+  ogImage: 'https://reportshq.org/images/og-image.png',
   ogSiteName: 'ReportsHQ',
   twitterCard: 'summary_large_image',
 })
@@ -30,11 +31,11 @@ const sections = [
   },
   {
     "heading": "The blocks come from that description",
-    "body": "Everything a block can ask for is already decided by the description, so the builder's panel offers your measures and dimensions and nothing else. There is no template gallery to browse and no blank query language to learn \u2014 the first block you drop draws from rows already in your database, with no data to accumulate first."
+    "body": "Everything a block can ask for is already decided by the description, so the builder's panel offers your measures and dimensions and nothing else. There is no template gallery to browse and no blank query language to learn: the first block you drop draws from rows already in your database, with no data to accumulate first."
   },
   {
     "heading": "They obey the application's own rules",
-    "body": "A report reads the columns you described, at the grain you described, with the filters you declared. Nothing else is reachable. Ask it for something the description cannot answer correctly \u2014 a measure at a grain it does not have \u2014 and it refuses and says why, rather than returning a number that is quietly wrong."
+    "body": "A report reads the columns you described, at the grain you described, with the filters you declared. Nothing else is reachable. Ask it for something the description cannot answer correctly (such as a measure at a grain it does not have) and it refuses and says why, rather than returning a number that is quietly wrong."
   },
   {
     "heading": "Then you change them",

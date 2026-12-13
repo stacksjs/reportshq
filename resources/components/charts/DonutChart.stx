@@ -35,14 +35,15 @@ const DEFAULT_SIZE = 220
 const { result, title, size } = withDefaults(defineProps<DonutChartProps>(), { size: DEFAULT_SIZE })
 const side = size ?? DEFAULT_SIZE
 
+const safeResult = { series: Array.isArray(result?.series) ? result.series : [] }
 const radius = side / 2 - 6
-const slices = donut(result, radius, Math.max(18, radius * 0.32)).map((slice: any) => ({
+const slices = donut(safeResult, radius, Math.max(18, radius * 0.32)).map((slice: any) => ({
   ...slice,
   display: compact(slice.value),
   percentLabel: `${Math.round(slice.percent * 100)}%`,
 }))
 
-const total = compact(result.series.reduce((sum: number, series: any) => sum + series.total, 0))
+const total = compact(safeResult.series.reduce((sum: number, series: any) => sum + (Number.isFinite(series.total) && series.total > 0 ? series.total : 0), 0))
 const legend = slices.map((slice: any) => ({ key: slice.key, color: slice.color, value: slice.percentLabel }))
 const empty = slices.length === 0
 const emptyMessage = 'No data in this range'
@@ -58,7 +59,7 @@ const emptyMessage = 'No data in this range'
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
         <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01"></i>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
-        <p class="text-subtle text-xs">Events that arrive later will appear here.</p>
+        <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
       <div class="flex-1 min-h-0">

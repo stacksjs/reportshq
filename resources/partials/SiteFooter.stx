@@ -64,7 +64,7 @@ const footerColumns = [
     </div>
 
     <div class="flex flex-wrap gap-4 justify-between mx-auto pb-10 px-6 max-w-6xl">
-      <p class="text-subtle text-xs">Built with Stacks. Self-host it or let us run it.</p>
+      <p class="text-subtle text-xs">Built with Stacks. Runs inside your own application.</p>
       <ul class="flex gap-4 list-none">
         <li><a href="mailto:hello@reportshq.org" class="inline-block py-1 no-underline text-subtle text-xs hover:text-ink">Contact</a></li>
         <li><a href="https://github.com/stacksjs/reportshq" class="inline-block py-1 no-underline text-subtle text-xs hover:text-ink">Source</a></li>

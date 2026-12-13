@@ -37,13 +37,17 @@ const { result, title, unit, currency, invert } = withDefaults(
   { unit: 'number', currency: 'USD', invert: false },
 )
 
-const value = unit === 'currency' ? money(result.total, currency) : compact(result.total)
-const change = result.comparison?.change ?? null
+const rawTotal = Number(result?.total ?? 0)
+const value = unit === 'currency' ? money(rawTotal, currency) : compact(rawTotal)
+const change = typeof result?.comparison?.change === 'number' && Number.isFinite(result.comparison.change)
+  ? result.comparison.change
+  : null
 const rose = change !== null && change > 0
-const good = change === null ? null : (invert ? !rose : rose)
+const fell = change !== null && change < 0
+const good = change === null || change === 0 ? null : (invert ? !rose : rose)
 const tone = good === null ? 'text-subtle' : good ? 'text-pos' : 'text-neg'
-const icon = change === null ? '' : rose ? 'i-hugeicons-arrow-up-right' : 'i-hugeicons-arrow-down-right'
-const empty = result.total === 0 && !result.comparison
+const icon = change === null || change === 0 ? '' : rose ? 'i-hugeicons-arrow-up-right' : 'i-hugeicons-arrow-down-right'
+const empty = rawTotal === 0 && !result?.comparison
 </script>
 
 <template>
@@ -56,20 +60,22 @@ const empty = result.total === 0 && !result.comparison
          must never be clipped, and at 30px a formatted currency total is wider
          than a narrow block on a 375px screen. Shrinking beats truncating,
          because half a number is worse than no number. --}}
-    <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num">{{ value }}</p>
+    <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">{{ value }}</p>
 
     @if (change !== null)
       <p class="flex gap-1.5 items-center mt-2 text-sm {{ tone }}">
-        <i class="w-4 h-4 {{ icon }}"></i>
+        @if (icon)
+          <i class="w-4 h-4 {{ icon }}"></i>
+        @endif
         <span class="num">{{ delta(change) }}</span>
         <span class="text-subtle">vs previous period</span>
       </p>
-    @elseif (result.comparison)
+    @elseif (result?.comparison)
       {{-- Up from nothing is not a percentage, and rendering one is how a
            dashboard claims a 4000% rise because yesterday was zero. --}}
       <p class="mt-2 text-sm text-subtle">No activity in the previous period</p>
     @elseif (empty)
-      <p class="mt-2 text-sm text-subtle">No events in this range</p>
+      <p class="mt-2 text-sm text-subtle">No records in this range</p>
     @endif
   </div>
 </template>
