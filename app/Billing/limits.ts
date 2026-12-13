@@ -169,20 +169,18 @@ export function usageOf(tier: unknown, meter: Meter, used: number): Usage {
     meter,
     used: safeUsed,
     allowance,
-    remaining: Math.max(0, allowance - safeUsed),
+    remaining: allowance > 0 ? Math.max(0, allowance - safeUsed) : Number.POSITIVE_INFINITY,
     fraction,
-    atLimit: safeUsed >= allowance,
-    nearLimit: fraction >= 0.8,
+    atLimit: allowance > 0 && safeUsed >= allowance,
+    nearLimit: allowance > 0 && fraction >= 0.8,
   }
 }
-
-export type IngestVerdict = 'accept' | 'grace' | 'reject'
 
 /**
  * The cheapest tier that would lift a limit.
  *
  * Used to make a refusal actionable: "you have hit the Free limit" is a dead
- * end, and "Hobby carries 500,000" is a next step.
+ * end, and "Hobby covers 3 applications" is a next step.
  */
 export function nextTierFor(tier: unknown, meter: Meter): Plan | null {
   const current = planFor(tier)

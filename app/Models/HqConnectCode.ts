@@ -36,6 +36,8 @@ export default defineModel({
     sealed_grant: { fillable: false, validation: { rule: schema.string().optional().max(8192) } },
     // Which caller's guarded UPDATE landed. See sqlConnectCodeStore.
     claim: { fillable: false, validation: { rule: schema.string().optional().max(36) } },
+    // Failed confirmation guesses counted durably across workers.
+    failed_attempts: { fillable: false, default: 0, validation: { rule: schema.number().optional() } },
     // Epoch milliseconds, which do not fit 32 bits. `unix()` is the validator
     // that says so: it is what makes the PostgreSQL column a BIGINT, where
     // `number()` would generate a 32-bit INTEGER.

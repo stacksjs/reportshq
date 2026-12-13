@@ -29,6 +29,7 @@ export default {
   'permission': 'Permission',
   'verified': 'EnsureEmailIsVerified',
   'csrf': 'Csrf',
+  'same-origin': 'SameOrigin',
   'compress': 'Compress',
   // Hidden-field trap and time-on-form checks for public forms
   // (storage/framework/defaults/app/Middleware/Honeypot.ts). On POST /api/auth/register.
@@ -38,6 +39,7 @@ export default {
   // brute-force windows on login.
   'signup-guard': 'SignupGuard',
   'signin-limits': 'SigninLimits',
+  'reports-access': 'ReportsAccess',
   // Add more middleware aliases here
   // Note: Use ! prefix for negation (e.g., '!auth', '!env:development')
 } satisfies Middleware

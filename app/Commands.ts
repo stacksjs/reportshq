@@ -26,6 +26,4 @@ export type CommandRegistry = Record<string, string | CommandConfig>
  *   aliases: ['emails', 'mail'],
  * },
  */
-export default {
-  'inspire': 'Inspire',
-} satisfies CommandRegistry
+export default {} satisfies CommandRegistry

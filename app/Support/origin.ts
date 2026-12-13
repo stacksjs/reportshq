@@ -1,16 +1,28 @@
 import { config } from '@stacksjs/config'
 import { env } from '@stacksjs/env'
 
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost'
+    || hostname.endsWith('.localhost')
+    || hostname === '127.0.0.1'
+    || hostname === '::1'
+    || hostname === '[::1]'
+}
+
+function normalizedOrigin(url: URL): string {
+  const defaultPort = (url.protocol === 'https:' && url.port === '443')
+    || (url.protocol === 'http:' && url.port === '80')
+  const port = defaultPort ? '' : (url.port ? `:${url.port}` : '')
+  return `${url.protocol}//${url.hostname.toLowerCase()}${port}`
+}
+
 /**
  * Who this application is, on the public web.
  *
  * Absolute (scheme and host), because it goes into a link a terminal opens.
- * `APP_URL` carries that in production. Locally it can be a bare host, so it
- * is only trusted when it reads as a URL and otherwise falls back to the dev
- * server's own port.
  */
 export function appOrigin(): string {
-  const configured = String(config.app?.url ?? env.APP_URL ?? '').trim().replace(/\/+$/, '')
+  const configured = String(env.APP_URL || config.app?.url || '').trim().replace(/\/+$/, '')
   if (/^https?:\/\//.test(configured))
     return configured
   if (configured && !configured.includes('localhost'))
@@ -19,48 +31,73 @@ export function appOrigin(): string {
 }
 
 /** Read on every call: config overrides resolve after module load. */
-function allowedHosts(): Set<string> {
-  const hosts = new Set<string>()
+function allowedOrigins(): Set<string> {
+  const origins = new Set<string>()
   for (const configured of [env.APP_URL, env.APP_DOMAIN, appOrigin()]) {
     const raw = String(configured ?? '').trim()
     if (!raw)
       continue
     try {
-      hosts.add(new URL(raw.includes('://') ? raw : `https://${raw}`).host)
+      const parsed = new URL(raw.includes('://') ? raw : `https://${raw}`)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        continue
+      origins.add(normalizedOrigin(parsed))
+      // `www.` beside the bare public host: the redirect to the apex happens
+      // after the browser has already chosen the Origin it sends.
+      if (!isLoopbackHost(parsed.hostname)) {
+        const alt = new URL(parsed.toString())
+        alt.hostname = parsed.hostname.startsWith('www.') ? parsed.hostname.slice(4) : `www.${parsed.hostname}`
+        origins.add(normalizedOrigin(alt))
+      }
     }
     catch {
-      // Not a host. Nothing to allow.
+      // Not a valid origin.
     }
   }
-  // `www.` beside the bare host: the redirect to the apex happens after the
-  // browser has already chosen the Origin it sends.
-  for (const host of [...hosts])
-    hosts.add(host.startsWith('www.') ? host.slice(4) : `www.${host}`)
-  return hosts
+  return origins
 }
 
 /**
- * Is this request's `Origin` one of ours?
+ * Is this request from one of our own origins?
  *
- * The guard for a cookie-authenticated JSON endpoint: a browser attaches
- * `Origin` to every cross-site POST, so refusing the ones that are not ours
- * stops a third-party page driving the endpoint with the visitor's session.
- * A request with no `Origin` passes, because that is what a server-to-server
- * call looks like, and the endpoint behind this still needs a session.
- *
- * Compared against configuration, not the `Host` header: behind the proxy the
- * app sees `Host: 127.0.0.1:<port>` while the browser sends the public origin,
- * so those two can never match in production.
+ * Compares full scheme + host (blocking http -> https downgrade), rejects
+ * `Sec-Fetch-Site: cross-site`, rejects empty/`null` `Origin`, and falls back
+ * to `Referer` when `Origin` is absent.
  */
 export function sameOrigin(request: { headers?: { get?: (name: string) => string | null } }): boolean {
-  const origin = request.headers?.get?.('origin')
-  if (!origin)
-    return true
-  try {
-    return allowedHosts().has(new URL(origin).host)
-  }
-  catch {
-    // A malformed Origin is not something a browser of ours sent.
+  const fetchSite = request.headers?.get?.('sec-fetch-site')?.trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
     return false
+
+  const allowed = allowedOrigins()
+  const rawOrigin = request.headers?.get?.('origin')
+  if (rawOrigin !== null && rawOrigin !== undefined) {
+    const origin = rawOrigin.trim()
+    if (!origin || origin.toLowerCase() === 'null')
+      return false
+    try {
+      const parsed = new URL(origin)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        return false
+      return allowed.has(normalizedOrigin(parsed))
+    }
+    catch {
+      return false
+    }
   }
+
+  const rawReferer = request.headers?.get?.('referer')?.trim()
+  if (rawReferer) {
+    try {
+      const parsed = new URL(rawReferer)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        return false
+      return allowed.has(normalizedOrigin(parsed))
+    }
+    catch {
+      return false
+    }
+  }
+
+  return true
 }

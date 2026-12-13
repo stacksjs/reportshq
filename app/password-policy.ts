@@ -23,7 +23,7 @@
  * is the weaker of the two that was actually protecting anything. Raising the
  * registration minimum only affects accounts created from now on.
  */
-export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_MIN_LENGTH = 10
 
 /**
  * Maximum length. Also the `varchar` width the User model's column derives

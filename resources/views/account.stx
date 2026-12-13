@@ -10,6 +10,11 @@ import { allowanceFor, planFor } from '~/app/Billing/limits'
 import { licensesOwnedBy as __licensesOwnedBy, tierOf as __tierOf } from '~/app/Hq/service'
 import { sessionFrom } from '~/app/Support/session'
 
+useSeoMeta({
+  title: 'Account - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
+
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const user = session.user
 
@@ -26,7 +31,7 @@ const twoFactorEnabled = user
 // When the account was opened. Shown because "member since" is the one fact a
 // person cannot look up anywhere else in the product.
 const row = user
-  ? (await __db.unsafe(`SELECT created_at FROM users WHERE id = $1`, [user.id]))?.[0] as { created_at?: string } | undefined
+  ? ((await __db.unsafe(`SELECT created_at FROM users WHERE id = $1`, [user.id]).catch(() => undefined)) as Array<{ created_at?: string }> | undefined)?.[0]
   : undefined
 
 function joinedLabel(value: unknown): string {
@@ -69,22 +74,22 @@ defineClientPayload({ twoFactorEnabled })
 // leave is worse than acting on a request the server may have already honoured.
 // Only a request that never completed puts the button back.
 const signingOut = state(false)
+const signOutError = state('')
 
 // --- Two-factor authentication ------------------------------------------
 // TOTP enrolment over same-origin fetches to /api/auth. The secret is generated
 // and stashed server-side (generate-two-factor-secret, delete-on-read); this
-// page only shows it and sends back the 6-digit code, never the secret. The
-// initial on/off comes from the server (defineClientPayload); enable/disable
-// flip it locally so there is no reload.
+// page only shows it and sends back the 6-digit code, never the secret.
 const twoFaEnabled = state(twoFactorEnabled === true)
 const twoFaBusy = state(false)
 const twoFaError = state('')
-// { secret, uri } while a setup is mid-flight, null otherwise. Its presence is
-// what swaps the panel from the pitch to the confirm form.
-const twoFaSetup = state<{ secret: string, uri: string } | null>(null)
+const twoFaSetup = state<{ secret: string, uri: string, qr?: string } | null>(null)
+const recoveryCodes = state<string[]>([])
 
-/** What generate-two-factor-secret answers with (qr is ignored here). */
-interface TwoFaSetupResponse { secret?: string, uri?: string }
+/** What generate-two-factor-secret answers with. */
+interface TwoFaSetupResponse { secret?: string, uri?: string, qr?: string }
+/** What enable-two-factor answers with. */
+interface TwoFaEnableResponse { recovery_codes?: string[], recoveryCodes?: string[] }
 
 async function startTwoFaSetup(): Promise<void> {
   if (twoFaBusy())
@@ -102,7 +107,7 @@ async function startTwoFaSetup(): Promise<void> {
       twoFaError.set('Could not start setup. Please try again.')
       return
     }
-    twoFaSetup.set({ secret: d.secret, uri: d.uri })
+    twoFaSetup.set({ secret: d.secret, uri: d.uri, qr: d.qr })
   }
   catch {
     twoFaError.set('Could not reach the server. Check your connection and try again.')
@@ -115,6 +120,10 @@ async function startTwoFaSetup(): Promise<void> {
 function cancelTwoFaSetup(): void {
   twoFaSetup.set(null)
   twoFaError.set('')
+}
+
+function dismissRecoveryCodes(): void {
+  recoveryCodes.set([])
 }
 
 async function confirmTwoFa(event: SubmitEvent): Promise<void> {
@@ -145,6 +154,13 @@ async function confirmTwoFa(event: SubmitEvent): Promise<void> {
       twoFaError.set('That code did not match. Check your authenticator app and try again.')
       return
     }
+    const data = await res.json().catch(() => ({})) as TwoFaEnableResponse
+    const codes = Array.isArray(data.recovery_codes)
+      ? data.recovery_codes
+      : Array.isArray(data.recoveryCodes)
+        ? data.recoveryCodes
+        : []
+    recoveryCodes.set(codes)
     twoFaEnabled.set(true)
     twoFaSetup.set(null)
   }
@@ -197,6 +213,7 @@ async function handleSignOut(): Promise<void> {
   if (signingOut())
     return
   signingOut.set(true)
+  signOutError.set('')
 
   try {
     await fetch('/api/auth/logout', {
@@ -205,23 +222,10 @@ async function handleSignOut(): Promise<void> {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     })
-    // `reload` as well as `replace`, and both are load-bearing.
-    //
-    // replace: the back button should not return to a page belonging to a
-    // session that no longer exists.
-    //
-    // reload: navigate() hands a plain call to the client router, which swaps
-    // the page fragment and keeps the surrounding document -- so signing out
-    // left the signed-in nav (Reports, Account) sitting above the sign-in form
-    // it had just loaded. `reload` takes navigate()'s other branch,
-    // location.replace(), which throws the document away and is what the old
-    // code did. Measured, not assumed: the router branch also silently did
-    // nothing at all when called from inside this scope, while the identical
-    // call worked from the page, so the fragment path was not an option here
-    // even setting the stale chrome aside.
     navigate('/login', { replace: true, reload: true })
   }
   catch {
+    signOutError.set('Could not reach the server to sign out. Check your connection and try again.')
     signingOut.set(false)
   }
 }
@@ -296,7 +300,7 @@ async function handleSignOut(): Promise<void> {
             </div>
 
             @if (twoFaError())
-              <p class="mt-3 text-sm text-warn" role="alert">{{ twoFaError() }}</p>
+              <p id="twofa-error" class="mt-3 text-sm text-warn" role="alert">{{ twoFaError() }}</p>
             @endif
 
             {{-- Off, nothing in progress: the pitch. --}}
@@ -304,18 +308,21 @@ async function handleSignOut(): Promise<void> {
               <p class="mt-3 max-w-[60ch] text-muted text-sm">Add a second step at sign-in so a stolen password alone cannot open your account. Works with any authenticator app (1Password, Google Authenticator, Authy).</p>
             @endif
 
-            {{-- Setup mid-flight: the secret and otpauth link, then the code. The
-                 secret is held server-side for 10 minutes; re-opening setup
-                 replaces it, so the code must come from the last secret shown. --}}
+            {{-- Setup mid-flight: QR code, secret and otpauth link, then the code. --}}
             @if (!twoFaEnabled() && twoFaSetup())
-              <p class="mt-3 max-w-[60ch] text-muted text-sm">Add this secret to your authenticator app, then enter the 6-digit code it shows. The secret is held for 10 minutes.</p>
+              <p class="mt-3 max-w-[60ch] text-muted text-sm">Scan the QR code or add this secret to your authenticator app, then enter the 6-digit code it shows. The secret is held for 10 minutes.</p>
+              @if (twoFaSetup()?.qr)
+                <div class="inline-block mt-3 p-2 bg-white border border-line rounded-lg">
+                  <img :src="twoFaSetup()?.qr" alt="Two-factor authenticator QR code" width="160" height="160" class="block h-40 w-40" />
+                </div>
+              @endif
               <p class="mb-1 mt-3 text-subtle text-xs">Secret (enter manually)</p>
               <p class="px-3 py-2 break-all text-ink text-sm tracking-[0.08em] bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ twoFaSetup()?.secret }}</p>
-              <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">open in your authenticator app</a> instead of typing it.</p>
+              <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">Open in your authenticator app</a> instead of typing it.</p>
               <form @submit="confirmTwoFa" class="mt-4">
                 <label class="block">
                   <span class="block mb-1 text-muted text-sm">6-digit code</span>
-                  <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" class="px-3 py-2 max-w-[12rem] w-full text-ink text-sm tracking-[0.3em] bg-panel border border-line rounded-lg [font-family:var(--mono)]" :aria-invalid="twoFaError() ? 'true' : 'false'" />
+                  <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" class="px-3 py-2 max-w-[12rem] w-full text-ink text-sm tracking-[0.3em] bg-panel border border-line rounded-lg [font-family:var(--mono)]" :aria-invalid="twoFaError() ? 'true' : 'false'" :aria-describedby="twoFaError() ? 'twofa-error' : undefined" />
                 </label>
                 <div class="flex gap-3 items-center mt-3">
                   <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg disabled:opacity-60">{{ twoFaBusy() ? 'Confirming' : 'Confirm and enable' }}</button>
@@ -324,12 +331,26 @@ async function handleSignOut(): Promise<void> {
               </form>
             @endif
 
+            {{-- One-time recovery codes returned right after enabling 2FA. --}}
+            @if (twoFaEnabled() && recoveryCodes().length > 0)
+              <div class="mt-4 p-4 bg-canvas border border-line rounded-lg" role="status">
+                <p class="font-medium text-ink text-sm">Save your recovery codes</p>
+                <p class="mt-1 text-muted text-xs">Each code works once if you lose access to your authenticator app. Store them somewhere safe; they are shown only once.</p>
+                <ul class="grid gap-2 grid-cols-2 mt-3 list-none text-ink text-xs [font-family:var(--mono)]">
+                  @foreach (recoveryCodes() as recoveryCode)
+                    <li class="px-2.5 py-1.5 bg-panel border border-line rounded">{{ recoveryCode }}</li>
+                  @endforeach
+                </ul>
+                <button type="button" @click="dismissRecoveryCodes" class="mt-3 px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">I have saved these codes</button>
+              </div>
+            @endif
+
             {{-- Enabled: offer to turn off, password re-confirmed server-side. --}}
             @if (twoFaEnabled())
               <form @submit="disableTwoFa" class="mt-4 max-w-sm">
                 <label class="block">
                   <span class="block mb-1 text-muted text-sm">Confirm your password to turn this off</span>
-                  <input name="password" type="password" autocomplete="current-password" required placeholder="Your password" class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg" :aria-invalid="twoFaError() ? 'true' : 'false'" />
+                  <input name="password" type="password" autocomplete="current-password" required placeholder="Your password" class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg" :aria-invalid="twoFaError() ? 'true' : 'false'" :aria-describedby="twoFaError() ? 'twofa-error' : undefined" />
                 </label>
                 <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="mt-3 px-4 py-2 font-medium text-sm text-warn border border-line rounded-lg hover:border-warn disabled:opacity-60">{{ twoFaBusy() ? 'Turning off' : 'Turn off two-factor' }}</button>
               </form>
@@ -341,13 +362,16 @@ async function handleSignOut(): Promise<void> {
           <Card padding="none" className="report-action-panel">
             <h2 class="font-medium text-sm">Sign out</h2>
             <p class="mb-4 mt-1 max-w-[60ch] text-muted text-sm">
-              This ends the session everywhere it was being used, not just in this tab. The token is
-              revoked rather than forgotten, so a copy of it stops working too.
+              Ends this browser session and revokes its session token so copies of it stop working.
             </p>
+            @if (signOutError())
+              <p class="mb-3 text-sm text-warn" role="alert">{{ signOutError() }}</p>
+            @endif
             <button
               type="button"
               @click="handleSignOut"
               :disabled="signingOut()"
+              :aria-busy="signingOut()"
               class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60"
             >{{ signingOut() ? 'Signing out' : 'Sign out' }}</button>
           </Card>

@@ -12,11 +12,11 @@ export default {
 
   drivers: {
     googleAnalytics: {
-      trackingId: 'UA-XXXXXXXXX-X',
+      trackingId: '',
     },
 
     fathom: {
-      siteId: 'WOLZMJDL',
+      siteId: '',
     },
   },
 } satisfies AnalyticsConfig

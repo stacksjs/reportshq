@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.70.52",
   "private": true,
-  "description": "ReportsHQ — self-hosted and cloud reporting built with Stacks",
+  "description": "ReportsHQ: self-hosted reporting built with Stacks",
   "author": "Chris Breuer <chris@stacksjs.com>",
   "contributors": [
     "Chris Breuer <chris@stacksjs.com>"
@@ -19,7 +19,7 @@
     "url": "https://github.com/stacksjs/reportshq/issues"
   },
   "scripts": {
-    "build:reset": "rm -rf node_modules && bun install && ./buddy generate:types && ./buddy lint:fix",
+    "build:reset": "rm -rf node_modules && bun install && bun run build:artifacts && ./buddy generate:types && ./buddy lint:fix",
     "buddy": "./buddy",
     "stacks": "./buddy",
     "setup": "./bootstrap",
@@ -59,7 +59,6 @@
     "changelog": "./buddy changelog",
     "generate": "./buddy generate",
     "typecheck": "bun x --bun tsc --noEmit -p tsconfig.json --pretty false",
-    "typecheck:framework": "bun x --bun tsc --noEmit -p storage/framework/tsconfig.framework.json --pretty false",
     "typecheck:app": "bun x --bun tsc --noEmit -p tsconfig.json --pretty false",
     "typecheck:clean": "bunx --bun rimraf storage/framework/.cache/typescript",
     "types:check": "bun x --bun tsc --noEmit -p tsconfig.json --pretty false",
@@ -68,12 +67,6 @@
     "test:ui": "./buddy test:ui",
     "test:coverage": "./buddy test:coverage",
     "test:types": "./buddy test:types",
-    "docs:buddy": "./buddy docs:buddy",
-    "docs:buddy:check": "./buddy docs:buddy:check",
-    "docs:artifacts": "./buddy docs:artifacts",
-    "docs:artifacts:check": "./buddy docs:artifacts:check",
-    "docs:links": "./buddy docs:links",
-    "docs:links:check": "./buddy docs:links:check",
     "bud": "./buddy",
     "stx": "./buddy",
     "build:charts": "buddy build --web-components && mkdir -p public/reportshq packages/laravel/resources/dist packages/laravel/resources/js packages/stacks/resources/dist && cat storage/framework/libs/packages/elements/dist/bundle.css resources/components/charts/charts.css > public/reportshq/charts.css.tmp && cat public/reportshq/charts.css.tmp resources/components/charts/grid.css > public/reportshq/charts.css && rm public/reportshq/charts.css.tmp && cp storage/framework/libs/packages/elements/dist/bundle.js public/reportshq/charts.js && cp storage/framework/libs/packages/elements/dist/bundle.js public/reportshq-charts.js && cp public/reportshq/charts.css public/reportshq-charts.css && cp storage/framework/libs/packages/elements/dist/bundle.js packages/laravel/resources/dist/reportshq.js && cp public/reportshq/charts.css packages/laravel/resources/dist/reportshq-components.css && cp resources/js/reportshq-builder.js packages/laravel/resources/js/builder.js && cp resources/js/reportshq-builder.js packages/stacks/resources/dist/builder.js && cp resources/js/reportshq-builder.js public/reportshq/builder.js",
@@ -89,17 +82,16 @@
     "@loghq/stacks": "^0.2.6",
     "@reportshq/stacks": "workspace:*",
     "@stacksjs/components": "0.2.1032",
-    "@stacksjs/dtsx": "^0.11.4",
     "@stacksjs/stx": "0.2.1032",
-    "@ts-charts/array": "^0.2.7",
-    "@ts-charts/format": "^0.2.7",
-    "@ts-charts/scale": "^0.2.7",
-    "@ts-charts/shape": "^0.2.7",
+    "@ts-charts/array": "^0.2.9",
+    "@ts-charts/format": "^0.2.9",
+    "@ts-charts/scale": "^0.2.9",
+    "@ts-charts/shape": "^0.2.9",
     "bun-plugin-stx": "0.2.1032",
     "stacks": "^0.75.832",
-    "ts-pantry": "^0.11.21",
-    "ts-rate-limiter": "^0.4.6",
-    "ts-spreadsheets": "^0.2.4"
+    "ts-pantry": "^0.11.231",
+    "ts-rate-limiter": "^0.4.12",
+    "ts-spreadsheets": "^0.2.6"
   },
   "workspaces": [
     "storage/framework",
@@ -116,6 +108,6 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
-    "better-dx": "^0.2.17"
+    "better-dx": "^0.2.47"
   }
 }

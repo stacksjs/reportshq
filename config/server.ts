@@ -66,4 +66,16 @@ export default {
    * `buddy dev` prints the effective rules at boot.
    */
   redirects: {},
+
+  security: {
+    hsts: true,
+    crossOriginOpenerPolicy: 'same-origin-allow-popups',
+    permissionsPolicy: {
+      camera: '()',
+      microphone: '()',
+      geolocation: '()',
+      payment: '()',
+    },
+    csp: 'report-only',
+  },
 } satisfies ServerConfig

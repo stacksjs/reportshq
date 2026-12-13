@@ -174,7 +174,7 @@ export default {
     /**
      * Enable query logging to database
      */
-    enabled: env.DB_QUERY_LOGGING_ENABLED ?? true,
+    enabled: env.DB_QUERY_LOGGING_ENABLED ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
 
     /**
      * The threshold in milliseconds to mark a query as slow
@@ -206,7 +206,7 @@ export default {
       /**
        * Enable detailed query analysis
        */
-      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? true,
+      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
 
       /**
        * Analyze all queries, not just slow ones
@@ -216,7 +216,7 @@ export default {
       /**
        * Collect EXPLAIN plans for SELECT queries
        */
-      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? true,
+      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
 
       /**
        * Generate optimization suggestions

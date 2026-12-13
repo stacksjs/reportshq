@@ -10,9 +10,9 @@ import { env } from '@stacksjs/env'
  */
 export default {
   name: env.APP_NAME ?? 'ReportsHQ',
-  description: 'Reports that run inside your own Laravel application, against your own database. Install a package, point it at the models you already have, and the numbers never leave your servers.',
+  description: 'Reports that run inside your own Stacks or Laravel application, against your own database. Install a package, point it at the models you already have, and the numbers never leave your servers.',
   env: env.APP_ENV ?? 'local',
-  url: env.APP_URL ?? 'reportshq.localhost',
+  url: env.APP_URL ?? 'http://reportshq.localhost',
   redirectUrls: ['www.reportshq.org'],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,

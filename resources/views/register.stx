@@ -11,6 +11,11 @@
 import { connectReturn as __connectReturn, withConnectReturn as __withConnectReturn } from '@stacksjs/hq/connect-return'
 import { param, sessionFrom } from '~/app/Support/session'
 
+useSeoMeta({
+  title: 'Create an account - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
+
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const signedIn = session.user !== null
 
@@ -99,11 +104,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
     })
 
     if (res.ok) {
-      // replace, not assign: the back button should not return to a form the
-      // person has already used. navigate(url, options) reads opts.replace and
-      // calls location.replace, so this is the old behaviour, not an
-      // approximation of it.
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true })
+      navigate(connectReturn(route.query.next) || '/reports', { replace: true, reload: true })
       return
     }
 
@@ -153,8 +154,8 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
                came from a bot that fills every input. Not display:none, which many
                bots skip. -->
           <div class="absolute overflow-hidden h-px w-px -left-[9999px]" aria-hidden="true">
-            <label for="register-website">Leave this empty</label>
-            <input id="register-website" name="website" type="text" tabindex="-1" autocomplete="off" @input="honeypot.set($event.target.value)">
+            <label for="register-hp">Leave this empty</label>
+            <input id="register-hp" name="_hp_trap" type="text" tabindex="-1" autocomplete="one-time-code" @input="honeypot.set($event.target.value)">
           </div>
           <label class="block">
             <span class="block mb-1 text-muted text-sm">Name</span>
@@ -166,7 +167,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
               required
               class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
               :aria-invalid="error() ? 'true' : 'false'"
-              :aria-describedby="error() ? 'error' : ''"
+              :aria-describedby="error() ? 'error' : undefined"
             />
           </label>
 
@@ -180,7 +181,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
               required
               class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
               :aria-invalid="error() ? 'true' : 'false'"
-              :aria-describedby="error() ? 'error' : ''"
+              :aria-describedby="error() ? 'error' : undefined"
             />
           </label>
 
@@ -191,15 +192,17 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
               name="password"
               type="password"
               autocomplete="new-password"
+              minlength="10"
+              maxlength="255"
               required
               class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
               :aria-invalid="error() ? 'true' : 'false'"
-              :aria-describedby="error() ? 'error' : ''"
+              :aria-describedby="error() ? 'error' : 'password-hint'"
             />
           </label>
 
           {{-- Stated up front rather than as a rejection after the fact. --}}
-          <p class="-mt-2 text-subtle text-xs">At least 10 characters. Length beats punctuation.</p>
+          <p id="password-hint" class="-mt-2 text-subtle text-xs">At least 10 characters. Length beats punctuation.</p>
 
           @if (error())
             <p id="error" class="text-sm text-warn" role="alert">{{ error() }}</p>

@@ -28,27 +28,32 @@ function utcNow(): string {
   return new Date().toISOString().slice(0, 19).replace('T', ' ')
 }
 
+function ph(index: number): string {
+  return config.database?.default === 'mysql' ? '?' : `$${index}`
+}
+
 export const sqlLicenseStore: LicenseStore = {
   async findOwnedByApplication(ownerId, application) {
     // lower() on both sides, and oldest first: two names that differ only in
     // case are one application, and there is at most one row in practice.
     return toLicense((await db.unsafe(
-      `SELECT id, user_id, application, license_key FROM licenses WHERE user_id = $1 AND lower(application) = lower($2) ORDER BY id ASC LIMIT 1`,
-      [ownerId, application],
+      `SELECT id, user_id, application, license_key FROM licenses WHERE user_id = ${ph(1)} AND lower(application) = lower(${ph(2)}) ORDER BY id ASC LIMIT 1`,
+      [ownerId, application.trim()],
     ))?.[0])
   },
   async countOwned(ownerId) {
-    const row = (await db.unsafe(`SELECT COUNT(*) AS total FROM licenses WHERE user_id = $1`, [ownerId]))?.[0] as { total?: number | string | bigint } | undefined
+    const row = (await db.unsafe(`SELECT COUNT(*) AS total FROM licenses WHERE user_id = ${ph(1)}`, [ownerId]))?.[0] as { total?: number | string | bigint } | undefined
     return Number(row?.total ?? 0)
   },
   async create(license) {
     // Neither column is fillable on the model, so the row is written here,
     // the one place that issues a licence.
+    const appName = license.application.trim()
     await db.unsafe(
-      `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES ($1, $2, $3, $4)`,
-      [license.ownerId, license.application, license.key, utcNow()],
+      `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`,
+      [license.ownerId, appName, license.key, utcNow()],
     )
-    const created = toLicense((await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE license_key = $1 LIMIT 1`, [license.key]))?.[0])
+    const created = toLicense((await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE license_key = ${ph(1)} LIMIT 1`, [license.key]))?.[0])
     if (!created)
       throw new Error('The licence was not stored.')
     return created
@@ -57,13 +62,13 @@ export const sqlLicenseStore: LicenseStore = {
 
 /** Every licence an account holds, oldest first. For the account page. */
 export async function licensesOwnedBy(ownerId: number): Promise<AppLicense[]> {
-  const rows = await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE user_id = $1 ORDER BY id ASC`, [ownerId]) as Record<string, unknown>[] | undefined
+  const rows = await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE user_id = ${ph(1)} ORDER BY id ASC`, [ownerId]) as Record<string, unknown>[] | undefined
   return (rows ?? []).map(row => toLicense(row)!).filter(Boolean)
 }
 
 /** The account's plan, as the user row holds it (app/Models/User.ts). */
 export async function tierOf(ownerId: number): Promise<string | null> {
-  const row = (await db.unsafe(`SELECT plan FROM users WHERE id = $1`, [ownerId]))?.[0] as { plan?: string | null } | undefined
+  const row = (await db.unsafe(`SELECT plan FROM users WHERE id = ${ph(1)}`, [ownerId]))?.[0] as { plan?: string | null } | undefined
   return row?.plan ?? null
 }
 

@@ -71,11 +71,9 @@ function sharedState(seed: boolean) {
 /**
  * Deploy configuration.
  *
- * This app is a TENANT on the Hetzner box owned by the `stacks` project, not a
- * server of its own. `cloud.attachTo` is what makes that true: without it,
- * ts-cloud finds no server labelled `ts-cloud/project=reportshq` and quietly
- * provisions a brand new box, which is an expensive way to discover a missing
- * line of config.
+ * This app is a tenant on the shared HQ Graviton4 box (`attachTo: 'hq'`), not a
+ * server of its own. `cloud.attachTo` ensures ts-cloud deploys to that host
+ * instead of provisioning a brand new box.
  */
 export const tsCloud: TsCloudConfig = {
   project: {
@@ -111,6 +109,7 @@ export const tsCloud: TsCloudConfig = {
         APP_ENV: 'production',
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
+        STACKS_DEFAULT_ROUTES: 'core',
       },
     },
   },
@@ -205,6 +204,7 @@ export const tsCloud: TsCloudConfig = {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
+        STACKS_DEFAULT_ROUTES: 'core',
         // Both processes read the same Postgres database, from the same
         // encrypted .env.production. Nothing about the database is set here.
         BACKUP_DIR,

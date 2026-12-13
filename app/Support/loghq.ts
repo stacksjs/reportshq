@@ -116,7 +116,8 @@ function text(value: string | number | boolean | undefined): string | undefined 
  */
 export async function reportLoghqAttachment(): Promise<void> {
   try {
-    const isProduction = String(env.APP_ENV ?? '') === 'production'
+    const appEnv = String(env.APP_ENV ?? '').toLowerCase()
+    const isProduction = appEnv === 'production' || appEnv === 'prod'
     const info = await verifyAttached()
     const where = `seam=${info.seam}${info.via ? ` via=${info.via}` : ''}`
 

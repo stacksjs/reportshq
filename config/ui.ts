@@ -1,4 +1,4 @@
-import type { StxOptions as UiOptions } from '@stacksjs/stx'
+import type { StxOptions } from '@stacksjs/stx'
 
 /**
  * STX Configuration for Stacks
@@ -24,6 +24,7 @@ export default {
   // Spelling them `resources/components` here made stx join the
   // root on a second time and look in `resources/resources/components`, so
   // `<Card />` in a template resolved to nothing and stx warned on every boot.
+  pagesDir: 'views',
   componentsDir: 'components',
 
   // Expose @stacksjs/components' ui library (<Sidebar>, <Button>, ...)
@@ -86,7 +87,7 @@ export default {
   // the mail previews. Everything else (auth, checkout, cms, dashboard, orders,
   // password, and the top-level cart/index/login/register scaffolds) is served
   // by this app's own resources/views or not wanted at all.
-  defaultViews: ['errors', 'emails'],
+  defaultViews: ['errors'],
 
   app: {
     // --- Theme ---------------------------------------------------------------
@@ -113,13 +114,16 @@ export default {
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'Reports that run inside your own Laravel application, against your own database. Install a package, point it at the models you already have, and the numbers never leave your servers.' },
+        { name: 'description', content: 'Reports that run inside your own Stacks or Laravel application, against your own database. Install a package, point it at the models you already have, and the numbers never leave your servers.' },
         // Both themes are declared so the browser paints its own chrome (form
         // controls, scrollbars) correctly before the generated sheet arrives.
         { name: 'color-scheme', content: 'light dark' },
+        { name: 'theme-color', content: '#fcfbf9', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#0b0d12', media: '(prefers-color-scheme: dark)' },
       ],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'manifest', href: '/site.webmanifest' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         // Geist for text, Geist Mono for every figure. display=swap so a slow
@@ -128,5 +132,4 @@ export default {
       ],
     },
   },
-// `plugins` landed in stx after the pinned @stacksjs/stx types — widen until the dep updates.
-} satisfies UiOptions & { plugins?: string[], defaultViews?: boolean | string[] }
+} satisfies StxOptions & { defaultViews?: boolean | string[] }

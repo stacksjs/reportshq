@@ -4,14 +4,12 @@
 // The token and address come from the query string, which is where the email
 // put them. They are read here only to hand back to the API: the page never
 // decides whether a token is valid, because a page cannot be trusted to.
-import { param, sessionFrom } from '~/app/Support/session'
+import { param } from '~/app/Support/session'
 
-// Resolved for parity with the other auth views; this page does not bounce a
-// signed-in visitor (see below), so nothing is read off it.
-await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
-// Deliberately not bounced when signed in. Somebody resetting a password may
-// well have a stale session open in another tab, and that is the case they are
-// most likely trying to fix.
+useSeoMeta({
+  title: 'Reset password - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
 
 const pageQuery = typeof query !== 'undefined' ? query : undefined
 const __resetToken = param(pageQuery, 'token') ?? ''
@@ -34,12 +32,15 @@ const usable = __resetToken !== '' && email !== ''
 // that named them would have them serialised into the page as script data on
 // top of the markup that already holds them -- two copies of a single-use
 // credential where one will do.
+import { answerMessage } from '../functions/auth-answer'
+
 const error = state('')
 const loading = state(false)
 
 /** What /api/auth/reset answers with. */
 interface ResetResponse {
   message?: string
+  errors?: Record<string, string[]>
 }
 
 // `e.target` is an EventTarget and `form.elements` hands back Elements, so
@@ -75,16 +76,12 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
     })
 
     if (res.ok) {
-      // To sign-in rather than straight into the app: the reset revoked every
-      // session, including any this browser was holding, so there is nothing to
-      // walk into. replace, not assign -- the link is spent, and the back
-      // button should not return to a form that will now be refused.
-      navigate('/login', { replace: true })
+      navigate('/login', { replace: true, reload: true })
       return
     }
 
     const data: ResetResponse = await res.json().catch(() => ({}))
-    error.set(data.message || 'Could not save that password.')
+    error.set(answerMessage(data, 'Could not save that password.'))
   }
   catch {
     error.set('Could not reach the server.')
@@ -131,14 +128,16 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
                 name="password"
                 type="password"
                 autocomplete="new-password"
+                minlength="10"
+                maxlength="255"
                 required
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
-                  :aria-invalid="error() ? 'true' : 'false'"
-                  :aria-describedby="error() ? 'error' : ''"
+                :aria-invalid="error() ? 'true' : 'false'"
+                :aria-describedby="error() ? 'error' : 'password-hint'"
               />
             </label>
 
-            <p class="-mt-2 text-subtle text-xs">At least 10 characters. Length beats punctuation.</p>
+            <p id="password-hint" class="-mt-2 text-subtle text-xs">At least 10 characters. Length beats punctuation.</p>
 
             @if (error())
               <p id="error" class="text-sm text-warn" role="alert">{{ error() }}</p>

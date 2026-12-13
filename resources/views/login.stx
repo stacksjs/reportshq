@@ -11,6 +11,11 @@
 import { connectReturn as __connectReturn, withConnectReturn as __withConnectReturn } from '@stacksjs/hq/connect-return'
 import { param, sessionFrom } from '~/app/Support/session'
 
+useSeoMeta({
+  title: 'Sign in - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
+
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const signedIn = session.user !== null
 
@@ -160,7 +165,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
     }
 
     if (res.ok) {
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true })
+      navigate(connectReturn(route.query.next) || '/reports', { replace: true, reload: true })
       return
     }
 
@@ -194,7 +199,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
     })
 
     if (res.ok) {
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true })
+      navigate(connectReturn(route.query.next) || '/reports', { replace: true, reload: true })
       return
     }
 
@@ -258,7 +263,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
                 required
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
                 :aria-invalid="error() ? 'true' : 'false'"
-                :aria-describedby="error() ? 'error' : ''"
+                :aria-describedby="error() ? 'error' : undefined"
               />
             </label>
 
@@ -272,7 +277,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
                 required
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
                 :aria-invalid="error() ? 'true' : 'false'"
-                :aria-describedby="error() ? 'error' : ''"
+                :aria-describedby="error() ? 'error' : undefined"
               />
             </label>
 
@@ -303,20 +308,20 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
         <form method="post" action="/api/auth/verify-two-factor-login" @submit="handleTwoFactor" hidden :hidden="step() !== 'twofa'">
           <div class="grid gap-4">
             <h2 class="font-semibold text-lg tracking-tight">Two-factor code</h2>
-            <p class="-mt-2 text-muted text-sm">Enter the 6-digit code from your authenticator app.</p>
+            <p class="-mt-2 text-muted text-sm">Enter the 6-digit code from your authenticator app, or a one-time recovery code.</p>
             <label class="block">
-              <span class="block mb-1 text-muted text-sm">Authentication code</span>
+              <span class="block mb-1 text-muted text-sm">Authentication or recovery code</span>
               <input
                 ref="code"
                 id="code"
                 name="code"
                 type="text"
-                inputmode="numeric"
                 autocomplete="one-time-code"
-                maxlength="6"
+                required
+                maxlength="64"
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
                 :aria-invalid="twofaError() ? 'true' : 'false'"
-                :aria-describedby="twofaError() ? 'twofa-error' : ''"
+                :aria-describedby="twofaError() ? 'twofa-error' : undefined"
               />
             </label>
 

@@ -1,23 +1,14 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
+import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
-import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../../Support/password-rule'
-
-async function readJson(request: any): Promise<Record<string, unknown>> {
-  const parsed = request?.jsonBody
-  if (parsed && typeof parsed === 'object')
-    return parsed as Record<string, unknown>
-  try {
-    const raw = await request.text()
-    if (!raw)
-      return {}
-    const read = JSON.parse(raw)
-    return read && typeof read === 'object' ? read as Record<string, unknown> : {}
-  }
-  catch {
-    return {}
-  }
-}
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_TOO_LONG_MESSAGE,
+  PASSWORD_TOO_SHORT_MESSAGE,
+} from '../../Support/password-rule'
+import { readBody } from '../Hq/shared'
 
 export default new Action({
   name: 'ResetPasswordAction',
@@ -26,7 +17,7 @@ export default new Action({
   apiResponse: false,
 
   async handle(request) {
-    const payload = await readJson(request)
+    const payload = await readBody(request as any)
     const email = String(payload.email ?? '').trim().toLowerCase()
     const token = String(payload.token ?? '').trim()
     const password = String(payload.password ?? '')
@@ -34,8 +25,11 @@ export default new Action({
     if (!email || !token)
       return response.json({ message: 'That reset link is not valid.' }, 422)
 
-    if (password.length < PASSWORD_MIN_LENGTH)
+    if (password.trim().length === 0 || password.length < PASSWORD_MIN_LENGTH)
       return response.json({ message: PASSWORD_TOO_SHORT_MESSAGE }, 422)
+
+    if (password.length > PASSWORD_MAX_LENGTH)
+      return response.json({ message: PASSWORD_TOO_LONG_MESSAGE }, 422)
 
     try {
       const result = await passwordResets(email).resetPassword(token, password)
@@ -45,7 +39,8 @@ export default new Action({
       return response.json({ reset: true })
     }
     catch (error) {
-      return response.json({ message: (error as Error).message }, 422)
+      log.error(`[auth] password reset failed: ${error instanceof Error ? error.message : String(error)}`)
+      return response.json({ message: 'Could not reset the password. Request a new link and try again.' }, 422)
     }
   },
 })

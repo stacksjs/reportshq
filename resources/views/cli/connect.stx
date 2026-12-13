@@ -156,7 +156,7 @@ async function approve(event: SubmitEvent): Promise<void> {
             <p class="mt-1 text-muted text-sm"><span class="font-medium text-ink">{{ connected() }}</span> has its licence. You can close this tab and return to your terminal.</p>
           </div>
 
-          <form method="post" action="/api/cli/connect" @submit="approve" :hidden="!!connected()">
+          <form method="post" action="/api/cli/connect/{{ encodeURIComponent(connectCode) }}/approve" @submit="approve" :hidden="!!connected()">
             <h1 class="font-semibold text-2xl tracking-tight">License {{ appName }}?</h1>
             <p class="mb-5 mt-1 text-muted text-sm">A terminal asked for a ReportsHQ licence for an application called <span class="font-medium text-ink">{{ appName }}</span>.</p>
 

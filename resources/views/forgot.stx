@@ -6,6 +6,11 @@
 // customer; the confirmation below is deliberately the same either way.
 import { sessionFrom } from '~/app/Support/session'
 
+useSeoMeta({
+  title: 'Forgot password - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
+
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const signedIn = session.user !== null
 </script>
@@ -33,6 +38,8 @@ const signedIn = session.user !== null
 // cannot sign in looking at an empty page if the runtime never arrived. The
 // confirmation does use `@if`, since being absent is exactly its no-runtime
 // state -- it carried a static `hidden` attribute before.
+import { answerMessage } from '../functions/auth-answer'
+
 const error = state('')
 const done = state('')
 const loading = state(false)
@@ -40,6 +47,7 @@ const loading = state(false)
 /** What /api/auth/forgot answers with. */
 interface ForgotResponse {
   message?: string
+  errors?: Record<string, string[]>
 }
 
 // `e.target` is an EventTarget and `form.elements` hands back Elements, so
@@ -76,7 +84,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
       done.set(data.message || 'If that email has an account, a reset link is on its way.')
       return
     }
-    error.set(data.message || 'Could not send that link.')
+    error.set(answerMessage(data, 'Could not send that link.'))
   }
   catch {
     error.set('Could not reach the server.')
@@ -130,7 +138,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
                 required
                 class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
                 :aria-invalid="error() ? 'true' : 'false'"
-                :aria-describedby="error() ? 'error' : ''"
+                :aria-describedby="error() ? 'error' : undefined"
               />
             </label>
 

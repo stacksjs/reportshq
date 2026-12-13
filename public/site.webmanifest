@@ -1,0 +1,16 @@
+{
+  "name": "ReportsHQ",
+  "short_name": "ReportsHQ",
+  "description": "Self-hosted reports that run inside your own Stacks or Laravel application, against your own database.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fcfbf9",
+  "theme_color": "#3a4fd0",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -52,18 +52,17 @@ export default defineModel({
 
   hasMany: [
     'PersonalAccessToken',
-    'Project',
-    'ProjectMember',
+    'License',
   ],
   attributes: {
     name: {
       order: 2,
       fillable: true,
       validation: {
-        rule: schema.string().required().min(5).max(100),
+        rule: schema.string().required().min(3).max(100),
         message: {
           min: 'Name must have a minimum of 3 characters',
-          max: 'Name must have a maximum of 255 characters',
+          max: 'Name must have a maximum of 100 characters',
         },
       },
 
@@ -113,7 +112,7 @@ export default defineModel({
      */
     plan: {
       order: 4,
-      fillable: true,
+      fillable: false,
       default: 'free',
       validation: { rule: schema.enum(['free', 'hobby', 'pro']) },
       factory: () => 'free',
@@ -132,12 +131,6 @@ export default defineModel({
       factory: faker => faker.image.avatar(),
     },
   },
-  get: {
-    salutationName: (attributes: Attributes) => {
-      return `Mr. ${attributes.name}`
-    },
-  },
-
   set: {
     password: async (attributes: Attributes) => {
       return await makeHash(attributes.password, { algorithm: 'bcrypt' })

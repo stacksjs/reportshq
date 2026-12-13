@@ -33,7 +33,7 @@ const ROUTES_DIR = join(import.meta.dir, '../../routes')
  * earlier. A route that hands off to an action by name has no body to read, so
  * the middleware is the only place its gate can be seen from here.
  */
-const GATES = /\b(?:accessFor|canRead|canAdminister|isOwner|projectsFor|projectForIngestKey|currentUser|requestUser|editableReport|shareByToken|verifyKey)\b|\.middleware\('auth'\)/
+const GATES = /\b(?:requestUser|canAccessInternalReports)\b|\.middleware\('auth'\)/
 
 /**
  * Routes that are deliberately open, each with the reason it is safe.

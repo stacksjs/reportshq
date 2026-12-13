@@ -1,7 +1,8 @@
-import { Action } from '@stacksjs/actions/runtime'
 import type { RouteDescription } from '@reportshq/stacks'
+import { Action } from '@stacksjs/actions/runtime'
 import { isNotFound } from '@reportshq/stacks'
 import { response } from '@stacksjs/router'
+import { readBody } from '../Hq/shared'
 
 /**
  * One report route, as `reportRoutes()` describes it. The package's own type,
@@ -9,6 +10,10 @@ import { response } from '@stacksjs/router'
  * mismatch found in production.
  */
 export type ReportRouteDescription = RouteDescription
+
+function isReadOnlyError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ReadOnly'
+}
 
 export function reportRouteAction(description: ReportRouteDescription) {
   return new Action({
@@ -18,14 +23,18 @@ export function reportRouteAction(description: ReportRouteDescription) {
 
     async handle(request) {
       try {
+        const body = description.method === 'get'
+          ? {}
+          : await readBody(request as any)
+
         const result = await description.handle({
           params: (request?.params ?? {}) as Record<string, string>,
-          body: (request as { body?: unknown })?.body ?? {},
+          body,
         })
 
         if (description.name === 'reportshq.download') {
-          const { body, headers } = result as { body: string, headers: Record<string, string> }
-          return new Response(body, { headers })
+          const { body: payload, headers } = result as { body: string, headers: Record<string, string> }
+          return new Response(payload, { headers })
         }
 
         return result as any
@@ -33,6 +42,8 @@ export function reportRouteAction(description: ReportRouteDescription) {
       catch (error) {
         if (isNotFound(error))
           return response.json({ message: (error as Error).message }, 404)
+        if (isReadOnlyError(error))
+          return response.json({ message: (error as Error).message }, 405)
 
         throw error
       }

@@ -8,7 +8,7 @@ import { env } from '@stacksjs/env'
  * Powered by Amazon Connect for enterprise-grade telephony.
  */
 export default {
-  enabled: true, // Set to true to enable phone features
+  enabled: false, // Set to true to enable phone features
 
   provider: 'connect', // Amazon Connect
 

@@ -10,7 +10,7 @@ const config: PickierOptions = {
 
   rules: {
     // TypeScript rules
-    noDebugger: 'off',
+    noDebugger: 'error',
     noConsole: 'off',
   },
 

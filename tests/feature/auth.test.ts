@@ -482,7 +482,7 @@ describe('POST /api/auth/logout', () => {
     expect(token).not.toBe('')
     expect(await Auth.getUserFromToken(token)).toBeTruthy()
 
-    const res = await featureTest().withHeaders({ Cookie: cookie }).post('/api/auth/logout', {}) as Answer
+    const res = await featureTest().withHeaders({ Cookie: cookie, Origin: 'http://localhost' }).post('/api/auth/logout', {}) as Answer
     expect(res.status).toBe(200)
     expect(res.headers?.get?.('set-cookie') ?? '').toContain('Max-Age=0')
 
@@ -518,7 +518,7 @@ describe('a session from sign-in, at the connect approve route', () => {
     expect(approved.status).toBe(200)
 
     // Signed out, the same cookie approves nothing.
-    await featureTest().withHeaders({ Cookie: cookie }).post('/api/auth/logout', {})
+    await featureTest().withHeaders({ Cookie: cookie, Origin: 'http://localhost' }).post('/api/auth/logout', {})
     await resetConnectLimit('start', 'unknown')
     const again = await (await featureTest().post('/api/cli/connect', { app: `signedout-${stamp}` })).json() as { code: string, confirmCode: string }
     const refused = await featureTest().withHeaders({ Cookie: cookie }).post(`/api/cli/connect/${again.code}/approve`, { confirm: again.confirmCode })

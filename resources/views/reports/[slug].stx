@@ -14,9 +14,11 @@
 import { elementHtml, License } from '@reportshq/stacks'
 import { sessionFrom } from '~/app/Support/session'
 import { reportHandlers } from '~/app/Support/reports'
+import { canAccessInternalReports } from '~/app/Support/reports-access'
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const user = session.user
+const authorized = canAccessInternalReports(user)
 
 const requested = String(typeof slug !== 'undefined' && slug ? slug : '')
 
@@ -25,8 +27,8 @@ let tiles: any[] = []
 let missing = false
 
 try {
-  // A visitor the server could not identify gets no query and no numbers.
-  if (!user)
+  // A visitor the server could not identify or authorize gets no query and no numbers.
+  if (!user || !authorized)
     throw new Error('unauthenticated')
 
   const result = await reportHandlers.show(requested)
@@ -35,13 +37,15 @@ try {
   tiles = result.blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
 }
 catch {
-  // A report nobody has defined is a 404 for the reader, not a stack trace.
-  // Caught here because an error in a server script blanks every binding in
-  // the view and reports it as an unrelated [Foreach Error].
   missing = true
 }
 
-const notice = new License(process.env.REPORTSHQ_LICENSE).notice()
+useSeoMeta({
+  title: report?.name ? `${report.name} - ReportsHQ` : 'Report - ReportsHQ',
+  robots: 'noindex, nofollow',
+})
+
+const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() : null
 </script>
 
 <template>
@@ -52,11 +56,19 @@ const notice = new License(process.env.REPORTSHQ_LICENSE).notice()
          them client-side would still serve them to curl. --}}
     @include('AppNav')
 
-    <link rel="stylesheet" href="/reportshq/charts.css">
-    <script type="module" src="/reportshq/charts.js"></script>
-
     <main class="mx-auto px-6 py-10 max-w-6xl">
-      @if (missing)
+      <link rel="stylesheet" href="/reportshq/charts.css">
+      <script type="module" src="/reportshq/charts.js"></script>
+
+      @if (!user)
+        <h1 class="font-semibold text-3xl tracking-tight">Sign in required</h1>
+        <p class="mt-2 text-muted">Sign in to view this report.</p>
+        <p class="mt-6"><StxLink to="/login" class="text-accent">Sign in</StxLink></p>
+      @elseif (!authorized)
+        <h1 class="font-semibold text-3xl tracking-tight">Operator access required</h1>
+        <p class="mt-2 text-muted">Internal reports are restricted to ReportsHQ operators.</p>
+        <p class="mt-6"><StxLink to="/account" class="text-accent">Go to account</StxLink></p>
+      @elseif (missing)
         <h1 class="font-semibold text-3xl tracking-tight">No such report</h1>
         <p class="mt-2 text-muted">There is no report called "{{ requested }}".</p>
         <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
@@ -76,7 +88,7 @@ const notice = new License(process.env.REPORTSHQ_LICENSE).notice()
 
         <div class="rhq-grid">
           @foreach (tiles as tile)
-            <div class="rhq-cell" style="--x: {{ tile.x + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
+            <div class="rhq-cell" style="--x: {{ tile.x + 1 }}; --y: {{ tile.y + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
               @if (tile.error)
                 {{-- The refusal goes on the tile's face. A blank cell reads as
                      a quiet week to whoever opens the page. --}}

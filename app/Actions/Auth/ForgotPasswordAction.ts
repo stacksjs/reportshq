@@ -1,23 +1,9 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
+import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
-import { checkSigninLimits, clientAddress } from '../../Support/signin-limits'
-
-async function readJson(request: any): Promise<Record<string, unknown>> {
-  const parsed = request?.jsonBody
-  if (parsed && typeof parsed === 'object')
-    return parsed as Record<string, unknown>
-  try {
-    const raw = await request.text()
-    if (!raw)
-      return {}
-    const read = JSON.parse(raw)
-    return read && typeof read === 'object' ? read as Record<string, unknown> : {}
-  }
-  catch {
-    return {}
-  }
-}
+import { checkForgotLimits, clientAddress } from '../../Support/signin-limits'
+import { readBody } from '../Hq/shared'
 
 export default new Action({
   name: 'ForgotPasswordAction',
@@ -26,14 +12,14 @@ export default new Action({
   apiResponse: false,
 
   async handle(request) {
-    const payload = await readJson(request)
+    const payload = await readBody(request as any)
     const email = String(payload.email ?? '').trim().toLowerCase()
     const sent = { message: 'If that email has an account, a reset link is on its way.' }
 
     if (!email || !email.includes('@'))
       return response.json(sent)
 
-    const limit = await checkSigninLimits(email, clientAddress(request as any))
+    const limit = await checkForgotLimits(email, clientAddress(request as any))
     if (!limit.ok) {
       return response.json(
         { message: 'Too many attempts. Try again in a moment.' },
@@ -41,12 +27,13 @@ export default new Action({
       )
     }
 
-    try {
-      await passwordResets(email).sendEmail()
-    }
-    catch (error) {
-      console.error('[auth] password reset send failed:', (error as Error).message)
-    }
+    // Dispatch without blocking the HTTP response so SMTP latency cannot
+    // act as an account-existence timing oracle.
+    void Promise.resolve()
+      .then(() => passwordResets(email).sendEmail())
+      .catch((error: unknown) => {
+        log.error(`[auth] password reset send failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
 
     return response.json(sent)
   },

@@ -101,29 +101,54 @@ export interface ReportshqAdapterDeps {
 
 export function createReportshqAdapter(deps: ReportshqAdapterDeps): HqServiceAdapter<HqUser> {
   const { licenses } = deps
+  const ownerLocks = new Map<number, Promise<void>>()
+
+  async function withOwnerLock<T>(ownerId: number, fn: () => Promise<T>): Promise<T> {
+    const previous = ownerLocks.get(ownerId) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = previous.then(() => current, () => current)
+    ownerLocks.set(ownerId, tail)
+    await previous.catch(() => {})
+    try {
+      return await fn()
+    }
+    finally {
+      release()
+      if (ownerLocks.get(ownerId) === tail)
+        ownerLocks.delete(ownerId)
+    }
+  }
 
   async function provision(user: HqUser, { app }: { app: string }): Promise<LicenseGrant> {
     const ownerId = Number(user.id)
     if (!Number.isFinite(ownerId) || ownerId <= 0)
       throw new TypeError('A connect can only be approved by a signed-in user.')
 
-    // An application that is already licensed keeps its licence. Connecting a
-    // second machine, or the same one again, must hand back the same key and
-    // must not count as another application.
-    let license = await licenses.findOwnedByApplication(ownerId, app)
+    const normalizedApp = String(app ?? '').trim()
+    if (!normalizedApp)
+      throw new TypeError('An application name is required.')
 
-    if (!license) {
-      const refusal = applicationLimitMessage(await deps.tierOf(ownerId), await licenses.countOwned(ownerId))
-      if (refusal)
-        throw new ConnectRefusedError('application_limit', refusal)
-      license = await licenses.create({ ownerId, application: app, key: newLicenseKey() })
-    }
+    // Serialize per account so concurrent connect approvals cannot race past
+    // the plan's application allowance or insert duplicate keys for one app.
+    return await withOwnerLock(ownerId, async () => {
+      let license = await licenses.findOwnedByApplication(ownerId, normalizedApp)
 
-    return {
-      project: { id: String(license.id), name: license.application },
-      licenseKey: license.key,
-      dashboardUrl: `${deps.origin()}/account`,
-    }
+      if (!license) {
+        const refusal = applicationLimitMessage(await deps.tierOf(ownerId), await licenses.countOwned(ownerId))
+        if (refusal)
+          throw new ConnectRefusedError('application_limit', refusal)
+        license = await licenses.create({ ownerId, application: normalizedApp, key: newLicenseKey() })
+      }
+
+      return {
+        project: { id: String(license.id), name: license.application },
+        licenseKey: license.key,
+        dashboardUrl: `${deps.origin()}/account`,
+      }
+    })
   }
 
   return {

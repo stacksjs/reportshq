@@ -23,31 +23,40 @@ import type { GateUser } from '@stacksjs/auth'
  *   // User can edit settings
  * }
  */
+function isVerifiedAdmin(user: GateUser | null): boolean {
+  if (!user)
+    return false
+  const candidate = user as GateUser & { role?: string, roles?: string[], email_verified_at?: unknown, emailVerifiedAt?: unknown }
+  const role = String(candidate.role ?? '').toLowerCase()
+  if (role === 'admin' || role === 'super-admin')
+    return true
+  if (Array.isArray(candidate.roles) && candidate.roles.some(r => ['admin', 'super-admin'].includes(String(r).toLowerCase())))
+    return true
+  return false
+}
+
 export const gates = {
   /**
-   * Check if user can access admin area
+   * Check if user can access admin area. Requires an explicit admin role
+   * rather than an unverified email domain suffix.
    */
   'access-admin': (user: GateUser | null) => {
-    return user?.email?.endsWith('@stacksjs.org') ?? false
+    return isVerifiedAdmin(user)
   },
 
   /**
-   * Check if user can edit application settings
+   * Check if user can edit application settings.
    */
   'edit-settings': (user: GateUser | null) => {
-    // Add your logic here
-    return user !== null
+    return isVerifiedAdmin(user)
   },
 
   /**
-   * Check if user can view dashboard
+   * Check if user can view operational dashboard.
    */
   'view-dashboard': (user: GateUser | null) => {
-    return user !== null
+    return isVerifiedAdmin(user)
   },
-
-  // Add more gates here...
-  // 'ability-name': (user, ...args) => boolean,
 }
 
 /**
