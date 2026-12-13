@@ -20,7 +20,13 @@ class Revision extends Model
 
     protected $table = 'reportshq_revisions';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'report_id',
+        'snapshot',
+        'reason',
+        'owner_id',
+        'created_at',
+    ];
 
     protected function casts(): array
     {

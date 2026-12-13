@@ -68,6 +68,7 @@ return new class extends Migration
 
             $table->timestamps();
 
+            $table->index('report_id');
             $table->index(['enabled', 'last_run_at']);
         });
     }

@@ -18,6 +18,7 @@
     "require": {
         "php": "^8.2",
         "ext-json": "*",
+        "ext-mbstring": "*",
         "stacksjs/php-spreadsheets": "^0.1.0"
     },
     "require-dev": {

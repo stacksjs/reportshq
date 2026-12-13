@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ReportsHQ\Laravel\Reports;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,13 +16,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Block extends Model
 {
-    use HasFactory;
-
     public const KINDS = ['big_number', 'line', 'area', 'bar', 'donut', 'table', 'funnel', 'heatmap', 'note'];
 
     protected $table = 'reportshq_blocks';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'report_id',
+        'kind',
+        'title',
+        'query',
+        'body',
+        'x',
+        'y',
+        'w',
+        'h',
+    ];
 
     protected function casts(): array
     {
@@ -58,7 +65,7 @@ class Block extends Model
      */
     public function toSnapshot(): array
     {
-        return [
+        $snapshot = [
             'id' => $this->id,
             'kind' => $this->kind,
             'title' => $this->title,
@@ -69,5 +76,14 @@ class Block extends Model
             'w' => $this->w,
             'h' => $this->h,
         ];
+
+        $query = is_array($this->query) ? $this->query : [];
+        foreach (['unit', 'currency', 'invert'] as $hint) {
+            if (array_key_exists($hint, $query) && $query[$hint] !== null) {
+                $snapshot[$hint] = $query[$hint];
+            }
+        }
+
+        return $snapshot;
     }
 }

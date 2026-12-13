@@ -53,7 +53,7 @@ class ReportsHQPlugin implements Plugin
      */
     protected static ?Closure $authorize = null;
 
-    /** @var array<string, Closure> */
+    /** @var array<string, ?Closure> */
     protected static array $panelAuthorizers = [];
 
     protected ?Closure $instanceAuthorize = null;
@@ -91,9 +91,13 @@ class ReportsHQPlugin implements Plugin
             $panelId = \Filament\Facades\Filament::getCurrentPanel()?->getId();
         }
 
-        $callback = ($panelId !== null && isset(static::$panelAuthorizers[$panelId]))
-            ? static::$panelAuthorizers[$panelId]
-            : static::$authorize;
+        if ($panelId !== null && array_key_exists($panelId, static::$panelAuthorizers)) {
+            $callback = static::$panelAuthorizers[$panelId];
+
+            return $callback === null || (bool) $callback();
+        }
+
+        $callback = static::$authorize;
 
         return $callback === null || (bool) $callback();
     }
@@ -110,7 +114,9 @@ class ReportsHQPlugin implements Plugin
 
     public function register(Panel $panel): void
     {
-        if ($this->instanceAuthorize !== null && method_exists($panel, 'getId')) {
+        if (method_exists($panel, 'getId')) {
+            // Explicitly store null when this panel has no ->authorize() so it
+            // does not inherit another panel's static::$authorize closure.
             static::$panelAuthorizers[(string) $panel->getId()] = $this->instanceAuthorize;
         }
 

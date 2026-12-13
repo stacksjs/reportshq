@@ -45,8 +45,9 @@ final class Delivery
                 continue;
             }
 
-            // Atomic conditional claim so concurrent cron workers cannot
-            // deliver the same schedule twice.
+            // Atomic conditional claim in UTC so concurrent cron workers cannot
+            // deliver the same schedule twice or fail comparisons across timezones.
+            $nowUtc = \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'));
             $previousRun = $schedule->last_run_at;
             $claim = Schedule::query()
                 ->whereKey($schedule->id)
@@ -55,10 +56,13 @@ final class Delivery
             if ($previousRun === null) {
                 $claim->whereNull('last_run_at');
             } else {
-                $claim->where('last_run_at', $previousRun);
+                $previousUtc = \DateTimeImmutable::createFromInterface($previousRun)
+                    ->setTimezone(new \DateTimeZone('UTC'))
+                    ->format('Y-m-d H:i:s');
+                $claim->where('last_run_at', $previousUtc);
             }
 
-            if ($claim->update(['last_run_at' => $now]) === 0) {
+            if ($claim->update(['last_run_at' => $nowUtc->format('Y-m-d H:i:s')]) === 0) {
                 continue;
             }
 

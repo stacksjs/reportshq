@@ -31,7 +31,10 @@ final class Config
         public ?string $queue = null,
         public mixed $onError = null,
     ) {
-        $this->sampleRate = max(0.0, min(1.0, $this->sampleRate));
+        $this->key = trim($this->key);
+        $this->endpoint = trim($this->endpoint);
+        $this->queue = $this->queue !== null && trim($this->queue) !== '' ? trim($this->queue) : null;
+        $this->sampleRate = is_finite($this->sampleRate) ? max(0.0, min(1.0, $this->sampleRate)) : 1.0;
         // At least one, or array_chunk() is handed a zero and throws.
         $this->batchSize = max(1, $this->batchSize);
         $this->maxBufferSize = max(1, $this->maxBufferSize);
@@ -48,21 +51,23 @@ final class Config
     public static function fromArray(array $values): self
     {
         $domains = is_array($values['domains'] ?? null) ? $values['domains'] : [];
+        $rawSample = $values['sample_rate'] ?? 1.0;
+        $sampleRate = is_numeric($rawSample) ? (float) $rawSample : 1.0;
 
         return new self(
-            key: (string) ($values['key'] ?? ''),
-            endpoint: (string) ($values['endpoint'] ?? ''),
+            key: is_scalar($values['key'] ?? null) ? trim((string) $values['key']) : '',
+            endpoint: is_scalar($values['endpoint'] ?? null) ? trim((string) $values['endpoint']) : '',
             domains: [
-                'commerce' => (bool) ($domains['commerce'] ?? true),
-                'users' => (bool) ($domains['users'] ?? true),
-                'cms' => (bool) ($domains['cms'] ?? true),
+                'commerce' => filter_var($domains['commerce'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'users' => filter_var($domains['users'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'cms' => filter_var($domains['cms'] ?? true, FILTER_VALIDATE_BOOLEAN),
             ],
-            sampleRate: (float) ($values['sample_rate'] ?? 1.0),
-            batchSize: (int) ($values['batch_size'] ?? 50),
-            maxBufferSize: (int) ($values['max_buffer_size'] ?? 10000),
-            maxRetries: (int) ($values['max_retries'] ?? 3),
-            retryBaseMs: (int) ($values['retry_base_ms'] ?? 500),
-            queue: isset($values['queue']) && $values['queue'] !== '' ? (string) $values['queue'] : null,
+            sampleRate: $sampleRate,
+            batchSize: is_numeric($values['batch_size'] ?? null) ? (int) $values['batch_size'] : 50,
+            maxBufferSize: is_numeric($values['max_buffer_size'] ?? null) ? (int) $values['max_buffer_size'] : 10000,
+            maxRetries: is_numeric($values['max_retries'] ?? null) ? (int) $values['max_retries'] : 3,
+            retryBaseMs: is_numeric($values['retry_base_ms'] ?? null) ? (int) $values['retry_base_ms'] : 500,
+            queue: isset($values['queue']) && is_scalar($values['queue']) && trim((string) $values['queue']) !== '' ? trim((string) $values['queue']) : null,
             onError: is_callable($values['on_error'] ?? null) ? $values['on_error'] : null,
         );
     }

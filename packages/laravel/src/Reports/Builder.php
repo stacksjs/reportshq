@@ -115,7 +115,11 @@ final class Builder
             if (! is_array($item)) {
                 continue;
             }
-            $id = (string) ($item['id'] ?? '');
+            $rawId = $item['id'] ?? null;
+            if (! is_int($rawId) && ! is_string($rawId)) {
+                continue;
+            }
+            $id = (string) $rawId;
             if (! isset($existing[$id])) {
                 continue;
             }
@@ -156,12 +160,13 @@ final class Builder
      */
     public function saveBlock(Block $block, array $changes): Block
     {
-        $block->fill(array_intersect_key($changes, array_flip(['title', 'body', 'query', 'kind'])));
+        $filtered = array_intersect_key($changes, array_flip(['title', 'body', 'query', 'kind']));
 
-        if ($block->isDirty('kind') && ! in_array($block->kind, Block::KINDS, true)) {
-            throw new \InvalidArgumentException("There is no '{$block->kind}' block.");
+        if (array_key_exists('kind', $filtered) && (! is_string($filtered['kind']) || ! in_array($filtered['kind'], Block::KINDS, true))) {
+            throw new \InvalidArgumentException("There is no '".(is_scalar($filtered['kind']) ? (string) $filtered['kind'] : '')."' block.");
         }
 
+        $block->fill($filtered);
         $block->save();
 
         return $block;
@@ -289,7 +294,7 @@ final class Builder
     /** A slug nobody else is using, since it is how a report is addressed. */
     private function slug(string $name, int $salt = 0): string
     {
-        $base = Str::slug($name) ?: 'report';
+        $base = rtrim(substr(Str::slug($name) ?: 'report', 0, 240), '-') ?: 'report';
         $slug = in_array($base, self::RESERVED_SLUGS, true) ? "{$base}-report" : $base;
         $suffix = max(2, $salt + 2);
 

@@ -42,16 +42,23 @@ final class ApiController
     {
         $report = $this->find($slug);
 
-        $from = $request->query('from');
-        $to = $request->query('to');
+        $from = $this->validDateParam($request->query('from'));
+        if ($from === false) {
+            return response()->json(['message' => 'Invalid from date parameter.'], 422);
+        }
+
+        $to = $this->validDateParam($request->query('to'));
+        if ($to === false) {
+            return response()->json(['message' => 'Invalid to date parameter.'], 422);
+        }
 
         return response()->json([
             'report' => $this->summary($report),
             'blocks' => $runner->report(
                 $report->publishedBlocks(),
                 $report->timezone,
-                is_string($from) ? $from : null,
-                is_string($to) ? $to : null,
+                $from,
+                $to,
             ),
         ]);
     }
@@ -103,10 +110,11 @@ final class ApiController
         $expires = $request->input('expires_in_days');
         $expiresAt = null;
         if ($expires !== null && $expires !== '') {
-            if (! is_numeric($expires) || (int) $expires < 1 || (int) $expires > 3650) {
-                return response()->json(['message' => 'expires_in_days must be between 1 and 3650.'], 422);
+            $days = filter_var($expires, FILTER_VALIDATE_INT);
+            if ($days === false || $days < 1 || $days > 3650) {
+                return response()->json(['message' => 'expires_in_days must be an integer between 1 and 3650.'], 422);
             }
-            $expiresAt = now()->addDays((int) $expires);
+            $expiresAt = now()->addDays($days);
         }
 
         $rawLabel = $request->input('label');
@@ -179,6 +187,28 @@ final class ApiController
             'expires_at' => $share->expires_at?->toIso8601String(),
             'revoked_at' => $share->revoked_at?->toIso8601String(),
         ];
+    }
+
+    private function validDateParam(mixed $raw): string|null|false
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (! is_string($raw)) {
+            return false;
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        try {
+            new \DateTimeImmutable($trimmed);
+
+            return $trimmed;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function find(string $slug): Report

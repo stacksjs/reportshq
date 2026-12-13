@@ -73,7 +73,7 @@ return new class extends Migration
 
             // The twelve column grid, matching what the builder drags.
             $table->unsignedSmallInteger('x')->default(0);
-            $table->unsignedSmallInteger('y')->default(0);
+            $table->unsignedInteger('y')->default(0);
             $table->unsignedSmallInteger('w')->default(4);
             $table->unsignedSmallInteger('h')->default(4);
 

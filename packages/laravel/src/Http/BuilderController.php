@@ -52,7 +52,11 @@ final class BuilderController
     public function store(Request $request, Builder $builder): JsonResponse|RedirectResponse
     {
         $rawName = $request->input('name', 'Untitled report');
-        $name = is_string($rawName) ? trim($rawName) : 'Untitled report';
+        if (! is_string($rawName)) {
+            return response()->json(['message' => 'Report name must be a string.'], 422);
+        }
+
+        $name = mb_substr(trim($rawName), 0, 255);
 
         $report = $builder->create(
             $name === '' ? 'Untitled report' : $name,
@@ -94,29 +98,45 @@ final class BuilderController
             return response()->json(['message' => 'A layout is a list of blocks.'], 422);
         }
 
-        $packed = $builder->saveLayout(
-            $this->find($slug),
-            array_map(static fn ($block): array => [
-                'id' => $block['id'] ?? 0,
+        $items = [];
+        foreach ($layout as $block) {
+            if (! is_array($block)) {
+                return response()->json(['message' => 'Each layout entry must be an object.'], 422);
+            }
+            $id = $block['id'] ?? null;
+            if (! is_int($id) && ! is_string($id)) {
+                return response()->json(['message' => 'Each layout entry requires a scalar id.'], 422);
+            }
+            foreach (['x', 'y', 'w', 'h'] as $coord) {
+                if (array_key_exists($coord, $block) && ! is_numeric($block[$coord])) {
+                    return response()->json(['message' => "Layout '{$coord}' must be numeric."], 422);
+                }
+            }
+            $items[] = [
+                'id' => $id,
                 'x' => (int) ($block['x'] ?? 0),
                 'y' => (int) ($block['y'] ?? 0),
                 'w' => (int) ($block['w'] ?? 1),
                 'h' => (int) ($block['h'] ?? 1),
-            ], array_values(array_filter($layout, 'is_array'))),
-            $request->input('moved'),
-        );
+            ];
+        }
+
+        $rawMoved = $request->input('moved');
+        $moved = (is_int($rawMoved) || (is_string($rawMoved) && $rawMoved !== '')) ? $rawMoved : null;
+
+        $packed = $builder->saveLayout($this->find($slug), $items, $moved);
 
         // The canonical positions, so a client that packed differently corrects
         // itself rather than storing its own answer.
         return response()->json(['layout' => $packed]);
     }
 
-    public function saveBlock(Request $request, Builder $builder, string $slug, int $blockId): JsonResponse
+    public function saveBlock(Request $request, Builder $builder, string $slug, int $block): JsonResponse
     {
         $report = $this->find($slug);
-        $block = $report->blocks()->whereKey($blockId)->first();
+        $found = $report->blocks()->whereKey($block)->first();
 
-        if ($block === null) {
+        if ($found === null) {
             throw new NotFoundHttpException('No such block on this report.');
         }
 
@@ -131,20 +151,36 @@ final class BuilderController
             return response()->json(['message' => 'Unknown block kind.'], 422);
         }
 
-        $builder->saveBlock($block, $changes);
+        if (array_key_exists('title', $changes) && $changes['title'] !== null) {
+            if (! is_string($changes['title']) || mb_strlen($changes['title']) > 200) {
+                return response()->json(['message' => 'Block title must be a string of at most 200 characters.'], 422);
+            }
+        }
 
-        return response()->json(['block' => $block->fresh()?->toSnapshot()]);
+        if (array_key_exists('body', $changes) && $changes['body'] !== null) {
+            if (! is_string($changes['body']) || mb_strlen($changes['body']) > 10000) {
+                return response()->json(['message' => 'Block body must be a string of at most 10000 characters.'], 422);
+            }
+        }
+
+        if (array_key_exists('query', $changes) && $changes['query'] !== null && ! is_array($changes['query'])) {
+            return response()->json(['message' => 'Block query must be a JSON object or null.'], 422);
+        }
+
+        $builder->saveBlock($found, $changes);
+
+        return response()->json(['block' => $found->fresh()?->toSnapshot()]);
     }
 
-    public function removeBlock(Builder $builder, string $slug, int $blockId): JsonResponse
+    public function removeBlock(Builder $builder, string $slug, int $block): JsonResponse
     {
-        $block = $this->find($slug)->blocks()->whereKey($blockId)->first();
+        $found = $this->find($slug)->blocks()->whereKey($block)->first();
 
-        if ($block === null) {
+        if ($found === null) {
             throw new NotFoundHttpException('No such block on this report.');
         }
 
-        $builder->removeBlock($block);
+        $builder->removeBlock($found);
 
         return response()->json(['removed' => true]);
     }

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use ReportsHQ\Laravel\Console\SendScheduledReports;
+use ReportsHQ\Laravel\Http\ShareController;
 use ReportsHQ\Laravel\Reports\Runner;
 use ReportsHQ\Laravel\Semantic\Configured;
 use ReportsHQ\Laravel\Semantic\Registry;
@@ -147,8 +148,23 @@ final class ReportsHQServiceProvider extends ServiceProvider
             return;
         }
 
+        $prefix = $routes['prefix'] ?? 'reports';
+        $shareMiddleware = array_values(array_unique([
+            ...((array) ($routes['share_middleware'] ?? ['web'])),
+            'throttle:60,1',
+        ]));
+
+        // Mount `/shared/{token}` in its own group before `/{slug}` so
+        // `share_middleware` (including `web`) is preserved without stripping.
         Route::group([
-            'prefix' => $routes['prefix'] ?? 'reports',
+            'prefix' => $prefix,
+            'middleware' => $shareMiddleware,
+        ], static function (): void {
+            Route::get('/shared/{token}', [ShareController::class, 'show'])->name('reportshq.shared');
+        });
+
+        Route::group([
+            'prefix' => $prefix,
             'middleware' => $routes['middleware'] ?? ['web'],
         ], function (): void {
             $this->loadRoutesFrom(__DIR__.'/../routes/reportshq.php');

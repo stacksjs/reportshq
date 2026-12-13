@@ -49,7 +49,10 @@ class ReportPage extends Page
         return ReportsHQPlugin::allows();
     }
 
-    protected string $view = 'reportshq::filament.report';
+    public function getView(): string
+    {
+        return 'reportshq::filament.report';
+    }
 
     /**
      * Named `reportSlug`, not `slug`.

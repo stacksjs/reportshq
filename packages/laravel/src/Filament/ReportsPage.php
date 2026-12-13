@@ -54,7 +54,10 @@ class ReportsPage extends Page
         return ReportsHQPlugin::allows();
     }
 
-    protected string $view = 'reportshq::filament.index';
+    public function getView(): string
+    {
+        return 'reportshq::filament.index';
+    }
 
     public function getViewData(): array
     {

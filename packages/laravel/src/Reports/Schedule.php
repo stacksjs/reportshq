@@ -21,7 +21,15 @@ class Schedule extends Model
 
     protected $table = 'reportshq_schedules';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'report_id',
+        'cadence',
+        'hour',
+        'recipients',
+        'format',
+        'enabled',
+        'last_run_at',
+    ];
 
     protected function casts(): array
     {
@@ -41,11 +49,24 @@ class Schedule extends Model
     public function recipientList(): array
     {
         $raw = array_map('trim', explode(',', (string) $this->recipients));
+        $seen = [];
+        $unique = [];
 
-        return array_values(array_filter(
-            $raw,
-            static fn (string $email): bool => $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
-        ));
+        foreach ($raw as $email) {
+            if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                continue;
+            }
+
+            $key = strtolower($email);
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $unique[] = $email;
+        }
+
+        return $unique;
     }
 
     /**
@@ -68,8 +89,9 @@ class Schedule extends Model
         }
 
         $local = \DateTimeImmutable::createFromInterface($now)->setTimezone($zone);
+        $hour = max(0, min(23, (int) $this->hour));
 
-        if ((int) $local->format('G') < $this->hour) {
+        if ((int) $local->format('G') < $hour) {
             return false;
         }
 
@@ -88,10 +110,11 @@ class Schedule extends Model
             return true;
         }
 
-        // Same local day means it has already gone. Comparing dates rather than
-        // an interval is what makes an hourly runner idempotent without needing
-        // to know how often it runs.
-        return \DateTimeImmutable::createFromInterface($this->last_run_at)
-            ->setTimezone($zone)->format('Y-m-d') !== $local->format('Y-m-d');
+        // Same or future local day means it has already gone (resilient to minor clock skew).
+        $lastLocalDate = \DateTimeImmutable::createFromInterface($this->last_run_at)
+            ->setTimezone($zone)
+            ->format('Y-m-d');
+
+        return $lastLocalDate < $local->format('Y-m-d');
     }
 }

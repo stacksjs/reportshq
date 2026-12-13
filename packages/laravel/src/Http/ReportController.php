@@ -44,14 +44,14 @@ final class ReportController
         // the same day for everybody looking at the same numbers, or two people
         // comparing notes on a call disagree about a total neither has
         // mistyped.
-        $from = $request->query('from');
-        $to = $request->query('to');
+        $from = $this->validDateParam($request->query('from'));
+        $to = $this->validDateParam($request->query('to'));
 
         $blocks = $runner->report(
             $report->publishedBlocks(),
             $report->timezone,
-            is_string($from) ? $from : null,
-            is_string($to) ? $to : null,
+            $from,
+            $to,
         );
 
         return view('reportshq::report', ['report' => $report, 'blocks' => $blocks]);
@@ -74,14 +74,14 @@ final class ReportController
         }
 
         $report = $this->find($slug);
-        $from = $request->query('from');
-        $to = $request->query('to');
+        $from = $this->validDateParam($request->query('from'));
+        $to = $this->validDateParam($request->query('to'));
 
         $blocks = $runner->report(
             $report->publishedBlocks(),
             $report->timezone,
-            is_string($from) ? $from : null,
-            is_string($to) ? $to : null,
+            $from,
+            $to,
         );
 
         $bytes = $format === 'csv' ? Export::csv($blocks) : Export::xlsx($blocks);
@@ -92,8 +92,28 @@ final class ReportController
                 : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Length' => (string) strlen($bytes),
             'Content-Disposition' => 'attachment; filename="'.Export::filename($report->name, $format).'"',
+            'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function validDateParam(mixed $raw): ?string
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        try {
+            new \DateTimeImmutable($trimmed);
+
+            return $trimmed;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function find(string $slug): Report

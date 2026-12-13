@@ -27,7 +27,7 @@ final class Assets
     {
         // Read once per process. A report page is one request and a queue
         // worker rendering a scheduled one may do hundreds.
-        return self::$css ??= (string) file_get_contents(__DIR__.'/../../resources/css/reportshq.css');
+        return self::$css ??= self::read(__DIR__.'/../../resources/css/reportshq.css');
     }
 
     /**
@@ -39,6 +39,17 @@ final class Assets
      */
     public static function builderScript(): string
     {
-        return self::$builder ??= (string) file_get_contents(__DIR__.'/../../resources/js/builder.js');
+        return self::$builder ??= self::read(__DIR__.'/../../resources/js/builder.js');
+    }
+
+    private static function read(string $path): string
+    {
+        if (! is_file($path)) {
+            return '';
+        }
+
+        $contents = file_get_contents($path);
+
+        return is_string($contents) ? $contents : '';
     }
 }

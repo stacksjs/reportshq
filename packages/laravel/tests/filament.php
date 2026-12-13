@@ -53,6 +53,13 @@ namespace Filament {
     if (! class_exists(Panel::class)) {
         class Panel
         {
+            public function __construct(private readonly string $id = 'admin') {}
+
+            public function getId(): string
+            {
+                return $this->id;
+            }
+
             /** @param array<int, class-string> $pages */
             public function pages(array $pages): static
             {
@@ -162,6 +169,25 @@ namespace {
         $plugin = ReportsHQPlugin::make();
 
         $run->assert($plugin->authorize(fn () => true) === $plugin, 'expected the plugin back');
+    });
+
+    $run->test('multi-panel registrations isolate authorization callbacks per panel', function (Runner $run): void {
+        $restricted = ReportsHQPlugin::make()->authorize(fn () => false);
+        $restricted->register(new \Filament\Panel('admin'));
+
+        $open = ReportsHQPlugin::make();
+        $open->register(new \Filament\Panel('partner'));
+
+        $run->same(false, ReportsHQPlugin::allows('admin'), 'admin panel should enforce its callback');
+        $run->same(true, ReportsHQPlugin::allows('partner'), 'partner panel without ->authorize() must not inherit admin callback');
+    });
+
+    $run->test('Filament pages use getView() instead of non-static $view for v3/v4 compatibility', function (Runner $run): void {
+        foreach (['ReportsPage', 'ReportPage'] as $page) {
+            $source = (string) file_get_contents(__DIR__."/../src/Filament/{$page}.php");
+            $run->assert(str_contains($source, 'public function getView(): string'), "{$page} should declare getView()");
+            $run->assert(! str_contains($source, 'protected string $view'), "{$page} must not declare non-static protected string \$view");
+        }
     });
 
     // --- The view invariants ----------------------------------------------

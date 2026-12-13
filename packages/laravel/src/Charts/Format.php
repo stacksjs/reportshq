@@ -17,42 +17,50 @@ final class Format
     /** Numbers a person reads at a glance: 1.2k, 3.4M, 12.3. */
     public static function compact(float|int $value): string
     {
-        if (! is_finite((float) $value)) {
+        $num = (float) $value;
+        if (! is_finite($num)) {
             return '0';
         }
 
-        $abs = abs((float) $value);
-
-        if ($abs >= 1_000_000_000) {
-            return number_format($value / 1_000_000_000, 1).'B';
+        // Normalize -0.0 and sub-half-cent values that would otherwise format as "-0.00".
+        if (abs($num) < 0.005) {
+            return '0';
         }
 
-        if ($abs >= 1_000_000) {
-            return number_format($value / 1_000_000, 1).'M';
+        $abs = abs($num);
+
+        // Promote boundary values (e.g. 999,999.96 -> 1.0M, not 1,000.0k).
+        if ($abs >= 999_950_000) {
+            return number_format($num / 1_000_000_000, 1).'B';
+        }
+
+        if ($abs >= 999_950) {
+            return number_format($num / 1_000_000, 1).'M';
         }
 
         // Not at 1000: "1.0k" for 1200 loses more than it saves, and a
         // four figure number is still readable with a separator.
         if ($abs >= 10_000) {
-            return number_format($value / 1000, 1).'k';
+            return number_format($num / 1000, 1).'k';
         }
 
         if ($abs >= 1000) {
-            return number_format(round((float) $value));
+            return number_format(round($num));
         }
 
-        if ((float) $value === floor((float) $value)) {
-            return (string) (int) $value;
+        if ($num === floor($num)) {
+            return (string) (int) $num;
         }
 
-        return number_format((float) $value, 2);
+        return number_format($num, 2);
     }
 
     /** Currency, without inventing precision it does not have. */
     public static function money(float|int $value, string $currency = 'USD'): string
     {
-        if (! is_finite((float) $value)) {
-            $value = 0;
+        $num = (float) $value;
+        if (! is_finite($num) || abs($num) < 0.005) {
+            $num = 0.0;
         }
 
         $symbol = match (strtoupper($currency)) {
@@ -62,12 +70,12 @@ final class Format
             default => '',
         };
 
-        $decimals = abs((float) $value) >= 1000 ? 0 : 2;
-        $formatted = number_format((float) $value, $decimals);
+        $decimals = abs($num) >= 1000 ? 0 : 2;
+        $formatted = number_format($num, $decimals);
 
         return $symbol === ''
             ? $formatted.' '.strtoupper($currency)
-            : ($value < 0 ? '-'.$symbol.ltrim($formatted, '-') : $symbol.$formatted);
+            : ($num < 0 ? '-'.$symbol.ltrim($formatted, '-') : $symbol.$formatted);
     }
 
     /** A signed percentage, or a dash when there is nothing to compare against. */

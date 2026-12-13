@@ -254,8 +254,12 @@ final class Mapper
         foreach ($keys as $key) {
             $value = self::scalarise($payload[$key] ?? null);
 
-            if (is_int($value) || is_float($value)) {
+            if (is_int($value)) {
                 return $value;
+            }
+
+            if (is_float($value)) {
+                return is_finite($value) ? $value : null;
             }
 
             if (is_string($value) && is_numeric($value)) {

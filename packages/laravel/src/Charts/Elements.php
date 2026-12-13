@@ -109,11 +109,22 @@ final class Elements
     /** The bundle, inlined. One request, and no asset pipeline to configure. */
     public static function script(): string
     {
-        return self::$cachedScript ??= (string) file_get_contents(__DIR__.'/../../resources/dist/reportshq.js');
+        return self::$cachedScript ??= self::readFile(__DIR__.'/../../resources/dist/reportshq.js');
     }
 
     public static function css(): string
     {
-        return self::$cachedCss ??= Assets::css()."\n".(string) file_get_contents(__DIR__.'/../../resources/dist/reportshq-components.css');
+        return self::$cachedCss ??= Assets::css()."\n".self::readFile(__DIR__.'/../../resources/dist/reportshq-components.css');
+    }
+
+    private static function readFile(string $path): string
+    {
+        if (! is_file($path)) {
+            return '';
+        }
+
+        $contents = file_get_contents($path);
+
+        return is_string($contents) ? $contents : '';
     }
 }

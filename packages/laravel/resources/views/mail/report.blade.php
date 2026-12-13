@@ -6,7 +6,7 @@
     tracking pixel by another name or a broken box; the attachment carries the
     detail and the link carries the rest.
 --}}
-@php($esc = static fn (?string $text): string => preg_replace('/([\\\\`*_{}\[\]()#+\-.!|>])/', '\\\\$1', (string) ($text ?? '')) ?? '')
+@php($esc = static fn (?string $text): string => preg_replace('/([\\\\`*_{}\[\]()#+\-.!|>])/', '\\\$1', (string) ($text ?? '')) ?? '')
 <x-mail::message>
 # {{ $esc($report->name) }}
 

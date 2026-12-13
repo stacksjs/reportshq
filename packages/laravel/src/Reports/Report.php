@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ReportsHQ\Laravel\Reports;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -20,12 +19,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Report extends Model
 {
-    use HasFactory;
     use SoftDeletes;
 
     protected $table = 'reportshq_reports';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'name',
+        'slug',
+        'description',
+        'status',
+        'published_at',
+        'owner_id',
+        'timezone',
+    ];
 
     /**
      * Mirrored from the migration's defaults on purpose.
@@ -86,7 +92,9 @@ class Report extends Model
             return null;
         }
 
-        $revision = $this->revisions()->first();
+        $revision = $this->revisions()
+            ->where(static fn ($q) => $q->where('reason', 'publish')->orWhereNull('reason'))
+            ->first();
 
         return $revision?->snapshotBlocks();
     }
@@ -106,7 +114,9 @@ class Report extends Model
      */
     public function publishedBlocks(): array
     {
-        $revision = $this->revisions()->first();
+        $revision = $this->revisions()
+            ->where(static fn ($q) => $q->where('reason', 'publish')->orWhereNull('reason'))
+            ->first();
 
         if ($revision === null) {
             return $this->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all();

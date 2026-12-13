@@ -20,7 +20,16 @@ class Share extends Model
 {
     protected $table = 'reportshq_shares';
 
-    protected $guarded = [];
+    protected $fillable = [
+        'report_id',
+        'token',
+        'label',
+        'created_by',
+        'expires_at',
+        'revoked_at',
+        'views',
+        'last_viewed_at',
+    ];
 
     protected function casts(): array
     {

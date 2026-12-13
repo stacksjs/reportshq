@@ -137,11 +137,12 @@ final class Export
     }
 
     /**
-     * Neutralize spreadsheet formula injection on string cells (`=`, `+`, `-`, `@`, tab, CR).
+     * Neutralize spreadsheet formula injection on string cells (`=`, `+`, `-`, `@`,
+     * including leading whitespace or control characters `\t`, `\r`, `\n`).
      */
     private static function cell(string $value): string
     {
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        if ($value !== '' && preg_match('/^(?:\s*[=+\-@]|[\t\r\n])/u', $value) === 1) {
             return "'".$value;
         }
 
@@ -159,6 +160,11 @@ final class Export
         $clean = trim($clean, " \t\n\r\0\x0B'");
         if ($clean === '') {
             $clean = 'Block';
+        }
+
+        // Excel reserves the worksheet name "History" (case-insensitive).
+        if (mb_strtolower($clean) === 'history') {
+            $clean = 'History Data';
         }
 
         $base = mb_substr($clean, 0, 31);

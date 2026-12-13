@@ -79,17 +79,20 @@ final class Layout
                 $block['y'] = $ceiling;
             }
 
-            // Jump straight past any colliding block in O(n) rather than
+            // Jump straight past any colliding block in bounded passes rather than
             // incrementing row-by-row (eliminates O(y) CPU hangs on large y).
-            $shifted = true;
-            while ($shifted) {
-                $shifted = false;
+            $guard = count($placed) + 1;
+            while ($guard-- > 0) {
+                $nextY = $block['y'];
                 foreach ($placed as $other) {
-                    if (self::overlaps($block, $other)) {
-                        $block['y'] = $other['y'] + $other['h'];
-                        $shifted = true;
+                    if (self::overlaps(['id' => $block['id'], 'x' => $block['x'], 'y' => $nextY, 'w' => $block['w'], 'h' => $block['h']], $other)) {
+                        $nextY = max($nextY, $other['y'] + $other['h']);
                     }
                 }
+                if ($nextY === $block['y']) {
+                    break;
+                }
+                $block['y'] = $nextY;
             }
 
             $placed[] = $block;

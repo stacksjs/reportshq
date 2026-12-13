@@ -35,11 +35,11 @@ final class Sender
                     return 0;
                 }
 
-                $safeKey = preg_replace('/[\r\n]+/', '', $key) ?? '';
+                $safeKey = preg_replace('/[\r\n\0]+/', '', $key) ?? '';
                 $response = Http::withHeaders([
                     'X-ReportsHQ-Key' => $safeKey,
                     'Content-Type' => 'application/json',
-                ])->timeout(5)->post($endpoint, $body);
+                ])->withoutRedirecting()->timeout(5)->post($endpoint, $body);
 
                 return $response->status();
             };
@@ -66,13 +66,15 @@ final class Sender
                 return 0;
             }
 
-            $safeKey = preg_replace('/[\r\n]+/', '', $key) ?? '';
+            $safeKey = preg_replace('/[\r\n\0]+/', '', $key) ?? '';
             $context = stream_context_create([
                 'http' => [
                     'method' => 'POST',
                     'header' => "Content-Type: application/json\r\nX-ReportsHQ-Key: {$safeKey}\r\n",
                     'content' => $payload,
                     'timeout' => 5,
+                    // Never forward X-ReportsHQ-Key across HTTP redirects.
+                    'follow_location' => 0,
                     // Read the body on a 4xx rather than emitting a warning and
                     // returning false, so the status code is available to
                     // decide whether retrying is worth it.
