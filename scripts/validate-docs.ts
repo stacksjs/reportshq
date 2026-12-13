@@ -95,6 +95,17 @@ for (const file of files) {
   }
 }
 
+// Also verify root and package READMEs have balanced fences and zero prohibited long dashes.
+for (const readme of ['README.md', 'packages/stacks/README.md', 'packages/laravel/README.md']) {
+  const full = resolve(root, readme)
+  if (!existsSync(full)) continue
+  const text = readFileSync(full, 'utf8')
+  const prose = proseOnly(text)
+  const fences = text.match(/^(?:```|~~~)/gm) ?? []
+  if (fences.length % 2 !== 0) issues.add(`${readme}: unbalanced fenced code blocks`)
+  if (/[—–]/.test(prose)) issues.add(`${readme}: contains a prohibited long dash`)
+}
+
 console.log(`Validated ${files.length} documentation pages.`)
 if (issues.size > 0) {
   for (const issue of [...issues].sort()) console.error(`- ${issue}`)

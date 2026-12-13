@@ -23,7 +23,6 @@ commands:
 events:
   - changed-files:
       - any-glob-to-any-file:
-          - 'app/Events/**'
           - 'app/Listeners/**'
           - 'app/Events.ts'
           - 'app/Listener.ts'
@@ -143,6 +142,26 @@ deps:
           - 'bun.lock'
           - 'deps.yml'
           - 'pantry.lock'
+
+packages:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/**'
+
+stacks-package:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/stacks/**'
+
+laravel-package:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/laravel/**'
+
+scripts:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'scripts/**'
 
 ci:
   - changed-files:

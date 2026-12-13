@@ -106,7 +106,7 @@ const themes: Record<string, string> = {
 
 for (const [theme, block] of Object.entries(themes)) {
   if (!block) {
-    fail(`could not find the ${theme} block in public/tokens.css`)
+    fail(`could not find the ${theme} block in config/css.ts`)
     continue
   }
 

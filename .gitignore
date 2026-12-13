@@ -6,7 +6,6 @@
 .env.local
 .env.keys
 *.local
-.env.keys
 
 # Encrypted, safe to commit
 !.env.production
@@ -53,6 +52,7 @@ dist*
 .DS_STORE
 
 # Build files
+*.tsbuildinfo
 .cache
 temp
 .temp
@@ -118,7 +118,6 @@ storage/cloud/
 /bun-queue
 /headwind
 /bun-plugin-stx
-pantry
 
 # Build artifact directory used by docs/build steps — never tracked.
 storage/framework/cache/

@@ -15,27 +15,28 @@ half-finished edit. From CI the release is exactly the commit that triggered it.
 ## The pipeline
 
 The deploy job lives in `.github/workflows/ci.yml`, not a workflow of its own,
-so the gates are `needs: [lint, typecheck, test]` rather than a second copy of
+so the gates are `needs: [lint, typecheck, test, test-postgres, build]` rather than a second copy of
 them that can drift. A red build means no deploy, silently and by construction.
 
 ```
-push to main → lint + typecheck + test → deploy → verify the site serves
+push to main -> lint + typecheck + test + test-postgres + build -> deploy -> verify the site serves
 ```
 
 Deploys are queued rather than cancelled (`cancel-in-progress: false`). Two runs
 racing to write the same systemd unit and rpx fragment on a box shared with a
 dozen other tenants is worse than one slow deploy.
 
-The last step is not decoration: it fails the job unless seven pages return 200
-and an unauthenticated request to a guarded route returns 401. A deploy exiting 0 does not
-mean the site works.
+The last steps verify live HTTP status across 10 public and auth routes, check
+the production migration ledger via `scripts/check-migrations.ts`, and run
+`bun run deployment:smoke`. A deploy exiting 0 does not mean the site works.
 
 ## Where it runs
 
-A **tenant** on the Hetzner box owned by the `stacks` project
-(`178.105.248.188`), not a server of its own. `cloud.attachTo: 'stacks'` in
-`config/cloud.ts` is what makes that true. Without it ts-cloud finds no server
-labelled for this project and provisions a brand new box.
+A **tenant** on the shared Hetzner box configured in `config/cloud.ts`
+(`ssh.hosts`, currently `ubuntu@184.197.11.148`), not a server of its own.
+`cloud.attachTo: 'stacks'` in `config/cloud.ts` is what makes that true. Without
+it ts-cloud finds no server labelled for this project and provisions a brand new
+box.
 
 Three things that bite on a shared box, all handled in `config/cloud.ts`:
 
@@ -141,9 +142,9 @@ Fixed in Stacks 0.70.378, which ignores quoted text when looking for the migrate
 step. **When a deploy log carries that warning, the dump was not taken**, whatever
 this page or the launch checklist says. Grep for it after changing preStart.
 
-**Nightly at 02:40 UTC**, keeping seven, from `app/Scheduler.ts`. That covers
-the day nobody deployed. It runs before `PruneEvents` at 03:20 so a night's dump
-is taken while the rows retention is about to delete are still in it.
+**Nightly at 02:40 UTC**, keeping seven, from `app/Scheduler.ts`, alongside the
+daily `PruneExpiredAuthState` job that cleans up expired password-reset tokens
+and HQ CLI connect codes.
 
 Both are deliberately **not** offsite. They survive a bad migration or a bad
 query; they do not survive losing the box, and saying otherwise would be worse
@@ -170,13 +171,13 @@ carried 38 tables; what proved it was the checks afterwards, not the exit code.
 
 ```bash
 # 1. Does the data exist, and is it the data you expected?
-psql -d reportshq_scratch -c "select count(*) from projects"
+psql -d reportshq_scratch -c "select count(*) from users"
 psql -d reportshq_scratch -c "select count(*) from information_schema.tables where table_schema='public'"
 
 # 2. Does the app read it? Point the app at the scratch database and run a
-#    report query. A schema that restored and an app that cannot use it look
+#    query. A schema that restored and an app that cannot use it look
 #    identical until somebody opens a page.
-DB_DATABASE=reportshq_scratch bun -e "import {db} from '@stacksjs/database'; console.log((await db.unsafe('select count(*) as n from projects'))[0])"
+DB_DATABASE=reportshq_scratch bun -e "import {db} from '@stacksjs/database'; console.log((await db.unsafe('select count(*) as n from users'))[0])"
 
 # 3. Is the migrations table intact? If it is empty, the next deploy will try to
 #    replay every migration against a populated database.

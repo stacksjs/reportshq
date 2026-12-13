@@ -36,21 +36,36 @@ jobs:
           key: node-modules-v2-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
-      - name: Build the Stacks package
-        working-directory: packages/stacks
-        run: bun run build
+      - name: Verify tag matches package version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          pkg_version="$(bun -e 'const pkg = await Bun.file("packages/stacks/package.json").json(); console.log(pkg.version)')"
+          if [ "$tag_version" != "$pkg_version" ]; then
+            echo "::error::Tag v${tag_version} does not match packages/stacks/package.json version ${pkg_version}"
+            exit 1
+          fi
 
-      - name: Verify the built package
-        # A published build that does not export what it claims is worse than a
-        # failed release: it installs, and fails at the first import in
-        # somebody else's application. This imports the artefact rather than
-        # the source, so a stale or partial build stops here.
-        run: >-
-          bun -e "import { Registry, Compiler, Runner, elementHtml, reportRoutes } from './packages/stacks/dist/index.js';
+      - name: Build packages and chart artifacts
+        run: bun run build:artifacts
+
+      - name: Test and typecheck @reportshq/stacks
+        run: |
+          bun test ./packages/stacks/tests
+          bunx --bun tsc --noEmit -p packages/stacks/tsconfig.json
+
+      - name: Verify the built package and dist assets
+        # A published build that does not export what it claims or omits its
+        # compiled chart/builder assets fails at first use in somebody else's
+        # application. Check both exports and shipped files before publishing.
+        run: |
+          for asset in packages/stacks/dist/index.js packages/stacks/dist/index.d.ts packages/stacks/resources/dist/charts.js packages/stacks/resources/dist/charts.css packages/stacks/resources/dist/builder.js; do
+            test -s "$asset" || { echo "::error::Missing or empty release asset: $asset"; exit 1; }
+          done
+          bun -e "import { Registry, Compiler, Runner, elementHtml, reportRoutes, isReadOnly, isBadRequest } from './packages/stacks/dist/index.js';
           const r = new Registry({ o: { table: 'o', measures: { c: { aggregate: 'count' } }, time: {}, dimensions: {} } });
-          if (!r.has('o') || typeof elementHtml !== 'function' || typeof reportRoutes !== 'function')
+          if (!r.has('o') || typeof elementHtml !== 'function' || typeof reportRoutes !== 'function' || typeof isReadOnly !== 'function' || typeof isBadRequest !== 'function')
           throw new Error('published package build is stale')"
 
       - name: Publish the Stacks package

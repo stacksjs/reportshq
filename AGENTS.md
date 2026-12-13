@@ -90,27 +90,25 @@ study, not to copy verbatim.
 | Concern | Where it lives |
 |---|---|
 | What this app serves | `resources/views/` - marketing (`index`, `pricing`, `features/`, `use-cases/`, `compare/`), auth (`login`, `register`, `forgot`, `reset`), `account.stx`, and the read-only viewer `reports/index.stx` + `reports/[slug].stx` |
-| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (5 POSTs under `/api/auth`) and `routes/reports.ts` (mounts 8 of the package's 10 route descriptions under `/api/reports`, behind `auth`). `routes/api.ts` is comment only, and says why |
-| This app's reports | `config/reportshq.ts` - the model allowlist and the one code-defined report; read through `app/Support/reports.ts`, which builds the Registry, Runner, store and handlers |
+| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (auth + 2FA endpoints under `/api/auth`, guarded by `same-origin` and rate limits) and `routes/reports.ts` (mounts read-only report routes under `/api/reports`, behind `auth` and `reports-access`). `routes/api.ts` is comment only, and says why |
+| This app's reports | `config/reportshq.ts` - the model allowlist and the one code-defined report; read through `app/Support/reports.ts`, which builds the Registry, Runner (lazy dialect from `config.database.default`), store and handlers |
 | Query engine (TS) | `packages/stacks/src/compiler.ts`, `runner.ts`, `semantic.ts` - block config in, one query and one answer out |
 | Query engine (PHP) | `packages/laravel/src/Query/` (`Compiler.php` plus a dialect per database), `src/Semantic/`, `src/Reports/` |
 | HTTP surface of the package | `packages/stacks/src/http/routes.ts` describes routes, `handlers.ts` implements them over a `ReportStore`. The package never calls the router; the application mounts it |
-| Charts | `resources/components/charts/` - 8 stx elements over `@ts-charts/*` (through `resources/functions/charts.ts`), published as `@reportshq/elements` per `config/library.ts`, bundled to `public/reportshq/charts.js` |
+| Charts | `resources/components/charts/` - 8 stx elements over `@ts-charts/*` (through `resources/functions/charts.ts`), published as `@reportshq/elements` per `config/library.ts`, built by `scripts/build-charts.ts` into `public/reportshq/charts.{js,css}` and both packages |
 | Builder | `packages/stacks/resources/views/builder.stx` and the Laravel package's Blade equivalent, sharing `resources/js/reportshq-builder.js`. **Not mounted in this app** |
 | Event forwarder | `packages/laravel/src/{Mapper,Sampler,Transport,Sender,SendEvents}.php`, gated by `Config::enabled()`; taxonomy contract in `docs/fixtures/sdk-events.json` |
 | Licence | `packages/stacks/src/license.ts`, `packages/laravel/src/License.php` - offline shape check, `rhq_lic_` prefix |
 | Plan limits | `app/Billing/limits.ts` - the single source of truth for every tier number, and it gates nothing |
 | Marketing copy and SEO | `app/Marketing/pages.ts`, `app/Marketing/seo-files.ts` (sitemap, robots) |
-| Sessions and sign-in | `app/Middleware/Auth.ts`, `app/Support/session.ts`, `app/Support/signin-limits.ts` |
+| Sessions and sign-in | Framework `auth` middleware (`@stacksjs/auth`), `app/Middleware/{SameOrigin,SigninLimits,SignupGuard,ReportsAccess}.ts`, `app/Support/{session,signin-limits,origin,reports-access}.ts` |
 
 Credentials, and what each one actually does. A **session cookie** built in `routes/auth.ts`
-authenticates a person on the pages; a **bearer token** (`request.bearerToken()` into
-`Auth.getUserFromToken`, in `app/Middleware/Auth.ts`) authenticates the `/api/reports` routes. The
+authenticates a person on the pages; the framework's `auth` middleware (`@stacksjs/auth`) plus
+`app/Middleware/ReportsAccess.ts` authenticate and authorize the `/api/reports` routes. The
 **licence key** (`rhq_lic_...`) authenticates nothing and never leaves the machine. The Laravel event
 half's **write key** travels as `X-ReportsHQ-Key` to whatever endpoint an application configures, and
-this app has nothing that would accept one. There is no project ingest key and no project tenancy;
-`app/Support/access.ts` still contains the old predicate and is dead apart from one call (see the
-traps).
+this app has nothing that would accept one. There is no project ingest key and no project tenancy.
 
 ## 3. Non-negotiable rules
 
@@ -272,9 +270,9 @@ one.
   interpolation (`bg-series-{{ swatch }}`) only emits once the loop that renders
   it works. A broken loop therefore breaks the CSS too, which makes the first
   symptom look like a styling bug.
-- **Design tokens do not belong in Crosswind's `preflights`.** That key is never
-  emitted on the stx serve path, and 0.74 dropped it from the scaffold config
-  entirely. They live in `public/tokens.css`, linked from `config/ui.ts`.
+- **Design tokens live in `config/css.ts` (`preflights`)**, not in `public/tokens.css`.
+  `tests/unit/design-tokens.test.ts` asserts that `config/css.ts` is the sole declaration site and
+  that no hand-written stylesheet under `public/` declares custom properties.
 - **`buddy migrate:fresh` has burned this scaffold before**
   (stacksjs/stacks#2323, closed 2026-08-27; the command has since been reworked
   and now carries `--seed` and a guarded `--force`): it failed partway and left
@@ -297,19 +295,11 @@ one.
 
 ## 5. Known upstream state
 
-- **The 0.74 line is uninstallable from scratch**
-  ([stacksjs/stacks#2425](https://github.com/stacksjs/stacks/issues/2425)). A clean install fails;
-  this app survives on its committed lockfile and on 73 entries in `package.json`'s `overrides`,
-  which pin the framework packages by hand. **Those overrides must all be removed once the release
-  is fixed** - they are a workaround with an expiry date, not configuration. Do not add app
-  dependencies that force new ones.
-- **`LibraryBuildOptions` does not declare the fields its own resolver reads**
-  ([stacksjs/stacks#2426](https://github.com/stacksjs/stacks/issues/2426)). `include`, `exclude` and
-  `prefix` are augmented locally in `app/library.d.ts`. `config/library.ts` needs all three: the
-  chart elements live one directory down in `resources/components/charts/`, which only a recursive
-  glob reaches, and `prefix` must be pinned because 0.74 derives the custom-element prefix from the
-  package name - renaming would quietly re-register every chart as `elements-*` and leave them
-  blank. Delete `app/library.d.ts` when the framework declares the fields.
+- This app runs on Stacks `0.75.832+` with `stx` / `@stacksjs/components` `0.2.1032`. The old 0.74
+  `overrides` workaround (`stacksjs/stacks#2425`) is resolved and removed from `package.json`.
+- `LibraryBuildOptions` in `@stacksjs/types` now includes `prefix?: string` upstream in
+  `stacksjs/stacks` (`stacksjs/stacks#2426`); `app/library.d.ts` can be deleted once the next
+  `@stacksjs/types` release carrying `prefix` is installed.
 
 - `config/mobile.ts` is deliberately absent. ReportsHQ ships no native application, and there is
   nothing to configure. The old blocker

@@ -119,7 +119,8 @@ stacks-big-number :is(.m-0), stacks-text-block :is(.m-0) { margin: 0; }
 
 /* Type. The numbers are tabular so a column of them lines up, which is most of
    why a table reads as a table. */
-stacks-big-number :is(.text-2xl) { font-size: 1.5rem; line-height: 1.15; }
+stacks-big-number :is(.text-2xl),
+stacks-big-number .rhq-big-value { font-size: 1.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
 stacks-big-number :is(.text-sm), stacks-bar-chart :is(.text-sm), stacks-line-chart :is(.text-sm),
 stacks-donut-chart :is(.text-sm), stacks-table-chart :is(.text-sm), stacks-funnel-chart :is(.text-sm),
 stacks-heatmap-chart :is(.text-sm), stacks-text-block :is(.text-sm) { font-size: .875rem; line-height: 1.45; }
