@@ -31,31 +31,31 @@ export interface BlogConfig {
 
 const config: BlogConfig = {
   subdomain: 'blog',
-  title: 'The Stacks Blog',
-  description: 'Notes from building a full-stack TypeScript framework whose only dependencies are TypeScript and Bun.',
+  title: 'ReportsHQ',
+  description: 'Notes on self-hosted reporting for Stacks and Laravel applications.',
   postsPerPage: 10,
-  enableComments: true,
+  enableComments: false,
   enableRss: true,
   enableSitemap: true,
   enableSearch: true,
-  siteTitle: 'Stacks Blog',
-  author: 'The Stacks Team',
-  url: 'https://stacksjs.com',
+  siteTitle: 'ReportsHQ',
+  author: 'ReportsHQ',
+  url: 'https://reportshq.org',
   nav: [
-    { text: 'Blog', link: '/blog' },
+    { text: 'Pricing', link: '/pricing' },
     { text: 'Docs', link: '/docs' },
-    { text: 'GitHub', link: 'https://github.com/stacksjs/stacks' },
+    { text: 'GitHub', link: 'https://github.com/stacksjs/reportshq' },
   ],
   themes: ['colored', 'light', 'dark'],
   defaultTheme: 'light',
-  colophon: 'Built with Stacks · TypeScript &amp; Bun · <a href="/blog/feed.xml">RSS</a>',
+  colophon: 'ReportsHQ · Self-hosted reporting · <a href="/blog/feed.xml">RSS</a>',
   social: {
     twitter: 'stacksjs',
-    github: 'stacksjs/stacks',
+    github: 'stacksjs/reportshq',
   },
   theme: {
-    primaryColor: '#2563eb',
-    logo: '/images/logos/logo-transparent.svg',
+    primaryColor: '#3a4fd0',
+    logo: '/favicon.svg',
   },
 }
 
