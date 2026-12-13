@@ -23,6 +23,7 @@
   --rhq-text-2: #4a4f5c;
   --rhq-text-3: #6b7180;
   --rhq-accent: #3a4fd0;
+  --rhq-accent-ink: #ffffff;
   --rhq-warn: #b45309;
   --rhq-warn-soft: rgba(180, 83, 9, 0.10);
   --rhq-pos: #15803d;
@@ -30,12 +31,26 @@
   --rhq-accent-soft: rgba(58, 79, 208, 0.10);
   --rhq-pos-soft: rgba(21, 128, 61, 0.10);
 
+  /* Bridge tokens for compiled chart web components. */
+  --bg: var(--rhq-bg);
+  --panel: var(--rhq-panel);
+  --border: var(--rhq-border);
+  --grid: rgba(20, 22, 28, 0.08);
+  --text: var(--rhq-text);
+  --text-2: var(--rhq-text-2);
+  --text-3: var(--rhq-text-3);
+  --accent: var(--rhq-accent);
+  --accent-ink: var(--rhq-accent-ink);
+  --pos: var(--rhq-pos);
+  --neg: var(--rhq-neg);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   /* Five slots before they repeat, plus a neutral for a folded tail. */
-  --series-1: #3a4fd0;
-  --series-2: #b8336a;
-  --series-3: #1f7a6b;
-  --series-4: #9c5d1a;
-  --series-5: #5b4bab;
+  --series-1: oklch(0.49 0.17 265);
+  --series-2: oklch(0.51 0.16 355);
+  --series-3: oklch(0.51 0.11 175);
+  --series-4: oklch(0.54 0.13 60);
+  --series-5: oklch(0.49 0.14 295);
   --series-other: #8a909d;
 }
 
@@ -44,54 +59,57 @@
     color-scheme: dark;
     --rhq-bg: #0b0d12;
     --rhq-panel: #12151d;
-    --rhq-border: rgba(148, 163, 184, 0.12);
+    --rhq-border: rgba(148, 163, 184, 0.14);
+    --grid: rgba(148, 163, 184, 0.10);
     --rhq-text: #f2f4f8;
     --rhq-text-2: #b0b8c7;
     --rhq-text-3: #7d8798;
     --rhq-accent: #8fa2ff;
+    --rhq-accent-ink: #0b0d12;
     --rhq-warn: #fbbf24;
     --rhq-warn-soft: rgba(251, 191, 36, 0.12);
     --rhq-pos: #4ade80;
-  --rhq-neg: #fb7185;
-  --rhq-accent-soft: rgba(143, 162, 255, 0.12);
     --rhq-neg: #fb7185;
     --rhq-accent-soft: rgba(143, 162, 255, 0.12);
     --rhq-pos-soft: rgba(74, 222, 128, 0.12);
-    --series-1: #8fa2ff;
-    --series-2: #f4739f;
-    --series-3: #4dd4bd;
-    --series-4: #e0a458;
-    --series-5: #b5a6f5;
+    --series-1: oklch(0.74 0.13 265);
+    --series-2: oklch(0.73 0.15 355);
+    --series-3: oklch(0.78 0.12 175);
+    --series-4: oklch(0.76 0.13 68);
+    --series-5: oklch(0.75 0.13 295);
     --series-other: #7d8798;
   }
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+.dark .rhq-page {
   color-scheme: dark;
   --rhq-bg: #0b0d12;
   --rhq-panel: #12151d;
-  --rhq-border: rgba(148, 163, 184, 0.12);
+  --rhq-border: rgba(148, 163, 184, 0.14);
+  --grid: rgba(148, 163, 184, 0.10);
   --rhq-text: #f2f4f8;
   --rhq-text-2: #b0b8c7;
   --rhq-text-3: #7d8798;
   --rhq-accent: #8fa2ff;
+  --rhq-accent-ink: #0b0d12;
   --rhq-warn: #fbbf24;
   --rhq-warn-soft: rgba(251, 191, 36, 0.12);
   --rhq-pos: #4ade80;
   --rhq-neg: #fb7185;
   --rhq-accent-soft: rgba(143, 162, 255, 0.12);
   --rhq-pos-soft: rgba(74, 222, 128, 0.12);
-  --series-1: #8fa2ff;
-  --series-2: #f4739f;
-  --series-3: #4dd4bd;
-  --series-4: #e0a458;
-  --series-5: #b5a6f5;
+  --series-1: oklch(0.74 0.13 265);
+  --series-2: oklch(0.73 0.15 355);
+  --series-3: oklch(0.78 0.12 175);
+  --series-4: oklch(0.76 0.13 68);
+  --series-5: oklch(0.75 0.13 295);
   --series-other: #7d8798;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+.rhq-page, .rhq-page *, .rhq-page *::before, .rhq-page *::after { box-sizing: border-box; }
 
-body {
+body.rhq-standalone {
   margin: 0;
   background: var(--rhq-bg);
   color: var(--rhq-text);
@@ -115,7 +133,7 @@ body {
 
 @media (min-width: 1024px) {
   .rhq-grid { grid-template-columns: repeat(12, 1fr); grid-auto-rows: 56px; }
-  .rhq-cell { grid-column: var(--x) / span var(--w); grid-row: span var(--h); }
+  .rhq-cell { grid-column: var(--x) / span var(--w); grid-row: var(--y, auto) / span var(--h); }
 }
 
 .rhq-block {
@@ -186,8 +204,20 @@ body {
 
 /* A block whose config the compiler refused. Marked on the block, because the
  * block is what the person is looking at. */
-.rhq-broken { border-color: var(--rhq-warn); background: var(--rhq-warn-soft); }
-.rhq-error { margin: 0; font-size: 0.86rem; color: var(--rhq-text-2); }
+.rhq-broken,
+.rhq-error {
+  margin: 0;
+  height: 100%;
+  padding: 1.1rem 1.15rem;
+  border-radius: 10px;
+  border: 1px solid var(--rhq-warn);
+  background: var(--rhq-warn-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.rhq-error-title { font-size: 0.9rem; font-weight: 550; color: var(--rhq-text); }
+.rhq-error-message { margin: 0; font-size: 0.86rem; color: var(--rhq-text-2); }
 
 .rhq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .rhq-list li {
@@ -222,7 +252,7 @@ a:focus-visible, .rhq-list a:focus-visible { outline: 2px solid var(--rhq-accent
   cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
 }
 .rhq-button:hover { border-color: var(--rhq-accent); }
-.rhq-button-primary { background: var(--rhq-accent); border-color: var(--rhq-accent); color: #fff; }
+.rhq-button-primary { background: var(--rhq-accent); border-color: var(--rhq-accent); color: var(--rhq-accent-ink, #fff); }
 .rhq-button-danger { color: var(--rhq-neg); border-color: var(--rhq-border); }
 .rhq-icon { background: none; border: 0; color: var(--rhq-text-3); font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 0; }
 
@@ -246,11 +276,11 @@ a:focus-visible, .rhq-list a:focus-visible { outline: 2px solid var(--rhq-accent
 @media (min-width: 1024px) { .rhq-hint-narrow { display: none; } }
 
 /* The tile itself is the drag handle, so the gesture starts anywhere on it. */
-.rhq-tile { position: relative; cursor: grab; }
-.rhq-tile:focus-visible, .rhq-tile.is-selected { outline: none; }
-.rhq-tile:focus-visible .rhq-block, .rhq-tile.is-selected .rhq-block {
-  border-color: var(--rhq-accent);
-  box-shadow: 0 0 0 3px var(--rhq-accent-soft, rgba(58, 79, 208, 0.10));
+.rhq-tile { position: relative; cursor: grab; border-radius: 10px; }
+.rhq-tile:focus-visible, .rhq-tile.is-selected {
+  outline: 2px solid var(--rhq-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--rhq-accent-soft, rgba(58, 79, 208, 0.10));
 }
 .rhq-tile.is-dragging { cursor: grabbing; opacity: 0.9; z-index: 20; }
 
@@ -267,6 +297,7 @@ a:focus-visible, .rhq-list a:focus-visible { outline: 2px solid var(--rhq-accent
 
 .rhq-resize {
   position: absolute; right: 3px; bottom: 3px; width: 14px; height: 14px;
+  padding: 0; border: 0; background: transparent;
   cursor: nwse-resize; opacity: 0; transition: opacity 0.12s ease;
   border-right: 2px solid var(--rhq-text-3); border-bottom: 2px solid var(--rhq-text-3);
   border-bottom-right-radius: 5px;

@@ -23,22 +23,27 @@ final class PostgresDialect extends Dialect
     {
         $this->assertGrain($grain);
 
-        $shifted = $offsetHours === 0.0
-            ? $column
-            : "({$column} + INTERVAL '{$this->interval($offsetHours)}')";
+        $minutes = (int) round($offsetHours * 60);
+        // Normalize to UTC wall-clock before adding the offset so timestamptz columns
+        // are not shifted twice by the Postgres session timezone.
+        $base = "({$column} AT TIME ZONE 'UTC')";
+        $shifted = $minutes === 0
+            ? $base
+            : "({$base} + INTERVAL '{$minutes} minutes')";
 
-        return "date_trunc('{$grain}', {$shifted})";
+        $format = match ($grain) {
+            'hour' => 'YYYY-MM-DD"T"HH24:00:00"Z"',
+            'day', 'week' => 'YYYY-MM-DD"T"00:00:00"Z"',
+            'month' => 'YYYY-MM-01"T"00:00:00"Z"',
+        };
+
+        return "to_char(date_trunc('{$grain}', {$shifted}), '{$format}')";
     }
 
     public function contains(string $column): string
     {
         // ILIKE rather than LOWER() on both sides, so an index on the column
         // still has a chance of being used.
-        return "{$column} ILIKE ?";
-    }
-
-    private function interval(float $hours): string
-    {
-        return rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.').' hours';
+        return "{$column} ILIKE ? ESCAPE '!'";
     }
 }

@@ -17,6 +17,7 @@
     ],
     "require": {
         "php": "^8.2",
+        "ext-json": "*",
         "stacksjs/php-spreadsheets": "^0.1.0"
     },
     "require-dev": {
@@ -26,7 +27,20 @@
     },
     "suggest": {
         "illuminate/support": "Required to use the service provider and the shipped listeners.",
+        "illuminate/database": "Required to run queries, migrations, and Eloquent discovery.",
+        "illuminate/http": "Required for standalone pages, the JSON API, and share links.",
+        "illuminate/mail": "Required for scheduled report email delivery.",
         "filament/filament": "Required only for the panel plugin; everything else works without it."
+    },
+    "scripts": {
+        "test": [
+            "@php tests/run.php",
+            "@php tests/compiler.php",
+            "@php tests/layout.php",
+            "@php tests/license.php",
+            "@php tests/semantic.php",
+            "@php tests/filament.php"
+        ]
     },
     "autoload": {
         "psr-4": {

@@ -38,6 +38,7 @@ final class Export
         'table' => 'Table',
         'funnel' => 'Funnel',
         'heatmap' => 'Heatmap',
+        'note' => 'Note',
     ];
 
     /**
@@ -62,6 +63,7 @@ final class Export
     public static function xlsx(array $blocks): string
     {
         $sheets = [];
+        $usedNames = [];
 
         foreach ($blocks as $block) {
             if (($block['kind'] ?? null) === 'note') {
@@ -77,7 +79,8 @@ final class Export
                 $rows[] = $row;
             }
 
-            $sheets[] = new Sheet(self::title($block), array_slice(self::HEADINGS, 1), $rows);
+            $sheetName = self::sheetName(self::title($block), $usedNames);
+            $sheets[] = new Sheet($sheetName, array_slice(self::HEADINGS, 1), $rows);
         }
 
         // A workbook with no sheets will not open, and a report of nothing but
@@ -90,9 +93,10 @@ final class Export
     {
         $slug = strtolower(trim(preg_replace('/[^\w\s-]/', '', $name) ?? ''));
         $slug = trim(preg_replace('/[\s_]+/', '-', $slug) ?? '', '-');
-        $slug = substr($slug === '' ? 'report' : $slug, 0, 60);
+        $slug = trim(substr($slug === '' ? 'report' : $slug, 0, 60), '-') ?: 'report';
+        $safeFormat = strtolower(preg_replace('/[^a-z0-9]/i', '', $format) ?? '') ?: 'csv';
 
-        return $slug.'-'.($at ?? new \DateTimeImmutable)->format('Y-m-d').'.'.$format;
+        return $slug.'-'.($at ?? new \DateTimeImmutable)->format('Y-m-d').'.'.$safeFormat;
     }
 
     /**
@@ -103,28 +107,73 @@ final class Export
      */
     private static function rows(array $block): array
     {
-        $title = self::title($block);
+        $title = self::cell(self::title($block));
 
         if (($block['error'] ?? null) !== null) {
-            return [[$title, 'error', 'error', 0]];
+            return [[$title, 'error', self::cell((string) $block['error']), 0]];
         }
 
         // A note has no numbers. Its prose in a column of values would break
         // every formula somebody wrote against the sheet, so it carries its own
         // row with the text where a series name would be.
         if (($block['kind'] ?? null) === 'note') {
-            return [[$title, '', (string) ($block['body'] ?? ''), 0]];
+            return [[$title, '', self::cell((string) ($block['body'] ?? '')), 0]];
         }
 
         $rows = [];
 
         foreach ($block['series'] ?? [] as $series) {
             foreach ($series['points'] ?? [] as $point) {
-                $rows[] = [$title, (string) ($point['t'] ?? ''), (string) $series['key'], $point['value']];
+                $rows[] = [
+                    $title,
+                    self::cell((string) ($point['t'] ?? '')),
+                    self::cell((string) $series['key']),
+                    $point['value'],
+                ];
             }
         }
 
         return $rows;
+    }
+
+    /**
+     * Neutralize spreadsheet formula injection on string cells (`=`, `+`, `-`, `@`, tab, CR).
+     */
+    private static function cell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
+    }
+
+    /**
+     * Produce an OOXML-legal, <= 31-char, case-insensitively unique worksheet name.
+     *
+     * @param  array<string, true>  $usedNames
+     */
+    private static function sheetName(string $raw, array &$usedNames): string
+    {
+        $clean = preg_replace('/[\[\]:*?\/\\\\]/', '', $raw) ?? '';
+        $clean = trim($clean, " \t\n\r\0\x0B'");
+        if ($clean === '') {
+            $clean = 'Block';
+        }
+
+        $base = mb_substr($clean, 0, 31);
+        $candidate = $base;
+        $suffix = 2;
+
+        while (isset($usedNames[mb_strtolower($candidate)])) {
+            $tag = " ({$suffix})";
+            $candidate = mb_substr($base, 0, max(1, 31 - mb_strlen($tag))).$tag;
+            $suffix++;
+        }
+
+        $usedNames[mb_strtolower($candidate)] = true;
+
+        return $candidate;
     }
 
     /** @param array<string, mixed> $block */

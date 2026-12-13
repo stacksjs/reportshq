@@ -40,7 +40,12 @@ class Schedule extends Model
     /** @return list<string> */
     public function recipientList(): array
     {
-        return array_values(array_filter(array_map('trim', explode(',', (string) $this->recipients))));
+        $raw = array_map('trim', explode(',', (string) $this->recipients));
+
+        return array_values(array_filter(
+            $raw,
+            static fn (string $email): bool => $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
+        ));
     }
 
     /**
@@ -56,7 +61,12 @@ class Schedule extends Model
             return false;
         }
 
-        $zone = new \DateTimeZone((string) ($this->report?->timezone ?? 'UTC'));
+        try {
+            $zone = new \DateTimeZone((string) ($this->report?->timezone ?? 'UTC'));
+        } catch (\Throwable) {
+            $zone = new \DateTimeZone('UTC');
+        }
+
         $local = \DateTimeImmutable::createFromInterface($now)->setTimezone($zone);
 
         if ((int) $local->format('G') < $this->hour) {
@@ -64,9 +74,10 @@ class Schedule extends Model
         }
 
         $shouldRun = match ($this->cadence) {
+            'daily' => true,
             'weekly' => $local->format('N') === '1',
             'monthly' => $local->format('j') === '1',
-            default => true,
+            default => false,
         };
 
         if (! $shouldRun) {

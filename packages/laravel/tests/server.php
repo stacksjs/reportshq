@@ -12,9 +12,10 @@ declare(strict_types=1);
 $body = file_get_contents('php://input');
 $key = $_SERVER['HTTP_X_REPORTSHQ_KEY'] ?? '';
 $status = (int) ($_GET['status'] ?? 201);
+$recordPath = getenv('REPORTSHQ_TEST_RECORD') ?: (sys_get_temp_dir().'/reportshq-fake-ingest.json');
 
 file_put_contents(
-    sys_get_temp_dir().'/reportshq-fake-ingest.json',
+    $recordPath,
     json_encode(['key' => $key, 'body' => json_decode($body, true)], JSON_UNESCAPED_SLASHES),
 );
 

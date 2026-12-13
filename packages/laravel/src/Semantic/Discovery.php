@@ -39,6 +39,7 @@ final class Discovery
     public const NEVER = [
         'password', 'token', 'secret', 'api_key', 'private_key', 'signature',
         'remember_', 'two_factor', 'otp', 'recovery_code', 'session',
+        'salt', 'credential', 'bearer', 'pin',
         'ssn', 'social_security', 'tax_id', 'card_number', 'cvv', 'iban',
         'date_of_birth', 'dob', 'passport', 'licence_number', 'license_number',
     ];
@@ -81,34 +82,49 @@ final class Discovery
 
         $instance = new $class;
         $table = $instance->getTable();
+        $schema = Schema::connection($instance->getConnectionName());
 
-        if (! Schema::hasTable($table)) {
+        if (! $schema->hasTable($table)) {
             return null;
         }
 
         $key = Str::snake(class_basename($class));
         $label = Str::headline(class_basename($class));
         $casts = $instance->getCasts();
+        $hidden = array_flip(array_map(static fn (string $c): string => Str::lower($c), $instance->getHidden()));
+
+        $columns = method_exists($schema, 'getColumns')
+            ? array_map(
+                static fn (array $col): array => ['name' => (string) $col['name'], 'type' => (string) ($col['type_name'] ?? $col['type'] ?? 'string')],
+                $schema->getColumns($table),
+            )
+            : array_map(
+                static fn (string $col): array => ['name' => $col, 'type' => (string) $schema->getColumnType($table, $col)],
+                $schema->getColumnListing($table),
+            );
 
         $dimensions = [];
         $measures = [];
 
-        foreach (Schema::getColumnListing($table) as $column) {
-            if (self::excluded($column)) {
+        foreach ($columns as $info) {
+            $column = $info['name'];
+            if (self::excluded($column) || isset($hidden[Str::lower($column)])) {
                 continue;
             }
 
-            $type = self::typeOf($column, $casts[$column] ?? null, Schema::getColumnType($table, $column));
+            $type = self::typeOf($column, $casts[$column] ?? null, $info['type']);
 
-            $dimensions[] = new Dimension(
-                key: $column,
-                label: Str::headline($column),
-                model: $key,
-                column: $column,
-                type: $type,
-            );
+            if (! self::isIdentifier($column)) {
+                $dimensions[] = new Dimension(
+                    key: $column,
+                    label: Str::headline($column),
+                    model: $key,
+                    column: $column,
+                    type: $type,
+                );
+            }
 
-            // A numeric column gets a sum and an average offered against it.
+            // A numeric column gets a sum offered against it.
             // Most will be wrong to use and are removed in the config; the
             // point of offering them is that the person editing that file sees
             // the candidates rather than having to remember them.
@@ -236,7 +252,7 @@ final class Discovery
             ];
         }
 
-        if (in_array($type, ['HasOne', 'HasMany', 'MorphOne', 'MorphMany'], true)) {
+        if (in_array($type, ['HasOne', 'HasMany'], true)) {
             $foreign = (string) $relation->getForeignKeyName();
             $local = method_exists($relation, 'getLocalKeyName')
                 ? (string) $relation->getLocalKeyName()
@@ -245,6 +261,8 @@ final class Discovery
             return ['base' => $local, 'target' => $foreign];
         }
 
+        // MorphOne / MorphMany require a morph type predicate and cannot be
+        // expressed as a plain two-column join; return null so the compiler refuses them.
         return null;
     }
 
@@ -286,27 +304,30 @@ final class Discovery
      */
     private static function typeOf(string $column, ?string $cast, string $databaseType): string
     {
-        $cast = $cast === null ? null : Str::before(Str::lower($cast), ':');
-
         if ($cast !== null) {
-            if (in_array($cast, ['date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true)) {
+            $rawCast = Str::before($cast, ':');
+            // Check enum_exists with original casing before lowercasing so
+            // case-sensitive PSR-4 autoloaders on Linux resolve backed enums.
+            if (enum_exists($rawCast)) {
+                return 'string';
+            }
+
+            $lowerCast = Str::lower($rawCast);
+
+            if (in_array($lowerCast, ['date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true)) {
                 return 'date';
             }
 
-            if (in_array($cast, ['bool', 'boolean'], true)) {
+            if (in_array($lowerCast, ['bool', 'boolean'], true)) {
                 return 'boolean';
             }
 
-            if (in_array($cast, ['int', 'integer', 'float', 'double', 'real', 'decimal'], true)) {
+            if (in_array($lowerCast, ['int', 'integer', 'float', 'double', 'real', 'decimal'], true)) {
                 return 'number';
             }
-
-            // An enum cast is a string with a short list of values, which is
-            // exactly what a dimension wants to be.
-            if (enum_exists($cast)) {
-                return 'string';
-            }
         }
+
+        $databaseType = Str::lower($databaseType);
 
         if (str_contains($databaseType, 'date') || str_contains($databaseType, 'time')) {
             return 'date';

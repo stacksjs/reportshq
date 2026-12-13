@@ -28,10 +28,16 @@ final class Sender
      */
     public static function default(): callable
     {
-        if (class_exists(Http::class)) {
+        if (class_exists(Http::class) && Http::getFacadeRoot() !== null) {
             return static function (string $endpoint, string $key, array $body): int {
+                $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
+                if (! in_array($scheme, ['http', 'https'], true)) {
+                    return 0;
+                }
+
+                $safeKey = preg_replace('/[\r\n]+/', '', $key) ?? '';
                 $response = Http::withHeaders([
-                    'X-ReportsHQ-Key' => $key,
+                    'X-ReportsHQ-Key' => $safeKey,
                     'Content-Type' => 'application/json',
                 ])->timeout(5)->post($endpoint, $body);
 
@@ -50,11 +56,22 @@ final class Sender
     public static function stream(): callable
     {
         return static function (string $endpoint, string $key, array $body): int {
+            $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
+            if (! in_array($scheme, ['http', 'https'], true)) {
+                return 0;
+            }
+
+            $payload = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            if (! is_string($payload)) {
+                return 0;
+            }
+
+            $safeKey = preg_replace('/[\r\n]+/', '', $key) ?? '';
             $context = stream_context_create([
                 'http' => [
                     'method' => 'POST',
-                    'header' => "Content-Type: application/json\r\nX-ReportsHQ-Key: {$key}\r\n",
-                    'content' => json_encode($body, JSON_UNESCAPED_SLASHES),
+                    'header' => "Content-Type: application/json\r\nX-ReportsHQ-Key: {$safeKey}\r\n",
+                    'content' => $payload,
                     'timeout' => 5,
                     // Read the body on a 4xx rather than emitting a warning and
                     // returning false, so the status code is available to
@@ -69,7 +86,8 @@ final class Sender
                 return 0;
             }
 
-            foreach ($http_response_header ?? [] as $header) {
+            // Scan in reverse so redirects return the final HTTP status code.
+            foreach (array_reverse($http_response_header ?? []) as $header) {
                 if (preg_match('#^HTTP/\S+\s+(\d{3})#', $header, $matches) === 1) {
                     return (int) $matches[1];
                 }

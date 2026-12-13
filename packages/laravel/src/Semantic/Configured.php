@@ -43,7 +43,9 @@ final class Configured
 
         if ($table === null && isset($definition['class']) && class_exists((string) $definition['class'])) {
             $class = (string) $definition['class'];
-            $table = (new $class)->getTable();
+            if (method_exists($class, 'getTable')) {
+                $table = (new $class)->getTable();
+            }
         }
 
         if (! is_string($table) || $table === '') {

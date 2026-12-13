@@ -24,16 +24,17 @@ final class SqliteDialect extends Dialect
     {
         $this->assertGrain($grain);
 
-        $shift = $offsetHours === 0.0
+        $minutes = (int) round($offsetHours * 60);
+        $shift = $minutes === 0
             ? ''
-            : ", '".($offsetHours >= 0 ? '+' : '-').abs($offsetHours)." hours'";
+            : ", '".($minutes > 0 ? '+' : '').$minutes." minutes'";
 
         return match ($grain) {
-            'hour' => "strftime('%Y-%m-%d %H:00:00', {$column}{$shift})",
-            'day' => "strftime('%Y-%m-%d 00:00:00', {$column}{$shift})",
-            'week' => "strftime('%Y-%m-%d 00:00:00', {$column}{$shift}, "
+            'hour' => "strftime('%Y-%m-%dT%H:00:00Z', {$column}{$shift})",
+            'day' => "strftime('%Y-%m-%dT00:00:00Z', {$column}{$shift})",
+            'week' => "strftime('%Y-%m-%dT00:00:00Z', {$column}{$shift}, "
                 ."'-' || ((strftime('%w', {$column}{$shift}) + 6) % 7) || ' days')",
-            'month' => "strftime('%Y-%m-01 00:00:00', {$column}{$shift})",
+            'month' => "strftime('%Y-%m-01T00:00:00Z', {$column}{$shift})",
         };
     }
 
@@ -41,6 +42,6 @@ final class SqliteDialect extends Dialect
     {
         // SQLite's LIKE is case insensitive for ASCII only. Folding both sides
         // is the portable answer and these are short values.
-        return "LOWER({$column}) LIKE LOWER(?)";
+        return "LOWER({$column}) LIKE LOWER(?) ESCAPE '!'";
     }
 }

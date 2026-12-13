@@ -65,23 +65,46 @@ final class Runner
             return $rendered;
         }
 
+        $config = is_array($block['query'] ?? null) ? $block['query'] : [];
+        if (($config['model'] ?? '') === '' || ($config['measure'] ?? '') === '') {
+            return $rendered;
+        }
+
         try {
             $query = $this->queryFor($block, $timezone, $from, $to);
-            $compiled = (new Compiler($this->registry, $this->dialect ?? $this->dialectForConnection()))->compile($query);
+            $compiler = new Compiler($this->registry, $this->dialect ?? $this->dialectForConnection());
+            $compiled = $compiler->compile($query);
             $rows = $this->connection->select($compiled->sql, $compiled->bindings);
+            $cast = $this->castFor($block);
 
-            $rendered['series'] = $this->shape($rows, $this->castFor($block));
-            $rendered['total'] = $this->total($block, $timezone, $from, $to);
+            if ($query->grain !== null) {
+                $rendered['grain'] = $query->grain;
+            }
+
+            $rendered['series'] = $this->shape($rows, $cast);
+
+            // When the primary query is already ungrouped (no dimension, no grain),
+            // its single row is the exact headline total — skip a redundant second SQL round-trip.
+            if ($query->dimension === null && $query->grain === null) {
+                if ($rows === []) {
+                    $rendered['total'] = null;
+                } else {
+                    $value = ((array) $rows[0])['value'] ?? null;
+                    $rendered['total'] = $value === null ? null : $this->cast($value, $cast);
+                }
+            } else {
+                $rendered['total'] = $this->total($block, $timezone, $from, $to);
+            }
         } catch (GrainMismatch $error) {
             // The one error a person can act on without knowing any SQL, and
             // the message is already written for them, so it is passed through
             // rather than reworded.
             $rendered['error'] = $error->getMessage();
         } catch (\Throwable $error) {
-            // Everything else is ours. Say something true and short rather
-            // than putting a driver's exception on a dashboard.
+            // Everything else is ours. Log internally and keep raw driver messages
+            // out of the rendered block payload so SQL/schema details never leak.
+            error_log('[reportshq] block failed: '.$error->getMessage());
             $rendered['error'] = 'This block could not be calculated.';
-            $rendered['detail'] = $error->getMessage();
         }
 
         return $rendered;
@@ -131,15 +154,27 @@ final class Runner
                 continue;
             }
 
+            $rawValue = $filter['value'] ?? null;
+            if ($rawValue !== null && ! is_scalar($rawValue)) {
+                continue;
+            }
+
             $filters[] = new Filter(
                 model: (string) ($filter['model'] ?? ''),
                 dimension: (string) ($filter['field'] ?? ''),
                 operator: (string) ($filter['operator'] ?? 'is'),
-                value: $filter['value'] ?? null,
+                value: $rawValue,
             );
         }
 
         $time = isset($config['time']) && is_array($config['time']) ? $config['time'] : null;
+        $rawFrom = $from ?? (isset($config['from']) && is_string($config['from']) ? $config['from'] : null);
+        $rawTo = $to ?? (isset($config['to']) && is_string($config['to']) ? $config['to'] : null);
+        $resolvedFrom = $time !== null && is_string($rawFrom) && trim($rawFrom) !== '' ? trim($rawFrom) : null;
+        $resolvedTo = $time !== null && is_string($rawTo) && trim($rawTo) !== '' ? trim($rawTo) : null;
+        $rawGrain = isset($config['grain']) && is_string($config['grain']) && trim($config['grain']) !== ''
+            ? trim($config['grain'])
+            : null;
 
         return new Query(
             measureModel: (string) ($config['model'] ?? ''),
@@ -148,9 +183,9 @@ final class Runner
             // chart above it is drawn with.
             dimension: $headline ? null : (isset($config['dimension']) && is_array($config['dimension']) ? $config['dimension'] : null),
             time: $time,
-            grain: $headline ? null : (isset($config['grain']) ? (string) $config['grain'] : null),
-            from: $from ?? ($config['from'] ?? null),
-            to: $to ?? ($config['to'] ?? null),
+            grain: $headline ? null : $rawGrain,
+            from: $resolvedFrom,
+            to: $resolvedTo,
             filters: $filters,
             limit: $headline ? 0 : (int) ($config['limit'] ?? 0),
             timezone: $timezone,
@@ -195,7 +230,7 @@ final class Runner
      * rendering fault.
      *
      * @param  list<mixed>  $rows
-     * @return list<array{key: string, points: list<array{t: string|null, value: float|int}>}>
+     * @return list<array{key: string, total: float|int, points: list<array{t: string|null, value: float|int}>}>
      */
     private function shape(array $rows, string $cast = 'float'): array
     {
@@ -209,12 +244,13 @@ final class Runner
                 $key = '(none)';
             }
 
-            $value = $row['value'] ?? 0;
+            $value = $this->cast($row['value'] ?? 0, $cast);
 
-            $series[$key] ??= ['key' => $key, 'points' => []];
+            $series[$key] ??= ['key' => $key, 'total' => $cast === 'int' ? 0 : 0.0, 'points' => []];
+            $series[$key]['total'] += $value;
             $series[$key]['points'][] = [
                 't' => array_key_exists('bucket', $row) ? (string) $row['bucket'] : null,
-                'value' => $this->cast($value, $cast),
+                'value' => $value,
             ];
         }
 

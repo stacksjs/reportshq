@@ -53,6 +53,11 @@ class ReportsHQPlugin implements Plugin
      */
     protected static ?Closure $authorize = null;
 
+    /** @var array<string, Closure> */
+    protected static array $panelAuthorizers = [];
+
+    protected ?Closure $instanceAuthorize = null;
+
     public function getId(): string
     {
         return 'reportshq';
@@ -67,6 +72,7 @@ class ReportsHQPlugin implements Plugin
      */
     public function authorize(Closure $callback): static
     {
+        $this->instanceAuthorize = $callback;
         static::$authorize = $callback;
 
         return $this;
@@ -75,14 +81,19 @@ class ReportsHQPlugin implements Plugin
     /**
      * Whether the current caller may see the reports.
      *
-     * Defaults to true, which is what the pages did before this existed. A
-     * package that cannot see an application's roles has no business inventing
-     * a stricter answer and locking out the installs that are working today;
-     * it can only make the decision reachable, and say so loudly in the README.
+     * Checks the current panel's callback first when Filament has an active
+     * panel, falling back to the global callback for single-panel or direct
+     * page registrations.
      */
-    public static function allows(): bool
+    public static function allows(?string $panelId = null): bool
     {
-        $callback = static::$authorize;
+        if ($panelId === null && class_exists(\Filament\Facades\Filament::class)) {
+            $panelId = \Filament\Facades\Filament::getCurrentPanel()?->getId();
+        }
+
+        $callback = ($panelId !== null && isset(static::$panelAuthorizers[$panelId]))
+            ? static::$panelAuthorizers[$panelId]
+            : static::$authorize;
 
         return $callback === null || (bool) $callback();
     }
@@ -94,10 +105,15 @@ class ReportsHQPlugin implements Plugin
     public static function forgetAuthorization(): void
     {
         static::$authorize = null;
+        static::$panelAuthorizers = [];
     }
 
     public function register(Panel $panel): void
     {
+        if ($this->instanceAuthorize !== null && method_exists($panel, 'getId')) {
+            static::$panelAuthorizers[(string) $panel->getId()] = $this->instanceAuthorize;
+        }
+
         $panel->pages([
             ReportsPage::class,
             ReportPage::class,

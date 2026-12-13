@@ -380,9 +380,9 @@ $run->test('a timezone shifts the bucket, and UTC does not', function (Runner $r
         from: '2026-08-01T00:00:00Z', timezone: 'America/Los_Angeles',
     ));
 
-    $run->assert(! str_contains($utc->sql, 'hours'), 'expected no shift for UTC: '.$utc->sql);
-    // August is daylight saving, so Los Angeles is seven hours behind.
-    $run->contains("'-7 hours'", $la->sql, 'expected the summer offset');
+    $run->assert(! str_contains($utc->sql, 'minutes'), 'expected no shift for UTC: '.$utc->sql);
+    // August is daylight saving, so Los Angeles is seven hours (-420 minutes) behind.
+    $run->contains("'-420 minutes'", $la->sql, 'expected the summer offset');
 });
 
 $run->test('an unparseable zone falls back to UTC rather than throwing', function (Runner $run): void {
@@ -394,7 +394,7 @@ $run->test('an unparseable zone falls back to UTC rather than throwing', functio
         timezone: 'Mars/Olympus_Mons',
     ));
 
-    $run->assert(! str_contains($compiled->sql, 'hours'), 'expected no shift');
+    $run->assert(! str_contains($compiled->sql, 'minutes'), 'expected no shift');
 });
 
 /*
@@ -560,7 +560,8 @@ $run->test('a one to one pivot joins twice and pins the owner type', function (R
     ));
 
     $run->contains('LEFT JOIN "categorizables" ON "categorizables"."categorizable_id" = "orders"."id"', $compiled->sql, 'expected the pivot joined');
-    $run->contains('"categorizables"."categorizable_type" = \'App\\Models\\Order\'', $compiled->sql, 'expected the type pinned');
+    $run->contains('"categorizables"."categorizable_type" = ?', $compiled->sql, 'expected the type bound');
+    $run->same(['App\\Models\\Order'], $compiled->bindings, 'expected the morph type in bindings');
     $run->contains('LEFT JOIN "categories" ON "categories"."id" = "categorizables"."category_id"', $compiled->sql, 'expected the second hop');
 });
 
@@ -625,6 +626,79 @@ $run->test('an unsupported driver is named rather than guessed', function (Runne
     } catch (InvalidArgumentException $error) {
         $run->contains('oracle', $error->getMessage(), 'expected the driver named');
     }
+});
+
+$run->test('contains and starts_with escape LIKE wildcards and include ESCAPE clause', function (Runner $run): void {
+    $compiled = sqlite()->compile(new Query(
+        measureModel: 'order',
+        measure: 'revenue',
+        filters: [new Filter('order', 'status', 'contains', '100%_off!now')],
+    ));
+
+    $run->contains("ESCAPE '!'", $compiled->sql, 'expected ESCAPE clause');
+    $run->same(['%100!%!_off!!now%'], $compiled->bindings, 'expected wildcards escaped');
+});
+
+$run->test('a non-date column cannot be used as a range-only time axis', function (Runner $run): void {
+    $run->refuses(
+        static fn () => sqlite()->compile(new Query(
+            measureModel: 'order',
+            measure: 'revenue',
+            time: ['model' => 'order', 'key' => 'status'],
+            from: '2026-08-01T00:00:00Z',
+        )),
+        'is not a date',
+        'expected range-only non-date column refused',
+    );
+});
+
+$run->test('non-time grouped queries order by value DESC and cap LIMIT', function (Runner $run): void {
+    $compiled = sqlite()->compile(new Query(
+        measureModel: 'order',
+        measure: 'revenue',
+        dimension: ['model' => 'order', 'key' => 'status'],
+        limit: 999999,
+    ));
+
+    $run->contains('ORDER BY "value" DESC', $compiled->sql, 'expected highest-value-first ordering');
+    $run->contains('LIMIT 10000', $compiled->sql, 'expected LIMIT capped at 10000');
+});
+
+$run->test('Compiled::preview does not corrupt backreferences or question marks in bindings', function (Runner $run): void {
+    $compiled = sqlite()->compile(new Query(
+        measureModel: 'order',
+        measure: 'revenue',
+        filters: [
+            new Filter('order', 'status', 'is', 'price $0?'),
+            new Filter('order', 'status', 'is_not', 'done'),
+        ],
+    ));
+
+    $preview = $compiled->preview();
+    $run->contains("'price \$0?'", $preview, 'expected literal $0? preserved');
+    $run->contains("'done'", $preview, 'expected second binding substituted at second placeholder');
+});
+
+$run->test('dialects emit ISO-8601 UTC bucket strings', function (Runner $run): void {
+    $query = new Query(
+        measureModel: 'order', measure: 'revenue',
+        time: ['model' => 'order', 'key' => 'created_at'], grain: 'day',
+        from: '2026-08-01T00:00:00Z',
+    );
+
+    $run->contains('%Y-%m-%dT00:00:00Z', (new Compiler(registry(), new SqliteDialect))->compile($query)->sql, 'sqlite ISO-8601');
+    $run->contains('%Y-%m-%dT00:00:00Z', (new Compiler(registry(), new MySqlDialect))->compile($query)->sql, 'mysql ISO-8601');
+    $run->contains('YYYY-MM-DD"T"00:00:00"Z"', (new Compiler(registry(), new PostgresDialect))->compile($query)->sql, 'postgres ISO-8601');
+});
+
+$run->test('an unparseable from timestamp falls back to UTC offset cleanly', function (Runner $run): void {
+    $compiled = sqlite()->compile(new Query(
+        measureModel: 'order', measure: 'revenue',
+        time: ['model' => 'order', 'key' => 'created_at'], grain: 'day',
+        from: 'not-a-date', timezone: 'America/Los_Angeles',
+    ));
+
+    $run->assert(! str_contains($compiled->sql, 'minutes'), 'expected fallback to UTC on bad anchor date');
 });
 
 echo "\n";

@@ -39,20 +39,44 @@ final class Delivery
                 continue;
             }
 
-            // Marked before sending, not after. A crash between the two sends
-            // nothing and looks like a missed day; the other order sends the
-            // same report to everybody twice, and that is the one people
-            // notice and complain about.
-            $schedule->forceFill(['last_run_at' => $now])->save();
+            $publishedBlocks = $schedule->report->publishedRevisionBlocks();
 
-            $blocks = $this->runner->report(
-                $schedule->report->publishedBlocks(),
-                $schedule->report->timezone,
-            );
+            if ($publishedBlocks === null) {
+                continue;
+            }
 
-            Mail::to($recipients)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format));
+            // Atomic conditional claim so concurrent cron workers cannot
+            // deliver the same schedule twice.
+            $previousRun = $schedule->last_run_at;
+            $claim = Schedule::query()
+                ->whereKey($schedule->id)
+                ->where('enabled', true);
 
-            $sent[] = ['schedule' => (int) $schedule->id, 'recipients' => count($recipients)];
+            if ($previousRun === null) {
+                $claim->whereNull('last_run_at');
+            } else {
+                $claim->where('last_run_at', $previousRun);
+            }
+
+            if ($claim->update(['last_run_at' => $now]) === 0) {
+                continue;
+            }
+
+            try {
+                $blocks = $this->runner->report(
+                    $publishedBlocks,
+                    $schedule->report->timezone,
+                );
+
+                // Queue individually so recipients do not see each other's addresses.
+                foreach ($recipients as $recipient) {
+                    Mail::to($recipient)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format));
+                }
+
+                $sent[] = ['schedule' => (int) $schedule->id, 'recipients' => count($recipients)];
+            } catch (\Throwable $error) {
+                error_log('[reportshq] scheduled delivery failed for schedule '.$schedule->id.': '.$error->getMessage());
+            }
         }
 
         return $sent;

@@ -29,8 +29,16 @@ final class Pivot
         /** For a morph pivot, the value that column has to hold. */
         public readonly ?string $typeValue = null,
     ) {
+        if (trim($table) === '' || trim($baseColumn) === '' || trim($targetColumn) === '') {
+            throw new \InvalidArgumentException('A pivot requires non-empty table, baseColumn, and targetColumn.');
+        }
+
         if (($typeColumn === null) !== ($typeValue === null)) {
             throw new \InvalidArgumentException('A morph pivot needs both a type column and a type value, or neither.');
+        }
+
+        if ($typeColumn !== null && (trim($typeColumn) === '' || trim((string) $typeValue) === '')) {
+            throw new \InvalidArgumentException('A morph pivot type column and type value cannot be empty.');
         }
     }
 

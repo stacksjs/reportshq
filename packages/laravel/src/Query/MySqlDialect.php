@@ -23,16 +23,17 @@ final class MySqlDialect extends Dialect
     {
         $this->assertGrain($grain);
 
-        $shifted = $offsetHours === 0.0
+        $minutes = (int) round($offsetHours * 60);
+        $shifted = $minutes === 0
             ? $column
-            : "DATE_ADD({$column}, INTERVAL ".(int) round($offsetHours * 60).' MINUTE)';
+            : "DATE_ADD({$column}, INTERVAL {$minutes} MINUTE)";
 
         return match ($grain) {
-            'hour' => "DATE_FORMAT({$shifted}, '%Y-%m-%d %H:00:00')",
-            'day' => "DATE_FORMAT({$shifted}, '%Y-%m-%d 00:00:00')",
+            'hour' => "DATE_FORMAT({$shifted}, '%Y-%m-%dT%H:00:00Z')",
+            'day' => "DATE_FORMAT({$shifted}, '%Y-%m-%dT00:00:00Z')",
             // Back up to the Monday, then truncate to the day.
-            'week' => "DATE_FORMAT(DATE_SUB({$shifted}, INTERVAL WEEKDAY({$shifted}) DAY), '%Y-%m-%d 00:00:00')",
-            'month' => "DATE_FORMAT({$shifted}, '%Y-%m-01 00:00:00')",
+            'week' => "DATE_FORMAT(DATE_SUB({$shifted}, INTERVAL WEEKDAY({$shifted}) DAY), '%Y-%m-%dT00:00:00Z')",
+            'month' => "DATE_FORMAT({$shifted}, '%Y-%m-01T00:00:00Z')",
         };
     }
 
@@ -40,6 +41,6 @@ final class MySqlDialect extends Dialect
     {
         // MySQL's default collations are already case insensitive, and LIKE
         // follows the collation, so no folding is needed here.
-        return "{$column} LIKE ?";
+        return "{$column} LIKE ? ESCAPE '!'";
     }
 }

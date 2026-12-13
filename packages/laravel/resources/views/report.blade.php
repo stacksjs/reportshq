@@ -19,10 +19,11 @@
             <p class="rhq-lede">{{ $report->description }}</p>
         @endif
 
+        @php($rangeQuery = array_filter(['from' => request()->query('from'), 'to' => request()->query('to')], static fn ($v): bool => is_string($v) && $v !== ''))
         <p class="rhq-downloads">
             <span>Download</span>
-            <a href="{{ route('reportshq.download', [$report->slug, 'csv']) }}">CSV</a>
-            <a href="{{ route('reportshq.download', [$report->slug, 'xlsx']) }}">XLSX</a>
+            <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'csv'], $rangeQuery)) }}">CSV</a>
+            <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'xlsx'], $rangeQuery)) }}">XLSX</a>
         </p>
 
         @if ($report->published_at)
@@ -41,7 +42,7 @@
         <div class="rhq-grid">
             @foreach ($blocks as $block)
                 <div class="rhq-cell"
-                     style="--x: {{ ($block['x'] ?? 0) + 1 }}; --w: {{ $block['w'] ?? 4 }}; --h: {{ $block['h'] ?? 4 }}">
+                     style="--x: {{ ($block['x'] ?? 0) + 1 }}; --y: {{ ($block['y'] ?? 0) + 1 }}; --w: {{ $block['w'] ?? 4 }}; --h: {{ $block['h'] ?? 4 }}">
                     {!! ReportsHQ\Laravel\Charts\Elements::render($block) !!}
                 </div>
             @endforeach

@@ -65,7 +65,7 @@ class Share extends Model
             return 'This link was turned off.';
         }
 
-        if ($this->expires_at !== null && $this->expires_at->isPast()) {
+        if ($this->expires_at !== null && ! $this->expires_at->isFuture()) {
             return 'This link expired on '.$this->expires_at->format('j M Y').'.';
         }
 

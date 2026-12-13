@@ -25,10 +25,16 @@ final class Compiled
     public function preview(): string
     {
         $sql = $this->sql;
+        $offset = 0;
 
         foreach ($this->bindings as $binding) {
+            $pos = strpos($sql, '?', $offset);
+            if ($pos === false) {
+                break;
+            }
             $rendered = is_string($binding) ? "'".str_replace("'", "''", $binding)."'" : var_export($binding, true);
-            $sql = preg_replace('/\?/', $rendered, $sql, 1) ?? $sql;
+            $sql = substr_replace($sql, $rendered, $pos, 1);
+            $offset = $pos + strlen($rendered);
         }
 
         return $sql;

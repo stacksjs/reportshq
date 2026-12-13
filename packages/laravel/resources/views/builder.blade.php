@@ -59,13 +59,15 @@
                                  tabindex="0"
                                  data-id="{{ $block['id'] }}"
                                  data-kind="{{ $block['kind'] }}"
+                                 data-title="{{ $block['title'] ?? '' }}"
+                                 data-body="{{ $block['body'] ?? '' }}"
                                  data-x="{{ $block['x'] }}" data-y="{{ $block['y'] }}"
                                  data-w="{{ $block['w'] }}" data-h="{{ $block['h'] }}"
                                  data-query="{{ json_encode($block['query'] ?? new stdClass) }}"
-                                 style="--x: {{ $block['x'] + 1 }}; --w: {{ $block['w'] }}; --h: {{ $block['h'] }}"
+                                 style="--x: {{ $block['x'] + 1 }}; --y: {{ $block['y'] + 1 }}; --w: {{ $block['w'] }}; --h: {{ $block['h'] }}"
                                  aria-label="{{ $block['title'] ?: ucfirst(str_replace('_', ' ', $block['kind'])) }}, column {{ $block['x'] }}, row {{ $block['y'] }}">
                             {!! ReportsHQ\Laravel\Charts\Elements::render($block) !!}
-                            <span class="rhq-resize" aria-hidden="true"></span>
+                            <button type="button" class="rhq-resize" aria-label="Resize block"></button>
                         </article>
                     @endforeach
                 </div>

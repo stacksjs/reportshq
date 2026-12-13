@@ -32,6 +32,10 @@ final class Elements
         'note' => 'stacks-text-block',
     ];
 
+    private static ?string $cachedScript = null;
+
+    private static ?string $cachedCss = null;
+
     public static function tag(string $kind): string
     {
         return self::TAGS[$kind] ?? 'stacks-text-block';
@@ -48,7 +52,34 @@ final class Elements
      */
     public static function render(array $block): string
     {
-        $attributes = ['result' => json_encode($block, JSON_THROW_ON_ERROR)];
+        if (($block['error'] ?? null) !== null && (string) $block['error'] !== '') {
+            $title = trim((string) ($block['title'] ?? ''));
+            $heading = $title !== ''
+                ? '<figcaption class="rhq-error-title">'.htmlspecialchars($title, ENT_QUOTES, 'UTF-8').'</figcaption>'
+                : '';
+            $message = htmlspecialchars((string) $block['error'], ENT_QUOTES, 'UTF-8');
+
+            return '<figure class="rhq-error" role="status">'.$heading.'<p class="rhq-error-message">'.$message.'</p></figure>';
+        }
+
+        $kind = (string) ($block['kind'] ?? 'note');
+        $payload = [
+            'kind' => $kind,
+            'title' => $block['title'] ?? null,
+            'body' => $block['body'] ?? null,
+            'series' => $block['series'] ?? [],
+            'total' => $block['total'] ?? null,
+            'grain' => $block['grain'] ?? null,
+            'comparison' => $block['comparison'] ?? null,
+            'error' => null,
+        ];
+
+        $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        $attributes = ['result' => is_string($json) ? $json : '{}'];
+
+        if ($kind === 'area') {
+            $attributes['variant'] = 'area';
+        }
 
         if (($block['title'] ?? '') !== '') {
             $attributes['title'] = (string) $block['title'];
@@ -70,7 +101,7 @@ final class Elements
             $rendered .= sprintf(' %s="%s"', $name, htmlspecialchars($value, ENT_QUOTES, 'UTF-8'));
         }
 
-        $tag = self::tag((string) ($block['kind'] ?? 'note'));
+        $tag = self::tag($kind);
 
         return "<{$tag}{$rendered}></{$tag}>";
     }
@@ -78,11 +109,11 @@ final class Elements
     /** The bundle, inlined. One request, and no asset pipeline to configure. */
     public static function script(): string
     {
-        return (string) file_get_contents(__DIR__.'/../../resources/dist/reportshq.js');
+        return self::$cachedScript ??= (string) file_get_contents(__DIR__.'/../../resources/dist/reportshq.js');
     }
 
     public static function css(): string
     {
-        return Assets::css()."\n".(string) file_get_contents(__DIR__.'/../../resources/dist/reportshq-components.css');
+        return self::$cachedCss ??= Assets::css()."\n".(string) file_get_contents(__DIR__.'/../../resources/dist/reportshq-components.css');
     }
 }

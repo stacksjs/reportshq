@@ -27,16 +27,17 @@ class ReportsPage extends Page
      *
      * A package claiming a fixed slug collides with whatever the application
      * already has there, and Filament resolves that by first registration
-     * rather than by complaining: EasyOTC has its own Reports page, and this
-     * one simply lost. Defaulting to the package's own name means a collision
-     * takes a deliberate act, and the config is there for an application that
-     * wants the nicer path and knows it is free.
+     * rather than by complaining. Defaulting to the package's own name means a
+     * collision takes a deliberate act, and the config is there for an
+     * application that wants the nicer path and knows it is free.
      */
     protected static ?string $slug = null;
 
     public static function getSlug(?Panel $panel = null): string
     {
-        return (string) config('reportshq.filament.slug', 'reportshq');
+        $slug = trim((string) config('reportshq.filament.slug', 'reportshq'), '/');
+
+        return $slug === '' ? 'reportshq' : $slug;
     }
 
     /**

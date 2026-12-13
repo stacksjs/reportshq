@@ -65,12 +65,30 @@ class Report extends Model
 
     public function revisions(): HasMany
     {
-        return $this->hasMany(Revision::class, 'report_id')->latest('created_at');
+        return $this->hasMany(Revision::class, 'report_id')->latest('created_at')->latest('id');
     }
 
     public function isPublished(): bool
     {
         return $this->status === 'published';
+    }
+
+    /**
+     * The last published revision's blocks, or null when the report has never
+     * been published. Use this on public/shared surfaces so unpublished drafts
+     * are never leaked.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function publishedRevisionBlocks(): ?array
+    {
+        if (! $this->isPublished()) {
+            return null;
+        }
+
+        $revision = $this->revisions()->first();
+
+        return $revision?->snapshotBlocks();
     }
 
     /**
@@ -91,7 +109,7 @@ class Report extends Model
         $revision = $this->revisions()->first();
 
         if ($revision === null) {
-            return $this->blocks->map(static fn (Block $block): array => $block->toSnapshot())->all();
+            return $this->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all();
         }
 
         return $revision->snapshotBlocks();

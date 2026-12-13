@@ -30,14 +30,14 @@ Route::post('/', [BuilderController::class, 'store'])->name('reportshq.store');
 Route::get('/{slug}/edit', [BuilderController::class, 'edit'])->name('reportshq.edit');
 Route::post('/{slug}/blocks', [BuilderController::class, 'addBlock'])->name('reportshq.blocks.add');
 Route::post('/{slug}/layout', [BuilderController::class, 'saveLayout'])->name('reportshq.layout');
-Route::post('/{slug}/blocks/{block}', [BuilderController::class, 'saveBlock'])->name('reportshq.blocks.save');
-Route::delete('/{slug}/blocks/{block}', [BuilderController::class, 'removeBlock'])->name('reportshq.blocks.remove');
+Route::post('/{slug}/blocks/{block}', [BuilderController::class, 'saveBlock'])->whereNumber('block')->name('reportshq.blocks.save');
+Route::delete('/{slug}/blocks/{block}', [BuilderController::class, 'removeBlock'])->whereNumber('block')->name('reportshq.blocks.remove');
 Route::post('/{slug}/publish', [BuilderController::class, 'publish'])->name('reportshq.publish');
 
 Route::get('/shared/{token}', [ShareController::class, 'show'])
     ->name('reportshq.shared')
     ->withoutMiddleware(config('reportshq.routes.middleware', ['web']))
-    ->middleware(config('reportshq.routes.share_middleware', ['web']));
+    ->middleware([...((array) config('reportshq.routes.share_middleware', ['web'])), 'throttle:60,1']);
 
 Route::get('/{slug}/download/{format}', [ReportController::class, 'download'])->name('reportshq.download');
 Route::get('/{slug}', [ReportController::class, 'show'])->name('reportshq.show');

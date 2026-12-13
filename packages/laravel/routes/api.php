@@ -26,10 +26,10 @@ Route::get('/schema', [ApiController::class, 'schema'])->name('reportshq.api.sch
 Route::post('/reports', [BuilderController::class, 'store'])->name('reportshq.api.store');
 Route::post('/reports/{slug}/blocks', [BuilderController::class, 'addBlock'])->name('reportshq.api.blocks.add');
 Route::post('/reports/{slug}/layout', [BuilderController::class, 'saveLayout'])->name('reportshq.api.layout');
-Route::post('/reports/{slug}/blocks/{block}', [BuilderController::class, 'saveBlock'])->name('reportshq.api.blocks.save');
-Route::delete('/reports/{slug}/blocks/{block}', [BuilderController::class, 'removeBlock'])->name('reportshq.api.blocks.remove');
+Route::post('/reports/{slug}/blocks/{block}', [BuilderController::class, 'saveBlock'])->whereNumber('block')->name('reportshq.api.blocks.save');
+Route::delete('/reports/{slug}/blocks/{block}', [BuilderController::class, 'removeBlock'])->whereNumber('block')->name('reportshq.api.blocks.remove');
 Route::post('/reports/{slug}/publish', [BuilderController::class, 'publish'])->name('reportshq.api.publish');
 
 Route::get('/reports/{slug}/shares', [ApiController::class, 'shares'])->name('reportshq.api.shares');
 Route::post('/reports/{slug}/shares', [ApiController::class, 'createShare'])->name('reportshq.api.shares.create');
-Route::delete('/reports/{slug}/shares/{share}', [ApiController::class, 'revokeShare'])->name('reportshq.api.shares.revoke');
+Route::delete('/reports/{slug}/shares/{share}', [ApiController::class, 'revokeShare'])->whereNumber('share')->name('reportshq.api.shares.revoke');

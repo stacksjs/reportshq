@@ -474,7 +474,7 @@ $run->test('config comes out of an array the way Laravel stores it', function (R
  * reads back what arrived.
  */
 $run->test('the built-in sender posts a taxonomy batch with the key header', function (Runner $run): void {
-    $record = sys_get_temp_dir().'/reportshq-fake-ingest.json';
+    $record = sys_get_temp_dir().'/reportshq-fake-ingest-'.getmypid().'-'.bin2hex(random_bytes(4)).'.json';
     @unlink($record);
 
     // Port 0 is not available to php -S, so a high port is picked and the
@@ -484,6 +484,8 @@ $run->test('the built-in sender posts a taxonomy batch with the key header', fun
         sprintf('php -S 127.0.0.1:%d %s', $port, escapeshellarg(__DIR__.'/server.php')),
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
+        null,
+        array_merge($_ENV, ['REPORTSHQ_TEST_RECORD' => $record]),
     );
 
     if (! is_resource($server)) {
@@ -521,6 +523,7 @@ $run->test('the built-in sender posts a taxonomy batch with the key header', fun
     } finally {
         proc_terminate($server);
         proc_close($server);
+        @unlink($record);
     }
 });
 
@@ -567,7 +570,61 @@ $run->test('the built-in sender reports a refusal rather than throwing', functio
     } finally {
         proc_terminate($server);
         proc_close($server);
+        @unlink($record);
     }
+});
+
+$run->test('scientific notation numeric strings stay accurate numbers and throwing __toString does not crash', function (Runner $run) use ($all): void {
+    $mapped = Mapper::map('Order:created', ['id' => 1, 'total' => '1e5'], $all);
+    $run->same(100000.0, $mapped['value'], 'expected 1e5 to parse as 100000.0, not 1');
+
+    $throwing = new class
+    {
+        public function __toString(): string
+        {
+            throw new RuntimeException('boom');
+        }
+    };
+    $safe = Mapper::map('Order:created', ['id' => 1, 'total' => 50, 'status' => $throwing], $all);
+    $run->same(50, $safe['value'], 'expected order still mapped when __toString throws');
+    $run->assert(! isset($safe['properties']['status']), 'expected throwing stringable dropped');
+});
+
+$run->test('empty user_key falls back to session_key in Sampler::keep', function (Runner $run): void {
+    $first = Sampler::keep(['user_key' => '', 'session_key' => 'sess-steady'], 0.5);
+    for ($i = 0; $i < 10; $i++) {
+        $run->same($first, Sampler::keep(['user_key' => '', 'session_key' => 'sess-steady'], 0.5), 'expected deterministic session fallback');
+    }
+});
+
+$run->test('deliverBatch does not re-sample events and aborts remaining chunks on 401', function (Runner $run): void {
+    $calls = [];
+    $config = new Config(
+        key: 'rhq_test',
+        endpoint: 'https://example.invalid/ingest',
+        sampleRate: 0.01,
+        batchSize: 1,
+        maxRetries: 1,
+        retryBaseMs: 0,
+    );
+    $transport = new Transport($config, static function () use (&$calls): int {
+        $calls[] = true;
+
+        return 401;
+    });
+
+    $sent = $transport->deliverBatch([
+        ['name' => 'user.login', 'user_key' => 'a'],
+        ['name' => 'user.login', 'user_key' => 'b'],
+    ]);
+
+    $run->same(0, $sent, 'expected 0 delivered on 401');
+    $run->same(1, count($calls), 'expected abort after first 401 chunk');
+});
+
+$run->test('Sender::stream refuses non-HTTP schemes to prevent SSRF', function (Runner $run): void {
+    $sender = Sender::stream();
+    $run->same(0, $sender('file:///etc/passwd', 'k', ['events' => []]), 'expected file:// refused');
 });
 
 echo "\n";

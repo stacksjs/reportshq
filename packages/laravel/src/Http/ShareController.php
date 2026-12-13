@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ReportsHQ\Laravel\Http;
 
-use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 use ReportsHQ\Laravel\Reports\Runner;
 use ReportsHQ\Laravel\Reports\Share;
 
@@ -23,37 +23,47 @@ use ReportsHQ\Laravel\Reports\Share;
  */
 final class ShareController
 {
-    public function show(Runner $runner, string $token): View
+    private const SECURITY_HEADERS = [
+        'Referrer-Policy' => 'no-referrer',
+        'X-Robots-Tag' => 'noindex, nofollow',
+        'Cache-Control' => 'no-store, private',
+    ];
+
+    public function show(Runner $runner, string $token): Response
     {
         $share = Share::query()->where('token', $token)->first();
 
-        // One page for an unknown token and a dead one. A different answer
-        // tells whoever is trying tokens which of their guesses was closer.
-        if ($share === null) {
-            return view('reportshq::share-gone', ['reason' => 'This link is not valid.']);
-        }
+        // One page and status for an unknown or revoked token so callers cannot
+        // distinguish valid revoked tokens from invalid guesses.
+        if ($share === null || ! $share->isLive()) {
+            $expired = $share !== null && $share->revoked_at === null && $share->expires_at !== null;
+            $status = $expired ? 410 : 404;
+            $reason = $expired
+                ? ($share->deadBecause() ?? 'This link is no longer available.')
+                : 'This link is not available.';
 
-        if (! $share->isLive()) {
-            return view('reportshq::share-gone', ['reason' => $share->deadBecause() ?? 'This link is no longer available.']);
+            return response()
+                ->view('reportshq::share-gone', ['reason' => $reason], $status)
+                ->withHeaders(self::SECURITY_HEADERS);
         }
 
         $report = $share->report;
+        $publishedBlocks = $report?->publishedRevisionBlocks();
 
-        if ($report === null) {
-            return view('reportshq::share-gone', ['reason' => 'The report behind this link has been deleted.']);
+        if ($report === null || $publishedBlocks === null) {
+            return response()
+                ->view('reportshq::share-gone', ['reason' => 'This link is not available.'], 404)
+                ->withHeaders(self::SECURITY_HEADERS);
         }
 
-        // Counted rather than logged. How often a link is opened is useful to
-        // whoever shared it; who opened it is exactly the thing a link with no
-        // account exists to avoid recording.
-        $share->forceFill([
-            'views' => $share->views + 1,
-            'last_viewed_at' => now(),
-        ])->save();
+        // Atomic increment so concurrent opens never lose counts.
+        $share->increment('views', 1, ['last_viewed_at' => now()]);
 
-        return view('reportshq::share', [
-            'report' => $report,
-            'blocks' => $runner->report($report->publishedBlocks(), $report->timezone),
-        ]);
+        return response()
+            ->view('reportshq::share', [
+                'report' => $report,
+                'blocks' => $runner->report($publishedBlocks, $report->timezone),
+            ], 200)
+            ->withHeaders(self::SECURITY_HEADERS);
     }
 }

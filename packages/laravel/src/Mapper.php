@@ -259,10 +259,17 @@ final class Mapper
             }
 
             if (is_string($value) && is_numeric($value)) {
-                // Kept as an int when it is one, so a total of 4250 does not
-                // arrive as 4250.0 and fail a byte-comparison against the
-                // other SDK.
-                return str_contains($value, '.') ? (float) $value : (int) $value;
+                // Kept as an int when it is a plain integer; decimals and
+                // scientific notation (e.g. '1e5') cast via float so PHP does
+                // not truncate '1e5' to 1.
+                $trimmed = trim($value);
+                if (str_contains($trimmed, '.') || stripos($trimmed, 'e') !== false) {
+                    $num = (float) $trimmed;
+
+                    return is_finite($num) ? $num : null;
+                }
+
+                return (int) $trimmed;
             }
         }
 
@@ -326,7 +333,15 @@ final class Mapper
         }
 
         if (is_object($value)) {
-            return method_exists($value, '__toString') ? (string) $value : null;
+            if (! method_exists($value, '__toString')) {
+                return null;
+            }
+
+            try {
+                return (string) $value;
+            } catch (\Throwable) {
+                return null;
+            }
         }
 
         return $value;

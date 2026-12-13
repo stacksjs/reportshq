@@ -44,11 +44,14 @@ final class ReportController
         // the same day for everybody looking at the same numbers, or two people
         // comparing notes on a call disagree about a total neither has
         // mistyped.
+        $from = $request->query('from');
+        $to = $request->query('to');
+
         $blocks = $runner->report(
             $report->publishedBlocks(),
             $report->timezone,
-            $request->query('from') === null ? null : (string) $request->query('from'),
-            $request->query('to') === null ? null : (string) $request->query('to'),
+            is_string($from) ? $from : null,
+            is_string($to) ? $to : null,
         );
 
         return view('reportshq::report', ['report' => $report, 'blocks' => $blocks]);
@@ -71,12 +74,14 @@ final class ReportController
         }
 
         $report = $this->find($slug);
+        $from = $request->query('from');
+        $to = $request->query('to');
 
         $blocks = $runner->report(
             $report->publishedBlocks(),
             $report->timezone,
-            $request->query('from') === null ? null : (string) $request->query('from'),
-            $request->query('to') === null ? null : (string) $request->query('to'),
+            is_string($from) ? $from : null,
+            is_string($to) ? $to : null,
         );
 
         $bytes = $format === 'csv' ? Export::csv($blocks) : Export::xlsx($blocks);
@@ -87,6 +92,7 @@ final class ReportController
                 : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Length' => (string) strlen($bytes),
             'Content-Disposition' => 'attachment; filename="'.Export::filename($report->name, $format).'"',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

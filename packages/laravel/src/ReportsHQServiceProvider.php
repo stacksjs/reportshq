@@ -59,12 +59,15 @@ final class ReportsHQServiceProvider extends ServiceProvider
             return Configured::from($models);
         });
 
-        $this->app->singleton(License::class, fn (Application $app): License => new License(
-            $app['config']->get('reportshq.license'),
-        ));
+        $this->app->singleton(License::class, function (Application $app): License {
+            $raw = $app['config']->get('reportshq.license');
+
+            return new License(is_string($raw) ? $raw : null);
+        });
 
         $this->app->bind(Runner::class, function (Application $app): Runner {
-            $connection = $app['config']->get('reportshq.connection');
+            $rawConnection = $app['config']->get('reportshq.connection');
+            $connection = is_string($rawConnection) && trim($rawConnection) !== '' ? trim($rawConnection) : null;
 
             return new Runner(
                 $app->make(Registry::class),
@@ -140,7 +143,7 @@ final class ReportsHQServiceProvider extends ServiceProvider
         /** @var array<string, mixed> $routes */
         $routes = $this->app['config']->get('reportshq.routes', []);
 
-        if (($routes['enabled'] ?? false) !== true) {
+        if (! filter_var($routes['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             return;
         }
 
@@ -164,7 +167,7 @@ final class ReportsHQServiceProvider extends ServiceProvider
         /** @var array<string, mixed> $api */
         $api = $this->app['config']->get('reportshq.api', []);
 
-        if (($api['enabled'] ?? false) !== true) {
+        if (! filter_var($api['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             return;
         }
 
@@ -191,18 +194,30 @@ final class ReportsHQServiceProvider extends ServiceProvider
         $reports = fn (): ReportsHQ => $this->app->make(ReportsHQ::class);
 
         $events->listen(Registered::class, function (Registered $event) use ($reports): void {
-            $reports()->handle('Registered', $this->subject($event->user));
+            try {
+                $reports()->handle('Registered', $this->subject($event->user));
+            } catch (\Throwable) {
+                // Analytics must never interrupt registration.
+            }
         });
 
         $events->listen(Login::class, function (Login $event) use ($reports): void {
-            $reports()->handle('Login', $this->subject($event->user));
+            try {
+                $reports()->handle('Login', $this->subject($event->user));
+            } catch (\Throwable) {
+                // Analytics must never interrupt login.
+            }
         });
 
         $events->listen(Logout::class, function (Logout $event) use ($reports): void {
             // A logout can arrive with no user, when a session expired rather
             // than somebody choosing to leave.
             if ($event->user !== null) {
-                $reports()->handle('Logout', $this->subject($event->user));
+                try {
+                    $reports()->handle('Logout', $this->subject($event->user));
+                } catch (\Throwable) {
+                    // Analytics must never interrupt logout.
+                }
             }
         });
     }
@@ -257,23 +272,27 @@ final class ReportsHQServiceProvider extends ServiceProvider
     private function arrangeDelivery(Config $config): void
     {
         $this->app->terminating(function (): void {
-            $transport = $this->app->make(Transport::class);
+            try {
+                $transport = $this->app->make(Transport::class);
 
-            if ($transport->pending() === 0) {
-                return;
+                if ($transport->pending() === 0) {
+                    return;
+                }
+
+                $config = $this->app->make(Config::class);
+
+                if ($config->queue !== null && class_exists(Bus::class)) {
+                    Bus::dispatch(
+                        (new SendEvents($transport->take()))->onQueue($config->queue),
+                    );
+
+                    return;
+                }
+
+                $transport->flush();
+            } catch (\Throwable) {
+                // Never break request termination when the queue or transport fails.
             }
-
-            $config = $this->app->make(Config::class);
-
-            if ($config->queue !== null && class_exists(Bus::class)) {
-                Bus::dispatch(
-                    (new SendEvents($transport->take()))->onQueue($config->queue),
-                );
-
-                return;
-            }
-
-            $transport->flush();
         });
     }
 

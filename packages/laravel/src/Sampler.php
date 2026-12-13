@@ -32,7 +32,9 @@ final class Sampler
             return false;
         }
 
-        $subject = (string) ($event['user_key'] ?? $event['session_key'] ?? '');
+        $userKey = trim((string) ($event['user_key'] ?? ''));
+        $sessionKey = trim((string) ($event['session_key'] ?? ''));
+        $subject = $userKey !== '' ? $userKey : $sessionKey;
 
         if ($subject === '') {
             // Nothing to be consistent with, so a per-event decision is the

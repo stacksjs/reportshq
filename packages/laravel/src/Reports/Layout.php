@@ -26,6 +26,10 @@ final class Layout
 {
     public const COLUMNS = 12;
 
+    public const MAX_Y = 10000;
+
+    public const MAX_H = 100;
+
     /**
      * Resolve a set of blocks into a legal arrangement.
      *
@@ -58,15 +62,34 @@ final class Layout
         $placed = [];
 
         foreach ($blocks as $block) {
-            // Float upward into the first row where nothing is in the way. For
-            // the moved block that is its own row, since it was placed first
-            // and the grid above it is empty.
-            while ($block['y'] > 0 && ! self::collides($block, $placed, ['y' => $block['y'] - 1])) {
-                $block['y']--;
+            $isMoved = $moved !== null && (string) $block['id'] === (string) $moved;
+
+            // Float non-moved blocks upward into the highest free row above
+            // their current y. Keep the moved block at its dropped row so
+            // dragging below another block never teleports it back to row 0.
+            if (! $isMoved) {
+                $ceiling = 0;
+                foreach ($placed as $other) {
+                    if ($block['x'] < $other['x'] + $other['w']
+                        && $block['x'] + $block['w'] > $other['x']
+                        && $other['y'] + $other['h'] <= $block['y']) {
+                        $ceiling = max($ceiling, $other['y'] + $other['h']);
+                    }
+                }
+                $block['y'] = $ceiling;
             }
 
-            while (self::collides($block, $placed)) {
-                $block['y']++;
+            // Jump straight past any colliding block in O(n) rather than
+            // incrementing row-by-row (eliminates O(y) CPU hangs on large y).
+            $shifted = true;
+            while ($shifted) {
+                $shifted = false;
+                foreach ($placed as $other) {
+                    if (self::overlaps($block, $other)) {
+                        $block['y'] = $other['y'] + $other['h'];
+                        $shifted = true;
+                    }
+                }
             }
 
             $placed[] = $block;
@@ -90,40 +113,29 @@ final class Layout
     public static function clamp(array $block): array
     {
         $w = max(1, min(self::COLUMNS, (int) $block['w']));
-        $h = max(1, (int) $block['h']);
+        $h = max(1, min(self::MAX_H, (int) $block['h']));
         $x = max(0, min(self::COLUMNS - $w, (int) $block['x']));
-        $y = max(0, (int) $block['y']);
+        $y = max(0, min(self::MAX_Y, (int) $block['y']));
 
         return ['id' => $block['id'], 'x' => $x, 'y' => $y, 'w' => $w, 'h' => $h];
     }
 
     /**
-     * Whether a block overlaps anything already placed.
+     * Whether two rectangles share any grid cell.
      *
-     * @param  array{id: int|string, x: int, y: int, w: int, h: int}  $block
-     * @param  list<array{id: int|string, x: int, y: int, w: int, h: int}>  $placed
-     * @param  array{y?: int}  $at  Test a different row without moving the block.
+     * @param  array{id: int|string, x: int, y: int, w: int, h: int}  $a
+     * @param  array{id: int|string, x: int, y: int, w: int, h: int}  $b
      */
-    private static function collides(array $block, array $placed, array $at = []): bool
+    private static function overlaps(array $a, array $b): bool
     {
-        $y = $at['y'] ?? $block['y'];
-
-        foreach ($placed as $other) {
-            if ((string) $other['id'] === (string) $block['id']) {
-                continue;
-            }
-
-            $apart = $other['x'] >= $block['x'] + $block['w']
-                || $block['x'] >= $other['x'] + $other['w']
-                || $y + $block['h'] <= $other['y']
-                || $y >= $other['y'] + $other['h'];
-
-            if (! $apart) {
-                return true;
-            }
+        if ((string) $a['id'] === (string) $b['id']) {
+            return false;
         }
 
-        return false;
+        return $a['x'] < $b['x'] + $b['w']
+            && $a['x'] + $a['w'] > $b['x']
+            && $a['y'] < $b['y'] + $b['h']
+            && $a['y'] + $a['h'] > $b['y'];
     }
 
     /**

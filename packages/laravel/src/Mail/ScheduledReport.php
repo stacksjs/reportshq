@@ -54,17 +54,20 @@ class ScheduledReport extends Mailable
     /** @return array<int, Attachment> */
     public function attachments(): array
     {
-        if ($this->format === null) {
+        if (! in_array($this->format, ['csv', 'xlsx'], true)) {
             return [];
         }
 
         $bytes = $this->format === 'csv' ? Export::csv($this->blocks) : Export::xlsx($this->blocks);
+        $mime = $this->format === 'csv'
+            ? 'text/csv; charset=utf-8'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
         return [
             Attachment::fromData(
-                fn (): string => $bytes,
+                static fn (): string => $bytes,
                 Export::filename($this->report->name, $this->format),
-            ),
+            )->withMime($mime),
         ];
     }
 }

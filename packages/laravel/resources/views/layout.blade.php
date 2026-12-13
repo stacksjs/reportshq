@@ -22,7 +22,7 @@
     <title>{{ $title ?? 'Reports' }}</title>
     <style>{!! ReportsHQ\Laravel\Charts\Elements::css() !!}</style>
 </head>
-<body>
+<body class="rhq-standalone">
     <main class="rhq-page">
         @yield('content')
 

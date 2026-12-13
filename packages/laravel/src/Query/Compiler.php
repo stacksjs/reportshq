@@ -40,6 +40,10 @@ use ReportsHQ\Laravel\Semantic\Relation;
  */
 final class Compiler
 {
+    private const MAX_LIMIT = 10000;
+
+    private const MAX_FILTERS = 50;
+
     public function __construct(
         private readonly Registry $registry,
         private readonly Dialect $dialect,
@@ -59,31 +63,50 @@ final class Compiler
             throw new GrainMismatch("'{$base->label}' has no measure called '{$query->measure}'.");
         }
 
-        $bindings = [];
+        if (count($query->filters) > self::MAX_FILTERS) {
+            throw new GrainMismatch('A block may have at most '.self::MAX_FILTERS.' filters.');
+        }
+
+        $joinBindings = [];
+        $whereBindings = [];
+        /** @var array<string, string> $joins keyed by path signature */
         $joins = [];
+        /** @var array<string, string> $pathAliases maps path signature -> SQL alias/table */
+        $pathAliases = ['' => $base->table];
+        /** @var array<string, true> $usedAliases tracks already-bound SQL table names/aliases */
+        $usedAliases = [$base->table => true];
         $selects = [];
         $groups = [];
         $wheres = [];
 
         // ---- The bucket ----------------------------------------------------
-        $time = $query->time === null ? null : $this->dimensionFor($query->time, $measure, $joins);
+        $timeResolved = $query->time === null
+            ? null
+            : $this->dimensionFor($query->time, $measure, $joins, $joinBindings, $pathAliases, $usedAliases);
+        $time = $timeResolved !== null ? $timeResolved[0] : null;
+        $timeTable = $timeResolved !== null ? $timeResolved[1] : null;
 
-        if ($time !== null && $query->grain !== null) {
-            if (! $time->isTemporal()) {
-                throw new GrainMismatch("'{$time->label}' is not a date, so it cannot be bucketed by {$query->grain}.");
-            }
+        if ($time !== null && ! $time->isTemporal()) {
+            $reason = $query->grain !== null
+                ? "'{$time->label}' is not a date, so it cannot be bucketed by {$query->grain}."
+                : "'{$time->label}' is not a date, so it cannot be used as a time range.";
+            throw new GrainMismatch($reason);
+        }
 
-            $column = $this->column($time);
+        $hasBucket = false;
+        if ($time !== null && $timeTable !== null && $query->grain !== null) {
+            $column = $this->dialect->qualify($timeTable, $time->column);
             $bucket = $this->dialect->bucket($column, $query->grain, $this->offsetHours($query->timezone, $query->from));
 
             $selects[] = "{$bucket} AS ".$this->dialect->quote('bucket');
             $groups[] = $bucket;
+            $hasBucket = true;
         }
 
         // ---- The split -----------------------------------------------------
         if ($query->dimension !== null) {
-            $dimension = $this->dimensionFor($query->dimension, $measure, $joins);
-            $column = $this->column($dimension);
+            [$dimension, $dimTable] = $this->dimensionFor($query->dimension, $measure, $joins, $joinBindings, $pathAliases, $usedAliases);
+            $column = $this->dialect->qualify($dimTable, $dimension->column);
 
             $selects[] = "{$column} AS ".$this->dialect->quote('series');
             $groups[] = $column;
@@ -93,29 +116,36 @@ final class Compiler
         $selects[] = $this->aggregate($measure).' AS '.$this->dialect->quote('value');
 
         // ---- The range -----------------------------------------------------
-        if ($time !== null) {
-            $column = $this->column($time);
+        if ($time !== null && $timeTable !== null) {
+            $column = $this->dialect->qualify($timeTable, $time->column);
 
             if ($query->from !== null) {
                 $wheres[] = "{$column} >= ?";
-                $bindings[] = $query->from;
+                $whereBindings[] = $query->from;
             }
 
             if ($query->to !== null) {
                 // Half open, so a row at exactly midnight belongs to one day
                 // rather than to two.
                 $wheres[] = "{$column} < ?";
-                $bindings[] = $query->to;
+                $whereBindings[] = $query->to;
             }
         }
 
         // ---- The conditions ------------------------------------------------
         foreach ($query->filters as $filter) {
-            $dimension = $this->dimensionFor(['model' => $filter->model, 'key' => $filter->dimension], $measure, $joins);
-            [$sql, $values] = $this->condition($filter, $this->column($dimension));
+            [$dimension, $filterTable] = $this->dimensionFor(
+                ['model' => $filter->model, 'key' => $filter->dimension],
+                $measure,
+                $joins,
+                $joinBindings,
+                $pathAliases,
+                $usedAliases,
+            );
+            [$sql, $values] = $this->condition($filter, $this->dialect->qualify($filterTable, $dimension->column));
 
             $wheres[] = $sql;
-            $bindings = [...$bindings, ...$values];
+            $whereBindings = [...$whereBindings, ...$values];
         }
 
         // ---- Assemble ------------------------------------------------------
@@ -132,17 +162,21 @@ final class Compiler
 
         if ($groups !== []) {
             $sql .= ' GROUP BY '.implode(', ', $groups);
-            $sql .= ' ORDER BY '.implode(', ', $groups);
+            if ($hasBucket) {
+                $sql .= ' ORDER BY '.implode(', ', $groups);
+            } else {
+                $sql .= ' ORDER BY '.$this->dialect->quote('value').' DESC, '.implode(', ', $groups);
+            }
         }
 
         if ($query->limit > 0) {
             // Inlined rather than bound, because it is an integer this class
             // produced from an integer property and several drivers refuse a
             // bound parameter in LIMIT.
-            $sql .= ' LIMIT '.(int) $query->limit;
+            $sql .= ' LIMIT '.min(self::MAX_LIMIT, (int) $query->limit);
         }
 
-        return new Compiled($sql, $bindings);
+        return new Compiled($sql, [...$joinBindings, ...$whereBindings]);
     }
 
     /**
@@ -153,10 +187,20 @@ final class Compiler
      * not caught and reworded here.
      *
      * @param  array{model: string, key: string}  $reference
-     * @param  list<string>  $joins
+     * @param  array<string, string>  $joins
+     * @param  list<string|int|float|bool>  $joinBindings
+     * @param  array<string, string>  $pathAliases
+     * @param  array<string, true>  $usedAliases
+     * @return array{0: Dimension, 1: string}
      */
-    private function dimensionFor(array $reference, Measure $measure, array &$joins): Dimension
-    {
+    private function dimensionFor(
+        array $reference,
+        Measure $measure,
+        array &$joins,
+        array &$joinBindings,
+        array &$pathAliases,
+        array &$usedAliases,
+    ): array {
         $model = $this->registry->model($reference['model']);
 
         if ($model === null) {
@@ -175,6 +219,8 @@ final class Compiler
         $path = $this->registry->resolve($measure, $dimension);
 
         $from = $this->registry->model($measure->model);
+        $pathKey = '';
+        $currentAlias = $pathAliases[''];
 
         foreach ($path as $relation) {
             $target = $this->registry->model($relation->target);
@@ -183,33 +229,74 @@ final class Compiler
                 throw new GrainMismatch("The route to '{$dimension->label}' passes through a model that is not registered.");
             }
 
-            foreach ($this->join($relation, $from->table, $target->table) as $clause) {
-                // A dimension and a filter often travel the same hop, and
-                // joining a table twice is an ambiguous column reference rather
-                // than a duplicate row.
-                if (! in_array($clause, $joins, true)) {
-                    $joins[] = $clause;
+            $nextPathKey = $pathKey === '' ? $relation->name : $pathKey.'.'.$relation->name;
+
+            if (! isset($pathAliases[$nextPathKey])) {
+                $targetAlias = $this->allocateAlias($target->table, $relation->name, $usedAliases);
+                $pathAliases[$nextPathKey] = $targetAlias;
+
+                [$clauses, $bindings] = $this->join($relation, $currentAlias, $target->table, $targetAlias, $usedAliases);
+                foreach ($clauses as $index => $clause) {
+                    $joins[$nextPathKey.':'.$index] = $clause;
+                }
+                foreach ($bindings as $binding) {
+                    $joinBindings[] = $binding;
                 }
             }
 
+            $currentAlias = $pathAliases[$nextPathKey];
+            $pathKey = $nextPathKey;
             $from = $target;
         }
 
-        return $dimension;
+        return [$dimension, $currentAlias];
     }
 
     /**
-     * One hop as its `JOIN` clauses, or a refusal naming what is unsupported.
+     * Pick the unaliased table name when free, or a collision-free alias for
+     * self-joins and repeated joins to the same table.
+     *
+     * @param  array<string, true>  $usedAliases
+     */
+    private function allocateAlias(string $table, string $relationName, array &$usedAliases): string
+    {
+        if (! isset($usedAliases[$table])) {
+            $usedAliases[$table] = true;
+
+            return $table;
+        }
+
+        $base = $table.'__'.preg_replace('/[^a-zA-Z0-9_]/', '_', $relationName);
+        $alias = $base;
+        $suffix = 2;
+
+        while (isset($usedAliases[$alias])) {
+            $alias = $base.'_'.$suffix;
+            $suffix++;
+        }
+
+        $usedAliases[$alias] = true;
+
+        return $alias;
+    }
+
+    /**
+     * One hop as its `JOIN` clauses and bindings, or a refusal naming what is unsupported.
      *
      * `LEFT JOIN` throughout. An inner join would drop the rows a measure is
      * counting whenever the far side is missing, so an order with no member
      * would vanish from a total rather than appearing under a blank label,
      * which is a wrong number rather than an untidy chart.
      *
-     * @return list<string>
+     * @param  array<string, true>  $usedAliases
+     * @return array{0: list<string>, 1: list<string>}
      */
-    private function join(Relation $relation, string $baseTable, string $targetTable): array
+    private function join(Relation $relation, string $baseAlias, string $targetTable, string $targetAlias, array &$usedAliases): array
     {
+        $targetRef = $targetAlias === $targetTable
+            ? $this->dialect->quote($targetTable)
+            : $this->dialect->quote($targetTable).' AS '.$this->dialect->quote($targetAlias);
+
         if ($relation->pivot === null) {
             if ($relation->baseColumn === '' || $relation->targetColumn === '') {
                 throw new GrainMismatch(
@@ -218,32 +305,38 @@ final class Compiler
                 );
             }
 
-            return [
-                'LEFT JOIN '.$this->dialect->quote($targetTable)
-                    .' ON '.$this->dialect->qualify($targetTable, $relation->targetColumn)
-                    .' = '.$this->dialect->qualify($baseTable, $relation->baseColumn),
-            ];
+            return [[
+                'LEFT JOIN '.$targetRef
+                    .' ON '.$this->dialect->qualify($targetAlias, $relation->targetColumn)
+                    .' = '.$this->dialect->qualify($baseAlias, $relation->baseColumn),
+            ], []];
         }
 
         $pivot = $relation->pivot;
+        $pivotAlias = $this->allocateAlias($pivot->table, $relation->name.'_pivot', $usedAliases);
+        $pivotRef = $pivotAlias === $pivot->table
+            ? $this->dialect->quote($pivot->table)
+            : $this->dialect->quote($pivot->table).' AS '.$this->dialect->quote($pivotAlias);
 
-        $first = 'LEFT JOIN '.$this->dialect->quote($pivot->table)
-            .' ON '.$this->dialect->qualify($pivot->table, $pivot->baseColumn)
-            .' = '.$this->dialect->qualify($baseTable, $relation->baseColumn);
+        $first = 'LEFT JOIN '.$pivotRef
+            .' ON '.$this->dialect->qualify($pivotAlias, $pivot->baseColumn)
+            .' = '.$this->dialect->qualify($baseAlias, $relation->baseColumn);
+        $bindings = [];
 
         if ($pivot->isMorph()) {
             // Without this the pivot hands back every owner's rows, since one
-            // table holds them all.
-            $first .= ' AND '.$this->dialect->qualify($pivot->table, (string) $pivot->typeColumn)
-                ." = '".str_replace("'", "''", (string) $pivot->typeValue)."'";
+            // table holds them all. Bound as a parameter so MySQL backslashes
+            // in PHP class names are never mangled or interpolated.
+            $first .= ' AND '.$this->dialect->qualify($pivotAlias, (string) $pivot->typeColumn).' = ?';
+            $bindings[] = (string) $pivot->typeValue;
         }
 
-        return [
+        return [[
             $first,
-            'LEFT JOIN '.$this->dialect->quote($targetTable)
-                .' ON '.$this->dialect->qualify($targetTable, $relation->targetColumn)
-                .' = '.$this->dialect->qualify($pivot->table, $pivot->targetColumn),
-        ];
+            'LEFT JOIN '.$targetRef
+                .' ON '.$this->dialect->qualify($targetAlias, $relation->targetColumn)
+                .' = '.$this->dialect->qualify($pivotAlias, $pivot->targetColumn),
+        ], $bindings];
     }
 
     private function aggregate(Measure $measure): string
@@ -266,17 +359,6 @@ final class Compiler
         };
     }
 
-    private function column(Dimension $dimension): string
-    {
-        $model = $this->registry->model($dimension->model);
-
-        if ($model === null) {
-            throw new GrainMismatch("Dimension '{$dimension->key}' names a model that is not registered.");
-        }
-
-        return $this->dialect->qualify($model->table, $dimension->column);
-    }
-
     /** @return array{0: string, 1: list<string|int|float|bool>} */
     private function condition(Filter $filter, string $column): array
     {
@@ -287,13 +369,18 @@ final class Compiler
             // no value, and "status is not cancelled" would lose the orders
             // with no status at all.
             'is_not' => ["({$column} <> ? OR {$column} IS NULL)", [$filter->value]],
-            'contains' => [$this->dialect->contains($column), ['%'.$filter->value.'%']],
-            'starts_with' => [$this->dialect->contains($column), [$filter->value.'%']],
+            'contains' => [$this->dialect->contains($column), ['%'.$this->escapeLike((string) $filter->value).'%']],
+            'starts_with' => [$this->dialect->contains($column), [$this->escapeLike((string) $filter->value).'%']],
             'gt' => ["{$column} > ?", [$filter->value]],
             'lt' => ["{$column} < ?", [$filter->value]],
             'exists' => ["{$column} IS NOT NULL", []],
             'not_exists' => ["{$column} IS NULL", []],
         };
+    }
+
+    private function escapeLike(string $value): string
+    {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
     }
 
     /**
@@ -307,6 +394,9 @@ final class Compiler
     {
         try {
             $zone = new \DateTimeZone($timezone);
+            $moment = new \DateTimeImmutable($at ?? 'now', new \DateTimeZone('UTC'));
+
+            return $zone->getOffset($moment) / 3600;
         } catch (\Throwable) {
             /*
              * Throwable, not Exception.
@@ -318,14 +408,10 @@ final class Compiler
              * because xdebug attaches $xdebug_message to it and the class takes
              * no dynamic properties. An Error is not an Exception, so the
              * fallback was skipped and the report died on the very input this
-             * exists to survive. Anything thrown here means the zone is
-             * unusable, and the answer to an unusable zone is UTC.
+             * exists to survive. Anything thrown here means the zone or anchor
+             * timestamp is unusable, and the answer is UTC.
              */
             return 0.0;
         }
-
-        $moment = new \DateTimeImmutable($at ?? 'now', new \DateTimeZone('UTC'));
-
-        return $zone->getOffset($moment) / 3600;
     }
 }

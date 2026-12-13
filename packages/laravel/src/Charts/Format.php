@@ -51,6 +51,10 @@ final class Format
     /** Currency, without inventing precision it does not have. */
     public static function money(float|int $value, string $currency = 'USD'): string
     {
+        if (! is_finite((float) $value)) {
+            $value = 0;
+        }
+
         $symbol = match (strtoupper($currency)) {
             'USD' => '$',
             'EUR' => '€',
@@ -69,19 +73,23 @@ final class Format
     /** A signed percentage, or a dash when there is nothing to compare against. */
     public static function delta(?float $change): string
     {
-        if ($change === null) {
+        if ($change === null || ! is_finite($change)) {
             return '-';
         }
 
         $percent = $change * 100;
         $rounded = abs($percent) >= 100 ? round($percent) : round($percent * 10) / 10;
 
+        if ($rounded == 0.0) {
+            return '0%';
+        }
+
         // Rendered plainly rather than through `compact`, which pads a decimal
         // to two places: a rise of 12.3% is not "12.30%", and the extra zero on
         // a delta reads as precision the comparison does not have.
         $rendered = rtrim(rtrim(number_format($rounded, 1, '.', ','), '0'), '.');
 
-        return ($change >= 0 ? '+' : '').$rendered.'%';
+        return ($rounded > 0 ? '+' : '').$rendered.'%';
     }
 
     /**
@@ -99,7 +107,7 @@ final class Format
 
         try {
             $moment = new \DateTimeImmutable($at);
-        } catch (\Exception) {
+        } catch (\Throwable) {
             return $at;
         }
 

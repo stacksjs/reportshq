@@ -24,6 +24,10 @@ final class Dimension
         public readonly string $column,
         public readonly string $type = 'string',
     ) {
+        if (trim($key) === '' || trim($model) === '' || trim($column) === '') {
+            throw new \InvalidArgumentException('A dimension requires a non-empty key, model, and column.');
+        }
+
         if (! in_array($type, self::TYPES, true)) {
             throw new \InvalidArgumentException(
                 "Unknown dimension type '{$type}'. Known: ".implode(', ', self::TYPES).'.'

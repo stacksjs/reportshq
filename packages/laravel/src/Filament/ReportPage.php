@@ -26,7 +26,9 @@ class ReportPage extends Page
 
     public static function getSlug(?Panel $panel = null): string
     {
-        return config('reportshq.filament.slug', 'reportshq').'/{slug}';
+        $base = trim((string) config('reportshq.filament.slug', 'reportshq'), '/');
+
+        return ($base === '' ? 'reportshq' : $base).'/{slug}';
     }
 
     /**
@@ -58,9 +60,12 @@ class ReportPage extends Page
      */
     public ?string $reportSlug = null;
 
+    private ?Report $cachedReport = null;
+
     public function mount(string $slug): void
     {
         $this->reportSlug = $slug;
+        $this->cachedReport = null;
     }
 
     public function getTitle(): string
@@ -80,12 +85,16 @@ class ReportPage extends Page
 
     private function report(): Report
     {
+        if ($this->cachedReport !== null && $this->cachedReport->slug === $this->reportSlug) {
+            return $this->cachedReport;
+        }
+
         $report = Report::query()->where('slug', $this->reportSlug)->first();
 
         if ($report === null) {
             throw new NotFoundHttpException("No report called '{$this->reportSlug}'.");
         }
 
-        return $report;
+        return $this->cachedReport = $report;
     }
 }

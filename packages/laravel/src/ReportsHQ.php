@@ -65,19 +65,27 @@ final class ReportsHQ
      */
     public function observe(string $model, string $as, array $events = ['created']): void
     {
-        if (! method_exists($model, 'observe') && ! class_exists(Model::class)) {
+        if (! $this->config->enabled() || ! class_exists($model)) {
             return;
         }
 
         foreach ($events as $action) {
+            if (! is_callable([$model, $action])) {
+                continue;
+            }
+
             $name = "{$as}:{$action}";
 
             // Eloquent's static event registration, used rather than an
             // observer class so an application does not need a file per model.
             $model::{$action}(function ($instance) use ($name): void {
-                $this->handle($name, is_object($instance) && method_exists($instance, 'toArray')
-                    ? $instance->toArray()
-                    : (array) $instance);
+                try {
+                    $this->handle($name, is_object($instance) && method_exists($instance, 'toArray')
+                        ? $instance->toArray()
+                        : (array) $instance);
+                } catch (\Throwable) {
+                    // Never break a host model lifecycle hook for analytics.
+                }
             });
         }
     }

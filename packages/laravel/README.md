@@ -14,7 +14,7 @@ Two independent halves, and an application may use either, both or neither.
 composer require reportshq/laravel
 ```
 
-For reports, nothing else is required — see [Reports](#reports) below, which run entirely inside your application.
+For reports, nothing else is required. See [Reports](#reports) below, which run entirely inside your application.
 
 For events, both variables are needed:
 
@@ -74,13 +74,13 @@ Then pick a surface. All three are off until asked for:
 | Standalone pages | `REPORTSHQ_ROUTES=true`, and set `routes.middleware` to your own authorisation |
 | Query engine only | resolve `ReportsHQ\Laravel\Reports\Runner` and use it directly |
 
-The routes stay off by default because a package that mounts pages unasked publishes something you find out about from a security review. When you do switch them on, `routes.middleware` is where you say who may read a total of everybody's orders — the package cannot know, so it does not guess.
+The routes stay off by default because a package that mounts pages unasked publishes something you find out about from a security review. When you do switch them on, `routes.middleware` is where you say who may read a total of everybody's orders: the package cannot know, so it does not guess.
 
 `REPORTSHQ_LICENSE` is checked offline and never sent anywhere. It gates nothing: an unlicensed application reports on its own data exactly as a licensed one does, and the pages say they are unlicensed. A reporting tool that blanks a dashboard over a billing state is one nobody can rely on for the dashboard.
 
 ## What gets sent
 
-Only the events in [the taxonomy](https://github.com/stacksjs/reportshq/blob/main/docs/events.md). An application fires dozens of events that mean nothing to a reporting taxonomy, and forwarding them under invented names would fill your project with vocabulary no report template can read, so anything unmapped is ignored.
+Only the events defined in `Mapper::MAPPINGS` and verified by `docs/fixtures/sdk-events.json` in the main repository. An application fires dozens of events that mean nothing to a reporting taxonomy, and forwarding them under invented names would fill your project with vocabulary no report template can read, so anything unmapped is ignored.
 
 | Your app fires | ReportsHQ receives |
 |---|---|
@@ -111,7 +111,7 @@ return [
 ];
 ```
 
-**With no key set, the package registers nothing**: no listeners, no terminating callback, no requests. The same code runs in tests and on a laptop without sending anything or complaining about it.
+**With no key or endpoint set, the event half registers nothing**: no listeners, no terminating callback, no outbound requests. The reports half (`Registry`, `Runner`, `License`, migrations, views, and any enabled routes) stays available and runs strictly against your own database.
 
 ## Delivery happens after the response
 
@@ -145,17 +145,23 @@ app(ReportsHQ::class)->track([
 ]);
 ```
 
-## Both SDKs produce the same payloads
+## Shared event fixture
 
-`docs/fixtures/sdk-events.json` in the main repository states, for each logical event, the one taxonomy payload every SDK must produce. This package asserts it from PHP and the Stacks package asserts it from TypeScript. Without it the two drift, and the drift is invisible until somebody compares a Laravel app's reports with a Stacks app's.
+`docs/fixtures/sdk-events.json` in the main repository states, for each logical event, the canonical taxonomy payload this event forwarder produces. `packages/laravel/tests/run.php` replays every case against `Mapper::map()` so the contract cannot drift.
 
 ## Tests
 
 ```bash
-php packages/laravel/tests/run.php
+composer test
 ```
 
-A plain runner rather than phpunit, and deliberately: the mapper, sampler, config and transport are plain PHP with no Illuminate dependency, which is what lets them be tested without booting an application. Running them needs `php` and nothing else - no composer install, no vendor directory, no network. The service provider's listener registration genuinely needs a booted application and is not covered here.
+Or run the six plain PHP suites directly (`run`, `compiler`, `layout`, `license`, `semantic`, `filament`):
+
+```bash
+for suite in run compiler layout license semantic filament; do php packages/laravel/tests/$suite.php; done
+```
+
+A plain runner rather than phpunit, and deliberately: the mapper, sampler, config, compiler, layout, license, semantic registry and transport are plain PHP with no Illuminate dependency, which is what lets them be tested without booting an application. Running them needs `php` and nothing else - no composer install, no vendor directory, no network. The service provider's listener registration genuinely needs a booted application and is not covered here.
 
 ## License
 

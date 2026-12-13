@@ -28,6 +28,8 @@ final class Transport
     /** @var array<int, array<string, mixed>> */
     private array $buffer = [];
 
+    private int $head = 0;
+
     private bool $stopped = false;
 
     /** @var array{queued: int, sent: int, dropped: int, failed: int} */
@@ -64,10 +66,10 @@ final class Transport
             return;
         }
 
-        if (count($this->buffer) >= $this->config->maxBufferSize) {
-            // The oldest goes, not the newest. If delivery has been failing,
-            // the recent events are the ones describing what is happening now.
-            array_shift($this->buffer);
+        if ($this->pending() >= $this->config->maxBufferSize) {
+            // The oldest goes, not the newest, in O(1) via head cursor.
+            unset($this->buffer[$this->head]);
+            $this->head++;
             $this->stats['dropped']++;
         }
 
@@ -88,23 +90,48 @@ final class Transport
      */
     public function flush(): int
     {
-        if ($this->buffer === []) {
+        $batch = $this->take();
+
+        if ($batch === []) {
             return 0;
         }
 
-        // Taken before the first attempt, so an event arriving mid-flush
-        // belongs to the next batch rather than being sent twice.
-        $batch = $this->buffer;
-        $this->buffer = [];
+        return $this->deliverBatch($batch);
+    }
+
+    /**
+     * Deliver an already-sampled batch of events without re-sampling.
+     *
+     * Used by the queued job `SendEvents` so events that already passed
+     * `Sampler::keep()` on the web request are not sampled a second time.
+     *
+     * @param  array<int, array<string, mixed>>  $events
+     */
+    public function deliverBatch(array $events): int
+    {
+        if ($events === [] || ! $this->config->enabled()) {
+            return 0;
+        }
 
         $delivered = 0;
+        $authRejected = false;
 
-        foreach (array_chunk($batch, $this->config->batchSize) as $chunk) {
-            if ($this->deliver($chunk)) {
+        foreach (array_chunk(array_values($events), $this->config->batchSize) as $chunk) {
+            if ($authRejected) {
+                $this->stats['failed'] += count($chunk);
+
+                continue;
+            }
+
+            $status = $this->deliver($chunk);
+            if ($status >= 200 && $status < 300) {
                 $this->stats['sent'] += count($chunk);
                 $delivered += count($chunk);
             } else {
                 $this->stats['failed'] += count($chunk);
+                if ($status === 401 || $status === 403) {
+                    $authRejected = true;
+                }
             }
         }
 
@@ -112,9 +139,10 @@ final class Transport
     }
 
     /** @param array<int, array<string, mixed>> $chunk */
-    private function deliver(array $chunk): bool
+    private function deliver(array $chunk): int
     {
         $body = ['events' => $chunk];
+        $lastStatus = 0;
 
         for ($attempt = 1; $attempt <= $this->config->maxRetries; $attempt++) {
             $status = 0;
@@ -124,31 +152,44 @@ final class Transport
             } catch (\Throwable $error) {
                 // Never rethrown. A failure to deliver analytics is not the
                 // host application's problem to handle.
-                ($this->config->onError)($error->getMessage());
+                $this->reportError($error->getMessage());
                 $status = 0;
             }
 
+            $lastStatus = $status;
+
             if ($status >= 200 && $status < 300) {
-                return true;
+                return $status;
             }
 
             // 4xx means this batch is wrong and will be wrong every time: a bad
             // key, or events the server refuses. Retrying is a slower way to
             // fail. 429 is the exception, since it means later, not no.
             if ($status >= 400 && $status < 500 && $status !== 429) {
-                ($this->config->onError)("ReportsHQ refused a batch: {$status}");
+                $this->reportError("ReportsHQ refused a batch: {$status}");
 
-                return false;
+                return $status;
             }
 
-            if ($attempt < $this->config->maxRetries) {
-                usleep($this->config->retryBaseMs * 1000 * (2 ** ($attempt - 1)));
+            if ($attempt < $this->config->maxRetries && $this->config->retryBaseMs > 0) {
+                $baseUs = min(5_000_000, $this->config->retryBaseMs * 1000 * (2 ** ($attempt - 1)));
+                $jitterUs = (int) ($baseUs * (mt_rand(0, 20) / 100));
+                usleep(min(5_000_000, $baseUs + $jitterUs));
             }
         }
 
-        ($this->config->onError)('ReportsHQ did not accept a batch after '.$this->config->maxRetries.' attempts');
+        $this->reportError('ReportsHQ did not accept a batch after '.$this->config->maxRetries.' attempts');
 
-        return false;
+        return $lastStatus;
+    }
+
+    private function reportError(string $message): void
+    {
+        try {
+            ($this->config->onError)($message);
+        } catch (\Throwable) {
+            // Never let an error handler crash the host application.
+        }
     }
 
     /** Events waiting to be sent. */
@@ -160,8 +201,9 @@ final class Transport
     /** The buffered events, for the queued job to carry. */
     public function take(): array
     {
-        $batch = $this->buffer;
+        $batch = array_values($this->buffer);
         $this->buffer = [];
+        $this->head = 0;
 
         return $batch;
     }

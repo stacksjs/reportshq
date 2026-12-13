@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ReportsHQ\Laravel\Reports;
 
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use ReportsHQ\Laravel\Semantic\Registry;
 
@@ -23,6 +25,8 @@ use ReportsHQ\Laravel\Semantic\Registry;
  */
 final class Builder
 {
+    private const RESERVED_SLUGS = ['shared', 'schema'];
+
     public function __construct(private readonly Registry $registry) {}
 
     /**
@@ -30,12 +34,24 @@ final class Builder
      */
     public function create(string $name, ?string $ownerId = null, string $timezone = 'UTC'): Report
     {
-        return Report::create([
-            'name' => $name === '' ? 'Untitled report' : $name,
-            'slug' => $this->slug($name),
-            'owner_id' => $ownerId,
-            'timezone' => $timezone,
-        ]);
+        $title = $name === '' ? 'Untitled report' : $name;
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            try {
+                return Report::create([
+                    'name' => $title,
+                    'slug' => $this->slug($title, $attempt > 0 ? $attempt + 1 : 0),
+                    'owner_id' => $ownerId,
+                    'timezone' => $timezone,
+                ]);
+            } catch (QueryException $error) {
+                if ($attempt === 2) {
+                    throw $error;
+                }
+            }
+        }
+
+        throw new \RuntimeException('Unable to allocate a unique slug for report.');
     }
 
     /**
@@ -82,26 +98,48 @@ final class Builder
      */
     public function saveLayout(Report $report, array $layout, int|string|null $moved = null): array
     {
-        $known = $report->blocks()->pluck('id')->map(static fn ($id): string => (string) $id)->all();
-
-        // Only blocks of this report, and only ones that exist. A layout naming
-        // somebody else's block is a request to move it, and the id came from
-        // the browser.
-        $layout = array_values(array_filter(
-            $layout,
-            static fn (array $block): bool => in_array((string) ($block['id'] ?? ''), $known, true),
-        ));
-
-        $packed = Layout::pack($layout, $moved);
-
-        foreach ($packed as $block) {
-            Block::query()->whereKey($block['id'])->where('report_id', $report->id)->update([
-                'x' => $block['x'],
-                'y' => $block['y'],
-                'w' => $block['w'],
-                'h' => $block['h'],
-            ]);
+        $existing = [];
+        foreach ($report->blocks()->get() as $block) {
+            $existing[(string) $block->id] = [
+                'id' => $block->id,
+                'x' => (int) $block->x,
+                'y' => (int) $block->y,
+                'w' => (int) $block->w,
+                'h' => (int) $block->h,
+            ];
         }
+
+        // Only blocks of this report, deduplicated (last entry wins), and merged
+        // with any omitted owned blocks so partial payloads cannot create overlaps.
+        foreach ($layout as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $id = (string) ($item['id'] ?? '');
+            if (! isset($existing[$id])) {
+                continue;
+            }
+            $existing[$id] = [
+                'id' => $existing[$id]['id'],
+                'x' => (int) ($item['x'] ?? $existing[$id]['x']),
+                'y' => (int) ($item['y'] ?? $existing[$id]['y']),
+                'w' => (int) ($item['w'] ?? $existing[$id]['w']),
+                'h' => (int) ($item['h'] ?? $existing[$id]['h']),
+            ];
+        }
+
+        $packed = Layout::pack(array_values($existing), $moved);
+
+        DB::transaction(static function () use ($packed, $report): void {
+            foreach ($packed as $block) {
+                Block::query()->whereKey($block['id'])->where('report_id', $report->id)->update([
+                    'x' => $block['x'],
+                    'y' => $block['y'],
+                    'w' => $block['w'],
+                    'h' => $block['h'],
+                ]);
+            }
+        });
 
         return $packed;
     }
@@ -134,12 +172,14 @@ final class Builder
      */
     public function removeBlock(Block $block): void
     {
-        $report = $block->report;
-        $block->delete();
+        DB::transaction(function () use ($block): void {
+            $report = $block->report;
+            $block->delete();
 
-        if ($report !== null) {
-            $this->saveLayout($report, $this->rectangles($report));
-        }
+            if ($report !== null) {
+                $this->saveLayout($report, $this->rectangles($report));
+            }
+        });
     }
 
     /**
@@ -151,17 +191,21 @@ final class Builder
      */
     public function publish(Report $report, ?string $ownerId = null): Revision
     {
-        $revision = Revision::create([
-            'report_id' => $report->id,
-            'reason' => 'publish',
-            'owner_id' => $ownerId,
-            'snapshot' => ['blocks' => $report->blocks->map->toSnapshot()->all()],
-            'created_at' => now(),
-        ]);
+        return DB::transaction(static function () use ($report, $ownerId): Revision {
+            $blocks = $report->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all();
 
-        $report->forceFill(['status' => 'published', 'published_at' => now()])->save();
+            $revision = Revision::create([
+                'report_id' => $report->id,
+                'reason' => 'publish',
+                'owner_id' => $ownerId,
+                'snapshot' => ['blocks' => $blocks],
+                'created_at' => now(),
+            ]);
 
-        return $revision;
+            $report->forceFill(['status' => 'published', 'published_at' => now()])->save();
+
+            return $revision;
+        });
     }
 
     /**
@@ -243,13 +287,17 @@ final class Builder
     }
 
     /** A slug nobody else is using, since it is how a report is addressed. */
-    private function slug(string $name): string
+    private function slug(string $name, int $salt = 0): string
     {
         $base = Str::slug($name) ?: 'report';
-        $slug = $base;
-        $suffix = 2;
+        $slug = in_array($base, self::RESERVED_SLUGS, true) ? "{$base}-report" : $base;
+        $suffix = max(2, $salt + 2);
 
-        while (Report::withTrashed()->where('slug', $slug)->exists()) {
+        if ($salt > 0) {
+            $slug = "{$base}-".bin2hex(random_bytes(2));
+        }
+
+        while (in_array($slug, self::RESERVED_SLUGS, true) || Report::withTrashed()->where('slug', $slug)->exists()) {
             $slug = "{$base}-{$suffix}";
             $suffix++;
         }

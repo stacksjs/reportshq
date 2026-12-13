@@ -191,7 +191,7 @@ final class Registry
      *
      * And not "any measure doing the same arithmetic that reaches the target"
      * either, which is what this did first. Matching on the aggregate alone
-     * makes every `sum` in the schema a candidate, and against EasyOTC's real
+     * makes every `sum` in the schema a candidate, and on real e-commerce
      * models the advice that came out was to total a category's sort order
      * instead of its revenue. Confidently unrelated, which is worse than no
      * suggestion: somebody following it gets a number.

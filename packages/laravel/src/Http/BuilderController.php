@@ -8,6 +8,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use ReportsHQ\Laravel\Reports\Block;
 use ReportsHQ\Laravel\Reports\Builder;
 use ReportsHQ\Laravel\Reports\Report;
 use ReportsHQ\Laravel\Reports\Runner;
@@ -36,7 +38,7 @@ final class BuilderController
         // seeing what a reader sees while arranging would make every change
         // invisible until publish.
         $blocks = $runner->report(
-            $report->blocks->map->toSnapshot()->all(),
+            $report->blocks()->get()->map(static fn (Block $block): array => $block->toSnapshot())->all(),
             $report->timezone,
         );
 
@@ -47,19 +49,39 @@ final class BuilderController
         ]);
     }
 
-    public function store(Request $request, Builder $builder): RedirectResponse
+    public function store(Request $request, Builder $builder): JsonResponse|RedirectResponse
     {
+        $rawName = $request->input('name', 'Untitled report');
+        $name = is_string($rawName) ? trim($rawName) : 'Untitled report';
+
         $report = $builder->create(
-            (string) $request->input('name', 'Untitled report'),
+            $name === '' ? 'Untitled report' : $name,
             $request->user()?->getAuthIdentifier() === null ? null : (string) $request->user()->getAuthIdentifier(),
         );
+
+        if ($request->expectsJson() || ! Route::has('reportshq.edit')) {
+            return response()->json([
+                'report' => [
+                    'id' => $report->id,
+                    'name' => $report->name,
+                    'slug' => $report->slug,
+                    'status' => $report->status,
+                    'timezone' => $report->timezone,
+                ],
+            ], 201);
+        }
 
         return redirect()->route('reportshq.edit', $report->slug);
     }
 
     public function addBlock(Request $request, Builder $builder, string $slug): JsonResponse
     {
-        $block = $builder->addBlock($this->find($slug), (string) $request->input('kind', 'big_number'));
+        $kind = $request->input('kind', 'big_number');
+        if (! is_string($kind) || ! in_array($kind, Block::KINDS, true)) {
+            return response()->json(['message' => 'Unknown block kind.'], 422);
+        }
+
+        $block = $builder->addBlock($this->find($slug), $kind);
 
         return response()->json(['block' => $block->toSnapshot()], 201);
     }
@@ -98,11 +120,18 @@ final class BuilderController
             throw new NotFoundHttpException('No such block on this report.');
         }
 
-        $builder->saveBlock($block, [
-            'title' => $request->input('title'),
-            'body' => $request->input('body'),
-            'query' => $request->input('query'),
-        ]);
+        $changes = [];
+        foreach (['title', 'body', 'query', 'kind'] as $field) {
+            if ($request->has($field)) {
+                $changes[$field] = $request->input($field);
+            }
+        }
+
+        if (array_key_exists('kind', $changes) && (! is_string($changes['kind']) || ! in_array($changes['kind'], Block::KINDS, true))) {
+            return response()->json(['message' => 'Unknown block kind.'], 422);
+        }
+
+        $builder->saveBlock($block, $changes);
 
         return response()->json(['block' => $block->fresh()?->toSnapshot()]);
     }

@@ -43,6 +43,10 @@ final class Measure
         public readonly ?string $column = null,
         public readonly bool $provisional = false,
     ) {
+        if (trim($key) === '' || trim($model) === '') {
+            throw new \InvalidArgumentException('A measure requires a non-empty key and model.');
+        }
+
         if (! in_array($aggregate, self::AGGREGATES, true)) {
             throw new \InvalidArgumentException(
                 "Unknown aggregate '{$aggregate}'. Known: ".implode(', ', self::AGGREGATES).'.'
@@ -53,7 +57,7 @@ final class Measure
         // because counting rows needs no value from them. Everything else
         // reading a column it was never given would produce a query that runs
         // and answers the wrong question.
-        if ($aggregate !== 'count' && $column === null) {
+        if ($aggregate !== 'count' && ($column === null || trim($column) === '')) {
             throw new \InvalidArgumentException("Measure '{$key}' uses {$aggregate} and needs a column.");
         }
     }

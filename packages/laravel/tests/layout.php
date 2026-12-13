@@ -130,10 +130,27 @@ $run->test('two blocks never share a cell', function (Runner $run): void {
 $run->test('the moved block keeps where it was dropped', function (Runner $run): void {
     // The whole feel of a drag rests on this: everything else gives way, so it
     // is moving a thing rather than negotiating with one.
+    $packed = positions(Layout::pack([block('a', 0, 0), block('b', 0, 1)], moved: 'b'));
+
+    $run->same([0, 1], $packed['b'], 'b stayed at its dropped row instead of teleporting to 0');
+    $run->same([0, 4], $packed['a'], 'a gave way below b');
+});
+
+$run->test('dragging a block below another keeps it below instead of teleporting to row 0', function (Runner $run): void {
     $packed = positions(Layout::pack([block('a', 0, 0), block('b', 0, 3)], moved: 'b'));
 
-    $run->same([0, 0], $packed['b'], 'b landed where it was dropped');
-    $run->assert($packed['a'][1] >= 3, 'a gave way, ended at row '.$packed['a'][1]);
+    $run->same([0, 0], $packed['a'], 'a stays at top');
+    $run->same([0, 3], $packed['b'], 'b keeps row 3');
+});
+
+$run->test('extreme y and h coordinates are clamped without hanging', function (Runner $run): void {
+    $packed = Layout::pack([
+        block('a', 0, 0, 6, 3),
+        block('huge', 0, 1_000_000_000, 6, 999),
+    ]);
+
+    $run->assert($packed[1]['h'] <= Layout::MAX_H, 'height clamped to MAX_H');
+    $run->assert($packed[1]['y'] <= Layout::MAX_Y, 'y bounded');
 });
 
 $run->test('blocks side by side are left alone', function (Runner $run): void {

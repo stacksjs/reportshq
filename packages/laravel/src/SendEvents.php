@@ -42,11 +42,6 @@ final class SendEvents implements ShouldQueue
         }
 
         $transport = new Transport($config);
-
-        foreach ($this->events as $event) {
-            $transport->track($event);
-        }
-
-        $transport->flush();
+        $transport->deliverBatch($this->events);
     }
 }

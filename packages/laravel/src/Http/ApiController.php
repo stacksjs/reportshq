@@ -6,11 +6,11 @@ namespace ReportsHQ\Laravel\Http;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use ReportsHQ\Laravel\Reports\Builder;
 use ReportsHQ\Laravel\Reports\Report;
 use ReportsHQ\Laravel\Reports\Runner;
 use ReportsHQ\Laravel\Reports\Share;
-use ReportsHQ\Laravel\Semantic\Registry;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -42,13 +42,16 @@ final class ApiController
     {
         $report = $this->find($slug);
 
+        $from = $request->query('from');
+        $to = $request->query('to');
+
         return response()->json([
             'report' => $this->summary($report),
             'blocks' => $runner->report(
                 $report->publishedBlocks(),
                 $report->timezone,
-                $request->query('from') === null ? null : (string) $request->query('from'),
-                $request->query('to') === null ? null : (string) $request->query('to'),
+                is_string($from) ? $from : null,
+                is_string($to) ? $to : null,
             ),
         ]);
     }
@@ -93,22 +96,42 @@ final class ApiController
     {
         $report = $this->find($slug);
 
+        if ($report->publishedRevisionBlocks() === null) {
+            return response()->json(['message' => 'Publish this report before creating a share link.'], 422);
+        }
+
         $expires = $request->input('expires_in_days');
+        $expiresAt = null;
+        if ($expires !== null && $expires !== '') {
+            if (! is_numeric($expires) || (int) $expires < 1 || (int) $expires > 3650) {
+                return response()->json(['message' => 'expires_in_days must be between 1 and 3650.'], 422);
+            }
+            $expiresAt = now()->addDays((int) $expires);
+        }
+
+        $rawLabel = $request->input('label');
+        $label = is_string($rawLabel) ? mb_substr(trim($rawLabel), 0, 255) : null;
+        if ($label === '') {
+            $label = null;
+        }
 
         $share = Share::create([
             'report_id' => $report->id,
             'token' => Share::newToken(),
-            'label' => $request->input('label'),
+            'label' => $label,
             'created_by' => $request->user()?->getAuthIdentifier() === null
                 ? null
                 : (string) $request->user()->getAuthIdentifier(),
-            'expires_at' => $expires === null ? null : now()->addDays((int) $expires),
+            'expires_at' => $expiresAt,
         ]);
 
         // The token is returned exactly once, here, because this is the moment
         // the link is copied. Afterwards the list shows only its shape.
         return response()->json([
-            'share' => $this->shareSummary($share) + ['url' => route('reportshq.shared', $share->token)],
+            'share' => $this->shareSummary($share) + [
+                'token' => $share->token,
+                'url' => Route::has('reportshq.shared') ? route('reportshq.shared', $share->token) : null,
+            ],
         ], 201);
     }
 
