@@ -3,7 +3,7 @@ import { defineProps, withDefaults } from 'stx'
 import {
   DEFAULT_BOX,
   areaPath,
-  compact,
+  formatValue,
   linePath,
   longDate,
   plotArea,
@@ -20,58 +20,65 @@ import {
  * JavaScript, and the app should paint a report before it hydrates; the client
  * only adds the crosshair.
  */
-/**
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
- */
 interface LineChartProps {
   result: any
   title?: string
   /** `area` fills under the line. One series only: stacked fills lie about totals. */
   variant?: 'line' | 'area'
   height?: number
+  unit?: 'number' | 'currency'
+  currency?: string
 }
 
-// The default is a const so the fallback below can reuse it. stx types
-// withDefaults as returning the props unchanged, so the prop still reads as
-// possibly undefined (stacksjs/stx#2208); `??` narrows it in plain JavaScript,
-// which the component-library build needs (it rejects an `as` cast here).
-const DEFAULT_HEIGHT = 260
-const { result, title, variant, height } = withDefaults(
+// Numeric literal default avoids STX web-component compiler zero-initialization & TDZ issues.
+const { result, title, variant, height, unit, currency } = withDefaults(
   defineProps<LineChartProps>(),
-  { variant: 'line', height: DEFAULT_HEIGHT },
+  { variant: 'line', height: 260, unit: 'number', currency: 'USD' },
 )
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
-const box = { ...DEFAULT_BOX, height: height ?? DEFAULT_HEIGHT }
+const effectiveHeight = Number(height) > 0 ? Number(height) : 260
+const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
+const box = { ...DEFAULT_BOX, height: effectiveHeight }
 const plot = plotArea(safeResult, box)
-const gridlines = ticks(safeResult, plot)
+const gridlines = ticks(safeResult, plot, 4, fmt)
+const showZeroLine = plot.yMin < 0 && plot.yMax > 0
+const zeroY = plot.y(0)
 const xLabels = timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain))
-const empty = safeResult.series.length === 0 || safeResult.series.every((series: any) => !Array.isArray(series.points) || series.points.every((point: any) => point.value === 0))
+const empty = safeResult.series.length === 0 || safeResult.series.every(
+  (series: any) => !Array.isArray(series?.points) || series.points.every(
+    (point: any) => typeof point?.value !== 'number' || !Number.isFinite(point.value) || point.value === 0,
+  ),
+)
 
-const series = safeResult.series.map((entry: any, index: number) => ({
-  key: entry.key,
-  color: seriesColor(index, entry.key),
-  line: linePath(entry, plot),
-  // Only a single series gets a fill. Two overlapping translucent areas read as
-  // a third colour that means nothing.
-  fill: variant === 'area' && safeResult.series.length === 1 ? areaPath(entry, plot) : '',
-  total: compact(entry.total),
-  singlePoint: Array.isArray(entry.points) && entry.points.length === 1,
-  points: (Array.isArray(entry.points) ? entry.points : []).map((point: any, i: number) => ({
-    cx: plot.x(i),
-    cy: plot.y(point.value),
-    value: compact(point.value),
-    label: longDate(point.t, safeResult.grain),
-  })),
-}))
+const series = safeResult.series.map((entry: any, index: number) => {
+  const rawPoints = Array.isArray(entry?.points) ? entry.points : []
+  const finitePoints: Array<{ cx: number, cy: number, value: string, label: string, first: boolean }> = []
+  for (let i = 0; i < rawPoints.length; i++) {
+    const point = rawPoints[i]
+    if (point === null || point === undefined || typeof point.value !== 'number' || !Number.isFinite(point.value))
+      continue
+    finitePoints.push({
+      cx: plot.x(i),
+      cy: plot.y(point.value),
+      value: fmt(point.value),
+      label: longDate(point.t, safeResult.grain),
+      first: index === 0 && finitePoints.length === 0,
+    })
+  }
+  return {
+    key: entry.key,
+    color: seriesColor(index, entry.key),
+    line: linePath(entry, plot),
+    // Only a single series gets a fill. Two overlapping translucent areas read as
+    // a third colour that means nothing.
+    fill: variant === 'area' && safeResult.series.length === 1 ? areaPath(entry, plot) : '',
+    total: fmt(Number(entry.total ?? 0)),
+    singlePoint: finitePoints.length === 1,
+    points: finitePoints,
+  }
+})
 
 const legend = series.map((entry: any) => ({ key: entry.key, color: entry.color, value: entry.total }))
 const emptyMessage = 'No data in this range'
@@ -89,7 +96,9 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 16h14M4 13l4-4 3 2.5L16 6" />
+        </svg>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -115,6 +124,10 @@ const emptyMessage = 'No data in this range'
         >{{ tick.label }}</text>
       @endforeach
 
+      @if (showZeroLine)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
+      @endif
+
       @foreach (xLabels as label)
         <text x="{{ label.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ label.label }}</text>
       @endforeach
@@ -125,24 +138,25 @@ const emptyMessage = 'No data in this range'
         @endif
         {{-- 2px, round joins: thin enough to read as data, thick enough to
              follow across a gridline. --}}
-        <path
-          d="{{ entry.line }}"
-          fill="none"
-          stroke="{{ entry.color }}"
-          stroke-width="2"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
+        @if (entry.line)
+          <path
+            d="{{ entry.line }}"
+            fill="none"
+            stroke="{{ entry.color }}"
+            stroke-width="2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+        @endif
       @endforeach
 
-      {{-- Hover targets, one per point per series. Invisible until hovered, and
-           larger than the dot they reveal so they are actually hittable. --}}
+      {{-- Hover targets, one per finite point per series. --}}
       @foreach (series as entry)
         @foreach (entry.points as point)
           <circle
             cx="{{ point.cx }}" cy="{{ point.cy }}" r="9"
             fill="transparent"
-            tabindex="0"
+            tabindex="{{ point.first ? 0 : -1 }}"
             role="img"
             aria-label="{{ entry.key }} {{ point.label }}: {{ point.value }}"
             class="chart-hit"

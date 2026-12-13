@@ -130,6 +130,11 @@ export function money(value: number, currency = 'USD'): string {
   }
 }
 
+/** Format a chart value as either a compact number or currency. */
+export function formatValue(value: number, unit: 'number' | 'currency' = 'number', currency = 'USD'): string {
+  return unit === 'currency' ? money(value, currency) : compact(value)
+}
+
 /** A percentage change, signed, or a dash when there is nothing to compare to. */
 export function delta(change: number | null): string {
   if (change === null || !Number.isFinite(change))
@@ -146,7 +151,7 @@ export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX): PlotArea
   const innerWidth = box.width - box.left - box.right
   const innerHeight = box.height - box.top - box.bottom
   const list = Array.isArray(result?.series) ? result.series : []
-  const points = list[0]?.points?.length ?? 0
+  const points = list.reduce((max, s) => Math.max(max, Array.isArray(s?.points) ? s.points.length : 0), 0)
 
   let minVal = 0
   let maxVal = 0
@@ -165,9 +170,12 @@ export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX): PlotArea
   const yMin = minVal < 0 ? -niceCeiling(Math.abs(minVal)) : 0
   const yMax = maxVal > 0 ? niceCeiling(maxVal) : (yMin < 0 ? 0 : 1)
 
-  const x = scaleLinear()
+  const linearX = scaleLinear()
     .domain([0, Math.max(1, points - 1)])
     .range([box.left, box.left + innerWidth])
+  const x = points === 1
+    ? () => box.left + innerWidth / 2
+    : (value: number) => linearX(value)
 
   const y = scaleLinear()
     .domain([yMin, yMax])
@@ -189,12 +197,17 @@ export function niceCeiling(value: number): number {
 }
 
 /** Four gridlines and their labels, spanning yMin to yMax. */
-export function ticks(_result: EngineResult, plot: PlotArea, count = 4): Array<{ value: number, y: number, label: string }> {
+export function ticks(
+  _result: EngineResult,
+  plot: PlotArea,
+  count = 4,
+  formatter: (value: number) => string = compact,
+): Array<{ value: number, y: number, label: string }> {
   const step = (plot.yMax - plot.yMin) / count
 
   return Array.from({ length: count + 1 }, (_, i) => {
     const value = plot.yMin + step * i
-    return { value, y: plot.y(value), label: compact(value) }
+    return { value, y: plot.y(value), label: formatter(value) }
   })
 }
 
@@ -211,7 +224,11 @@ export function timeLabels(
   centered = false,
 ): Array<{ x: number, label: string }> {
   const list = Array.isArray(result?.series) ? result.series : []
-  const points = Array.isArray(list[0]?.points) ? list[0]!.points : []
+  let points: Point[] = []
+  for (const s of list) {
+    if (Array.isArray(s?.points) && s.points.length > points.length)
+      points = s.points
+  }
   if (points.length === 0)
     return []
 
@@ -262,23 +279,31 @@ export function longDate(iso: string, grain?: string): string {
 
 /** The `d` for a series line. Monotone so it never overshoots into nonsense. */
 export function linePath(series: Series, plot: PlotArea): string {
+  const pts = Array.isArray(series?.points) ? series.points : []
   const generator = line()
+    .defined((point: Point) => point !== null && point !== undefined && typeof point.value === 'number' && Number.isFinite(point.value))
     .x((_: Point, index: number) => plot.x(index))
     .y((point: Point) => plot.y(point.value))
     .curve(curveMonotoneX)
 
-  return String(generator(series.points) ?? '')
+  return String(generator(pts) ?? '')
 }
 
-/** The `d` for a filled area under a series. */
+/** The `d` for a filled area under a series, anchored to the y = 0 baseline. */
 export function areaPath(series: Series, plot: PlotArea): string {
+  const pts = Array.isArray(series?.points) ? series.points : []
+  const finiteCount = pts.filter(p => p !== null && p !== undefined && typeof p.value === 'number' && Number.isFinite(p.value)).length
+  if (finiteCount < 2)
+    return ''
+  const baseline = plot.y(0)
   const generator = area()
+    .defined((point: Point) => point !== null && point !== undefined && typeof point.value === 'number' && Number.isFinite(point.value))
     .x((_: Point, index: number) => plot.x(index))
-    .y0(plot.box.top + plot.innerHeight)
+    .y0(baseline)
     .y1((point: Point) => plot.y(point.value))
     .curve(curveMonotoneX)
 
-  return String(generator(series.points) ?? '')
+  return String(generator(pts) ?? '')
 }
 
 export interface BarRect {
@@ -305,7 +330,8 @@ export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): Bar
 
   const count = series.points.length
   const slot = plot.innerWidth / Math.max(1, count)
-  const width = Math.max(1, slot - 2)
+  const pad = slot > 4 ? 2 : 0
+  const width = Math.max(0.5, slot - pad)
   const baseline = plot.y(0)
 
   return series.points.map((point, index) => {
@@ -314,7 +340,7 @@ export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): Bar
     const top = Math.min(py, baseline)
     const rawHeight = Math.abs(baseline - py)
     return {
-      x: plot.box.left + index * slot + 1,
+      x: plot.box.left + index * slot + pad / 2,
       y: top,
       width,
       // Never negative, and never zero-height for a non-zero value: a bar that
@@ -329,6 +355,13 @@ export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): Bar
 export interface GroupedBarRect extends BarRect {
   seriesKey: string
   color: string
+}
+
+function truncateAxisLabel(text: string, maxChars: number): string {
+  const clean = String(text ?? '')
+  if (clean.length <= maxChars)
+    return clean
+  return `${clean.slice(0, Math.max(1, maxChars - 1))}…`
 }
 
 /**
@@ -349,7 +382,8 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
 
   if (isCategorical) {
     const slot = plot.innerWidth / Math.max(1, list.length)
-    const width = Math.max(1, slot - 4)
+    const pad = slot > 6 ? 4 : slot > 2 ? 1 : 0
+    const width = Math.max(0.5, slot - pad)
     const rects: GroupedBarRect[] = list.map((series, index) => {
       const raw = series.points[0]?.value ?? series.total ?? 0
       const val = Number.isFinite(raw) ? raw : 0
@@ -357,7 +391,7 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
       const top = Math.min(py, baseline)
       const rawHeight = Math.abs(baseline - py)
       return {
-        x: plot.box.left + index * slot + 2,
+        x: plot.box.left + index * slot + pad / 2,
         y: top,
         width,
         height: val === 0 ? 0 : Math.max(1, rawHeight),
@@ -368,9 +402,10 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
       }
     })
     const stride = Math.max(1, Math.ceil(list.length / Math.max(2, Math.floor(plot.innerWidth / 64))))
+    const maxChars = Math.max(4, Math.floor((slot * stride) / 7))
     const xLabels: Array<{ x: number, label: string }> = []
     for (let i = 0; i < list.length; i += stride)
-      xLabels.push({ x: plot.box.left + (i + 0.5) * slot, label: list[i]!.key })
+      xLabels.push({ x: plot.box.left + (i + 0.5) * slot, label: truncateAxisLabel(list[i]!.key, maxChars) })
     return { rects, xLabels, categorical: true }
   }
 
@@ -388,9 +423,10 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
   const bucketCount = Math.max(1, ...list.map(s => (Array.isArray(s.points) ? s.points.length : 0)))
   const slot = plot.innerWidth / bucketCount
   const groupPad = Math.min(6, slot * 0.12)
-  const groupWidth = Math.max(2, slot - groupPad)
+  const groupWidth = Math.max(0.5, slot - groupPad)
   const subSlot = groupWidth / list.length
-  const barWidth = Math.max(1, subSlot - 2)
+  const subPad = subSlot > 4 ? 2 : 0
+  const barWidth = Math.max(0.5, subSlot - subPad)
   const rects: GroupedBarRect[] = []
 
   for (let sIdx = 0; sIdx < list.length; sIdx++) {
@@ -404,7 +440,7 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
       const top = Math.min(py, baseline)
       const rawHeight = Math.abs(baseline - py)
       rects.push({
-        x: plot.box.left + bIdx * slot + groupPad / 2 + sIdx * subSlot + 1,
+        x: plot.box.left + bIdx * slot + groupPad / 2 + sIdx * subSlot + subPad / 2,
         y: top,
         width: barWidth,
         height: val === 0 ? 0 : Math.max(1, rawHeight),
@@ -451,8 +487,9 @@ export function donut(result: EngineResult, radius = 90, thickness = 28): DonutS
     // Full-circle SVG arc from start to start is degenerate; clamp just under 2*PI.
     const clampedSpan = ordered.length === 1 ? Math.PI * 1.9999 : span
     const end = start + clampedSpan
-    const arcStart = start + gap / 2
-    const arcEnd = Math.max(arcStart + 0.001, end - gap / 2)
+    const sliceGap = Math.min(gap, clampedSpan * 0.25)
+    const arcStart = start + sliceGap / 2
+    const arcEnd = Math.max(arcStart + 0.0005, end - sliceGap / 2)
     const path = arcPath(arcStart, arcEnd, radius, radius - thickness)
     const slice = {
       path,

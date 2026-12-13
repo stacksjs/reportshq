@@ -1,6 +1,6 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { DEFAULT_BOX, compact, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
+import { DEFAULT_BOX, formatValue, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
 
 /**
  * Counts per bucket.
@@ -9,48 +9,50 @@ import { DEFAULT_BOX, compact, groupedBars, longDate, plotArea, seriesColor, sho
  * than following a trend: bars invite comparison of height, lines invite
  * reading a slope.
  */
-/**
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
- */
 interface BarChartProps {
   result: any
   title?: string
   height?: number
+  unit?: 'number' | 'currency'
+  currency?: string
 }
 
-// The default is a const so the fallback below can reuse it. stx types
-// withDefaults as returning the props unchanged, so the prop still reads as
-// possibly undefined (stacksjs/stx#2208); `??` narrows it in plain JavaScript,
-// which the component-library build needs (it rejects an `as` cast here).
-const DEFAULT_HEIGHT = 260
-const { result, title, height } = withDefaults(defineProps<BarChartProps>(), { height: DEFAULT_HEIGHT })
+// Numeric literal default avoids STX web-component compiler zero-initialization & TDZ issues.
+const { result, title, height, unit, currency } = withDefaults(
+  defineProps<BarChartProps>(),
+  { height: 260, unit: 'number', currency: 'USD' },
+)
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
-const box = { ...DEFAULT_BOX, height: height ?? DEFAULT_HEIGHT }
+const effectiveHeight = Number(height) > 0 ? Number(height) : 260
+const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
+const box = { ...DEFAULT_BOX, height: effectiveHeight }
 const plot = plotArea(safeResult, box)
-const gridlines = ticks(safeResult, plot)
+const gridlines = ticks(safeResult, plot, 4, fmt)
+const showZeroLine = plot.yMin < 0 && plot.yMax > 0
+const zeroY = plot.y(0)
 const grouped = groupedBars(safeResult, plot)
 const xLabels = grouped.categorical
   ? grouped.xLabels
   : timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain), true)
-const rects = grouped.rects.map((rect: any) => ({
-  ...rect,
-  display: compact(rect.value),
-  when: grouped.categorical ? rect.label : longDate(rect.label, safeResult.grain),
-}))
+let firstFocusableFound = false
+const rects = grouped.rects.map((rect: any) => {
+  const focusable = rect.height > 0 && !firstFocusableFound
+  if (focusable) firstFocusableFound = true
+  return {
+    ...rect,
+    rx: Math.min(4, rect.width / 2, rect.height / 2),
+    tabIndex: rect.height > 0 ? (focusable ? 0 : -1) : null,
+    display: fmt(rect.value),
+    when: grouped.categorical ? rect.label : longDate(rect.label, safeResult.grain),
+  }
+})
 const legend = !grouped.categorical && safeResult.series.length > 1
   ? safeResult.series.map((entry: any, index: number) => ({
       key: entry.key,
       color: seriesColor(index, entry.key),
-      value: compact(entry.total ?? 0),
+      value: fmt(Number(entry.total ?? 0)),
     }))
   : []
 const empty = rects.length === 0 || rects.every((rect: any) => rect.value === 0)
@@ -69,7 +71,9 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 16h14M5 16v-5M10 16V8M15 16V5" />
+        </svg>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -81,25 +85,29 @@ const emptyMessage = 'No data in this range'
         <text x="{{ box.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="chart-tick">{{ tick.label }}</text>
       @endforeach
 
+      @if (showZeroLine)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
+      @endif
+
       @foreach (xLabels as label)
         <text x="{{ label.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ label.label }}</text>
       @endforeach
 
       @foreach (rects as rect)
-        {{-- 4px rounded ends, anchored to the baseline: the top reads as the
-             value and the bottom stays flush with the axis. --}}
-        <rect
-          x="{{ rect.x }}" y="{{ rect.y }}"
-          width="{{ rect.width }}" height="{{ rect.height }}"
-          rx="4"
-          fill="{{ rect.color }}"
-          tabindex="0"
-          role="img"
-          aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
-          class="chart-bar"
-        >
-          <title>{{ rect.seriesKey }} ({{ rect.when }}): {{ rect.display }}</title>
-        </rect>
+        @if (rect.height > 0)
+          <rect
+            x="{{ rect.x }}" y="{{ rect.y }}"
+            width="{{ rect.width }}" height="{{ rect.height }}"
+            rx="{{ rect.rx }}"
+            fill="{{ rect.color }}"
+            tabindex="{{ rect.tabIndex }}"
+            role="img"
+            aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
+            class="chart-bar"
+          >
+            <title>{{ rect.seriesKey }} ({{ rect.when }}): {{ rect.display }}</title>
+          </rect>
+        @endif
       @endforeach
     </svg>
       </div>

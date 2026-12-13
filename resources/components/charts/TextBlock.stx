@@ -24,6 +24,7 @@ interface TextBlockProps {
 }
 
 const { body, title } = defineProps<TextBlockProps>()
+const text = typeof body === 'string' ? body.trim() : ''
 </script>
 
 <template>
@@ -31,6 +32,10 @@ const { body, title } = defineProps<TextBlockProps>()
     @if (title)
       <p class="mb-1 font-medium text-ink text-sm">{{ title }}</p>
     @endif
-    <p class="max-w-[65ch] leading-relaxed text-muted text-sm">{{ body }}</p>
+    @if (text)
+      <p class="max-w-[65ch] leading-relaxed text-muted text-sm whitespace-pre-line">{{ body }}</p>
+    @else
+      <p class="text-subtle text-sm">Empty note</p>
+    @endif
   </div>
 </template>

@@ -1,54 +1,29 @@
 <script>
-import { defineProps } from 'stx'
-import { compact, seriesColor } from '../../functions/charts'
+import { defineProps, withDefaults } from 'stx'
+import { formatValue, seriesColor } from '../../functions/charts'
 
-/**
- * Steps, and how many sessions survived each.
- *
- * Horizontal bars sharing a left edge rather than a tapering trapezoid: a
- * trapezoid encodes the same number twice, in width and in area, and the area
- * exaggerates every drop.
- *
- * Two rates per step, because they answer different questions: share of the
- * first step is how the funnel is doing overall, share of the previous step is
- * where it is leaking.
- */
-/**
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
- */
 interface FunnelChartProps {
   result: any
   title?: string
+  unit?: 'number' | 'currency'
+  currency?: string
 }
 
-const { result, title } = defineProps<FunnelChartProps>()
+const { result, title, unit, currency } = withDefaults(
+  defineProps<FunnelChartProps>(),
+  { unit: 'number', currency: 'USD' },
+)
 
-/*
- * Steps come from the series, in the order the query returned them.
- *
- * This used to read `result.steps`, a shape the hosted event pipeline produced
- * and nothing produces now. It therefore always fell through to its empty
- * branch, which referenced an `emptyMessage` that was never declared here, and
- * an undefined reference in a compiled render throws: the element drew nothing
- * at all. Both halves were invisible to the unit tests, which assert numbers
- * and never look at what a component draws.
- */
+const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
-const raw = (Array.isArray(result?.series) ? result.series : []).map((series: any) => ({
-  name: series.key,
-  value: series.total ?? 0,
-}))
+const raw = (Array.isArray(result?.series) ? result.series : []).map((series: any) => {
+  const num = Number(series?.total ?? 0)
+  return {
+    name: series.key,
+    value: Number.isFinite(num) ? Math.max(0, num) : 0,
+  }
+})
 
-// Largest first. A funnel that does not descend is not a funnel, and the
-// compiler orders a dimensioned query by value already; this makes it true
-// even when a caller hands the series over in another order.
 raw.sort((a: any, b: any) => b.value - a.value)
 
 const first = raw[0]?.value ?? 0
@@ -58,18 +33,16 @@ const steps = raw.map((step: any, index: number) => {
 
   return {
     name: step.name,
-    count: compact(step.value),
-    // Never zero width: a step that kept nothing still needs a row somebody
-    // can see and read a label against.
-    width: first === 0 ? 2 : Math.max(2, (step.value / first) * 100),
-    ofFirst: first === 0 ? '-' : `${Math.round((step.value / first) * 100)}%`,
-    ofPrevious: previous === 0 ? '-' : `${Math.round((step.value / previous) * 100)}%`,
-    dropped: index === 0 ? null : compact(Math.max(0, previous - step.value)),
+    count: fmt(step.value),
+    width: first <= 0 ? 2 : Math.min(100, Math.max(2, (step.value / first) * 100)),
+    ofFirst: first <= 0 ? '-' : `${Math.round((step.value / first) * 100)}%`,
+    ofPrevious: previous <= 0 ? '-' : `${Math.round((step.value / previous) * 100)}%`,
+    dropped: index === 0 ? null : fmt(Math.max(0, previous - step.value)),
     color: seriesColor(index, step.name),
   }
 })
 
-const empty = steps.length === 0 || first === 0
+const empty = steps.length === 0 || first <= 0
 const emptyMessage = 'No data in this range'
 </script>
 
@@ -85,7 +58,9 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 4h14l-5 6v5l-4 1v-6L3 4z" />
+        </svg>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>

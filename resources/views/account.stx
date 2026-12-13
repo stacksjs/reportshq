@@ -5,7 +5,7 @@
 // than about a project: who they are, and how to stop being signed in. Team
 // billing arrives with #17.
 import { getTwoFactorState } from '@stacksjs/auth'
-import { db as __db, getDatabaseDialect as __dialect, sqlHelpers as __sqlHelpers } from '@stacksjs/database/runtime'
+import { db as __db, getDatabaseDialect as __dialect, parseSqlDateTime as __parseSqlDateTime, sqlHelpers as __sqlHelpers } from '@stacksjs/database/runtime'
 import { allowanceFor, planFor } from '~/app/Billing/limits'
 import { licensesOwnedBy as __licensesOwnedBy, tierOf as __tierOf } from '~/app/Hq/service'
 import { sessionFrom } from '~/app/Support/session'
@@ -36,15 +36,13 @@ const row = user
   : undefined
 
 function joinedLabel(value: unknown): string {
-  const raw = String(value ?? '').trim()
-  if (!raw)
+  const parsed = value instanceof Date
+    ? value
+    : __parseSqlDateTime(value)
+  if (!parsed || Number.isNaN(parsed.getTime()))
     return ''
 
-  const parsed = new Date(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`)
-  if (Number.isNaN(parsed.getTime()))
-    return ''
-
-  return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
 const since = joinedLabel(row?.created_at)
@@ -77,26 +75,64 @@ defineClientPayload({ twoFactorEnabled })
 const signingOut = state(false)
 const signOutError = state('')
 const copiedKey = state('')
+const copyNotice = state('')
+const twoFaCodeInput = useRef<HTMLInputElement>('twoFaCodeInput')
 const clearCopiedKey = useTimeout(() => {
   copiedKey.set('')
+  copyNotice.set('')
 }, 2000)
+
+function toQrImageSrc(raw: string | undefined): string | undefined {
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  if (!trimmed)
+    return undefined
+  if (trimmed.startsWith('data:'))
+    return trimmed
+  if (trimmed.startsWith('<svg'))
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`
+  return trimmed
+}
+
+function recoveryCodesHref(): string {
+  const list = recoveryCodes()
+  if (list.length === 0)
+    return ''
+  return `data:text/plain;charset=utf-8,${encodeURIComponent(`ReportsHQ two-factor recovery codes\n\n${list.join('\n')}\n`)}`
+}
+
+async function copyString(text: string, marker: string, notice: string): Promise<void> {
+  if (!text || !navigator.clipboard?.writeText)
+    return
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedKey.set(marker)
+    copyNotice.set(notice)
+    clearCopiedKey.stop()
+    clearCopiedKey.start()
+  }
+  catch {
+    // Clipboard unavailable; value remains selectable on the page.
+  }
+}
 
 async function copyText(event: Event): Promise<void> {
   const btn = event.currentTarget
   if (!(btn instanceof HTMLButtonElement))
     return
   const text = btn.dataset.copy ?? ''
-  if (!text || !navigator.clipboard?.writeText)
+  await copyString(text, text, 'Copied to clipboard.')
+}
+
+async function copyRecoveryCodes(): Promise<void> {
+  const list = recoveryCodes()
+  if (list.length === 0)
     return
-  try {
-    await navigator.clipboard.writeText(text)
-    copiedKey.set(text)
-    clearCopiedKey.stop()
-    clearCopiedKey.start()
-  }
-  catch {
-    // Clipboard unavailable; key remains selectable in the box.
-  }
+  await copyString(list.join('\n'), '__recovery_codes__', 'Recovery codes copied to clipboard.')
+}
+
+async function copyTwoFaSecret(): Promise<void> {
+  const secret = twoFaSetup()?.secret ?? ''
+  await copyString(secret, '__twofa_secret__', 'Authenticator secret copied to clipboard.')
 }
 
 // --- Two-factor authentication ------------------------------------------
@@ -130,7 +166,9 @@ async function startTwoFaSetup(): Promise<void> {
       twoFaError.set('Could not start setup. Please try again.')
       return
     }
-    twoFaSetup.set({ secret: d.secret, uri: d.uri, qr: d.qr })
+    twoFaSetup.set({ secret: d.secret, uri: d.uri, qr: toQrImageSrc(d.qr) })
+    await nextTick()
+    twoFaCodeInput.current?.focus()
   }
   catch {
     twoFaError.set('Could not reach the server. Check your connection and try again.')
@@ -347,13 +385,17 @@ async function handleSignOut(): Promise<void> {
                   <img :src="twoFaSetup()?.qr" alt="Two-factor authenticator QR code" width="160" height="160" class="block h-40 w-40" />
                 </div>
               @endif
-              <p class="mb-1 mt-3 text-subtle text-xs">Secret (enter manually)</p>
+              <p class="sr-only" aria-live="polite">{{ copyNotice() }}</p>
+              <div class="flex items-center justify-between mb-1 mt-3">
+                <p class="text-subtle text-xs">Secret (enter manually)</p>
+                <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
+              </div>
               <p class="px-3 py-2 break-all text-ink text-sm tracking-[0.08em] bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ twoFaSetup()?.secret }}</p>
               <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">Open in your authenticator app</a> instead of typing it.</p>
               <form @submit="confirmTwoFa" class="mt-4">
                 <label class="block">
                   <span class="block mb-1 text-muted text-sm">6-digit code</span>
-                  <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" class="px-3 py-2 max-w-[12rem] w-full text-ink text-sm tracking-[0.3em] bg-panel border border-line rounded-lg [font-family:var(--mono)]" :aria-invalid="twoFaError() ? 'true' : 'false'" :aria-describedby="twoFaError() ? 'twofa-error' : undefined" />
+                  <input ref="twoFaCodeInput" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" class="px-3 py-2 max-w-[12rem] w-full text-ink text-sm tracking-[0.3em] bg-panel border border-line rounded-lg [font-family:var(--mono)]" :aria-invalid="twoFaError() ? 'true' : 'false'" :aria-describedby="twoFaError() ? 'twofa-error' : undefined" />
                 </label>
                 <div class="flex gap-3 items-center mt-3">
                   <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg disabled:opacity-60">{{ twoFaBusy() ? 'Confirming' : 'Confirm and enable' }}</button>
@@ -372,7 +414,11 @@ async function handleSignOut(): Promise<void> {
                     <li class="px-2.5 py-1.5 bg-panel border border-line rounded">{{ recoveryCode }}</li>
                   @endforeach
                 </ul>
-                <button type="button" @click="dismissRecoveryCodes" class="mt-3 px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">I have saved these codes</button>
+                <div class="flex flex-wrap gap-2 items-center mt-3">
+                  <button type="button" @click="copyRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">{{ copiedKey() === '__recovery_codes__' ? 'Copied all' : 'Copy all' }}</button>
+                  <a :href="recoveryCodesHref()" download="reportshq-recovery-codes.txt" class="px-3 py-1.5 font-medium no-underline text-ink text-xs border border-line rounded-lg hover:border-accent">Download .txt</a>
+                  <button type="button" @click="dismissRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">I have saved these codes</button>
+                </div>
               </div>
             @endif
 

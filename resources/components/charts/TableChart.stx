@@ -1,78 +1,41 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { compact, seriesColor } from '../../functions/charts'
+import { formatValue, seriesColor } from '../../functions/charts'
 
-/**
- * The numbers as numbers.
- *
- * A block in its own right, and also the accessible view of every other chart:
- * a reader who cannot use colour, or is on a screen reader, gets the same data
- * in a form that does not depend on either.
- */
-/**
- * Named `TableChart`, not `DataTable`, and that is not a style choice.
- *
- * `@stacksjs/ts-analytics` ships a `DataTable` of its own, and when two
- * components share a name the framework's wins, silently. Every table block in
- * the product was therefore rendering that component instead of this one: it
- * expects `rows` and `columns`, received `result`, and emitted
- * `<!-- [Foreach Error [1102]]: rows is not iterable -->` into a table body
- * nobody reads the source of. The header row still drew, so a table with no
- * rows looked exactly like a table with no data, on the report viewer, the
- * builder, the embed and every public share link.
- *
- * The sibling charts carry the `Chart` suffix for this reason. This one did
- * not, and was the only one broken.
- *
- * `rows` is built with `.slice()` rather than `[...result.series]`, and that is
- * load-bearing. stx's server-script parser does not lift a `const` whose
- * initializer *begins* with an array spread: the binding exists in the script
- * and never reaches template scope, so `@foreach` reported `rows is not
- * iterable` while `rows.length` in the same script read fine. It took the
- * `withDefaults` default for `label` down with it, which is why the first
- * column header was blank. Both cleared together the moment the spread moved.
- *
- * That is an stx defect and belongs upstream, not here; `.slice()` is the
- * idiomatic copy anyway, so this is not a workaround so much as the form that
- * happens to parse. Anything added to this script should avoid opening a
- * declaration with `[...`.
- *
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
- */
 interface TableChartProps {
   result: any
   title?: string
   /** Column header for the series key. */
   label?: string
+  unit?: 'number' | 'currency'
+  currency?: string
 }
 
-const { result, title, label } = withDefaults(defineProps<TableChartProps>(), { label: 'Series' })
+const { result, title, label, unit, currency } = withDefaults(
+  defineProps<TableChartProps>(),
+  { label: 'Series', unit: 'number', currency: 'USD' },
+)
 
+const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const list = Array.isArray(result?.series) ? result.series : []
-const total = list.reduce((sum: number, series: any) => sum + (Number.isFinite(series.total) ? series.total : 0), 0)
+const total = list.reduce((sum: number, series: any) => sum + (Number.isFinite(series?.total) ? Number(series.total) : 0), 0)
+const allNonNegative = list.every((series: any) => !Number.isFinite(series?.total) || Number(series.total) >= 0)
 const rows = list
   .slice()
-  .sort((a: any, b: any) => b.total - a.total)
-  .map((series: any, index: number) => ({
-    // `||`, not `??`. An untitled block passes an empty string rather than
-    // undefined, so the nullish form left the only row in an ungrouped table
-    // labelled with nothing at all: a colour swatch, a number, and no word
-    // saying what the number was of.
-    key: series.key === 'total' ? (title || 'Total') : series.key,
-    color: seriesColor(index, series.key),
-    value: compact(series.total),
-    share: total > 0 ? `${Math.round((series.total / total) * 100)}%` : '-',
-  }))
+  .sort((a: any, b: any) => (Number.isFinite(b?.total) ? Number(b.total) : 0) - (Number.isFinite(a?.total) ? Number(a.total) : 0))
+  .map((series: any, index: number) => {
+    const rawValue = Number.isFinite(series?.total) ? Number(series.total) : 0
+    return {
+      key: series.key === 'total' ? (title || 'Total') : series.key,
+      color: seriesColor(index, series.key),
+      rawValue,
+      value: fmt(rawValue),
+      share: allNonNegative && total > 0 ? `${Math.round((rawValue / total) * 100)}%` : '-',
+    }
+  })
 
-const empty = rows.length === 0 || total === 0
+const empty = rows.length === 0 || rows.every((row: any) => row.rawValue === 0)
 const emptyMessage = 'No data in this range'
 </script>
 
@@ -88,7 +51,10 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="14" height="12" rx="1.5" />
+          <path d="M3 8.5h14M8.5 8.5V16" />
+        </svg>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -96,7 +62,7 @@ const emptyMessage = 'No data in this range'
       <div class="flex-1 min-h-0">
     <div class="overflow-auto h-full">
       <table class="w-full text-sm border-collapse">
-        <thead>
+        <thead class="sticky top-0 bg-panel">
           <tr class="text-left border-b border-line">
             <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">{{ label }}</th>
             <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>

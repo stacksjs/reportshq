@@ -33,7 +33,7 @@ export default {
     name: '@reportshq/elements',
     description: 'The ReportsHQ chart elements: line, bar, donut, funnel, heatmap, table, big number and text.',
     keywords: ['reports', 'charts', 'custom-elements', 'web-components', 'stx', 'typescript'],
-    include: ['**/*.stx'],
+    include: ['charts/**/*.stx'],
     // The element names are public API. They are `stacks-line-chart` and
     // friends in this app's views, in packages/stacks and in packages/laravel,
     // and in every install of those out in the world. 0.74 derives the prefix

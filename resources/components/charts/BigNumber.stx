@@ -38,8 +38,9 @@ const { result, title, unit, currency, invert } = withDefaults(
 )
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
-const rawTotal = Number(result?.total ?? 0)
-const value = unit === 'currency' ? money(rawTotal, currency) : compact(rawTotal)
+const hasTotal = result?.total !== null && result?.total !== undefined && Number.isFinite(Number(result.total))
+const rawTotal = hasTotal ? Number(result.total) : 0
+const value = hasTotal ? (unit === 'currency' ? money(rawTotal, currency) : compact(rawTotal)) : '-'
 const change = typeof result?.comparison?.change === 'number' && Number.isFinite(result.comparison.change)
   ? result.comparison.change
   : null
@@ -47,8 +48,7 @@ const rose = change !== null && change > 0
 const fell = change !== null && change < 0
 const good = change === null || change === 0 ? null : (invert ? !rose : rose)
 const tone = good === null ? 'text-subtle' : good ? 'text-pos' : 'text-neg'
-const icon = change === null || change === 0 ? '' : rose ? 'i-hugeicons-arrow-up-right' : 'i-hugeicons-arrow-down-right'
-const empty = rawTotal === 0 && !result?.comparison
+const empty = (!hasTotal || rawTotal === 0) && !result?.comparison
 </script>
 
 <template>
@@ -68,8 +68,14 @@ const empty = rawTotal === 0 && !result?.comparison
 
       @if (change !== null)
         <p class="flex gap-1.5 items-center mt-2 text-sm {{ tone }}">
-          @if (icon)
-            <i class="w-4 h-4 {{ icon }}" aria-hidden="true"></i>
+          @if (rose)
+            <svg class="rhq-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 11.5L11.5 4.5M6 4.5h5.5V10" />
+            </svg>
+          @elseif (fell)
+            <svg class="rhq-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 4.5L11.5 11.5M11.5 6v5.5H6" />
+            </svg>
           @endif
           <span class="num">{{ delta(change) }}</span>
           <span class="text-subtle">vs previous period</span>

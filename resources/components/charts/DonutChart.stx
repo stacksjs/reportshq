@@ -1,53 +1,52 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { compact, donut } from '../../functions/charts'
+import { donut, formatValue } from '../../functions/charts'
 
 /**
  * A share of a whole, as an annulus.
  *
  * A donut rather than a pie: the hole gives the total somewhere to live, and a
  * reader compares arc lengths instead of judging angles at a centre point.
- *
- * Only for parts of one whole. Any series that is not a share of the total
- * belongs in a bar chart, where lengths share a baseline.
- */
-/**
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
  */
 interface DonutChartProps {
   result: any
   title?: string
   size?: number
+  unit?: 'number' | 'currency'
+  currency?: string
 }
 
-// The default is a const so the fallback below can reuse it. stx types
-// withDefaults as returning the props unchanged, so the prop still reads as
-// possibly undefined (stacksjs/stx#2208); `??` narrows it in plain JavaScript,
-// which the component-library build needs (it rejects an `as` cast here).
-const DEFAULT_SIZE = 220
-const { result, title, size } = withDefaults(defineProps<DonutChartProps>(), { size: DEFAULT_SIZE })
-const side = size ?? DEFAULT_SIZE
+// Numeric literal default avoids STX web-component compiler zero-initialization & TDZ issues.
+const { result, title, size, unit, currency } = withDefaults(
+  defineProps<DonutChartProps>(),
+  { size: 220, unit: 'number', currency: 'USD' },
+)
+const side = Number(size) > 0 ? Number(size) : 220
+const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = { series: Array.isArray(result?.series) ? result.series : [] }
 const radius = side / 2 - 6
-const slices = donut(safeResult, radius, Math.max(18, radius * 0.32)).map((slice: any) => ({
-  ...slice,
-  display: compact(slice.value),
-  percentLabel: `${Math.round(slice.percent * 100)}%`,
-}))
+const thickness = Math.max(18, radius * 0.32)
+const slices = donut(safeResult, radius, thickness).map((slice: any, idx: number) => {
+  const pct = slice.percent * 100
+  const percentLabel = pct > 0 && pct < 0.5 ? '<1%' : `${Math.round(pct)}%`
+  return {
+    ...slice,
+    tabIndex: idx === 0 ? 0 : -1,
+    display: fmt(slice.value),
+    percentLabel,
+  }
+})
 
-const total = compact(safeResult.series.reduce((sum: number, series: any) => sum + (Number.isFinite(series.total) && series.total > 0 ? series.total : 0), 0))
+const totalNum = safeResult.series.reduce((sum: number, series: any) => sum + (Number.isFinite(series?.total) && series.total > 0 ? series.total : 0), 0)
+const hasNegativeOnly = slices.length === 0 && safeResult.series.some((series: any) => Number.isFinite(series?.total) && series.total < 0)
+const total = fmt(totalNum)
+const innerDiam = Math.max(40, (radius - thickness) * 1.75)
+const totalFontSize = Math.max(12, Math.min(20, Math.floor(innerDiam / Math.max(4, total.length * 0.62))))
 const legend = slices.map((slice: any) => ({ key: slice.key, color: slice.color, value: slice.percentLabel }))
 const empty = slices.length === 0
-const emptyMessage = 'No data in this range'
+const emptyMessage = hasNegativeOnly ? 'Donut charts require positive values' : 'No data in this range'
 </script>
 
 <template>
@@ -62,7 +61,10 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <i class="h-5 w-5 text-subtle i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" />
+          <circle cx="10" cy="10" r="3" />
+        </svg>
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
@@ -71,23 +73,19 @@ const emptyMessage = 'No data in this range'
     <div class="flex items-center justify-center h-full">
       <svg viewBox="-{{ side / 2 }} -{{ side / 2 }} {{ side }} {{ side }}" class="max-h-full" width="{{ side }}" height="{{ side }}" role="graphics-document" aria-label="{{ title ?? 'Share of total' }}">
         @foreach (slices as slice)
-          <path d="{{ slice.path }}" fill="{{ slice.color }}" tabindex="0" role="img" aria-label="{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})" class="chart-slice">
+          <path d="{{ slice.path }}" fill="{{ slice.color }}" tabindex="{{ slice.tabIndex }}" role="img" aria-label="{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})" class="chart-slice">
             <title>{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})</title>
           </path>
         @endforeach
 
         {{-- The total lives in the hole, which is the reason to leave one. --}}
-        <text x="0" y="-2" text-anchor="middle" class="donut-total">{{ total }}</text>
+        <text x="0" y="-2" text-anchor="middle" class="donut-total" style="font-size: {{ totalFontSize }}px">{{ total }}</text>
         <text x="0" y="16" text-anchor="middle" class="donut-caption">total</text>
       </svg>
     </div>
       </div>
 
-      @if (legend.length > 1)
-        {{-- Always present for two or more series: identity must never rest on
-             colour alone, and one adjacent pair in this palette sits in the
-             band where a legend is the condition of the palette being usable.
-             Text wears text tokens; the swatch carries the identity. --}}
+      @if (legend.length > 0)
         <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
           @foreach (legend as entry)
             <li class="flex gap-2 items-center text-muted text-xs">
