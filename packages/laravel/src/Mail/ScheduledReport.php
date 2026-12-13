@@ -36,6 +36,7 @@ class ScheduledReport extends Mailable
         public Report $report,
         public array $blocks,
         public ?string $format = null,
+        public ?string $prebuiltAttachment = null,
     ) {}
 
     public function envelope(): Envelope
@@ -58,7 +59,9 @@ class ScheduledReport extends Mailable
             return [];
         }
 
-        $bytes = $this->format === 'csv' ? Export::csv($this->blocks) : Export::xlsx($this->blocks);
+        $bytes = $this->prebuiltAttachment ?? ($this->format === 'csv'
+            ? Export::csv($this->blocks)
+            : Export::xlsx($this->blocks));
         $mime = $this->format === 'csv'
             ? 'text/csv; charset=utf-8'
             : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

@@ -16,6 +16,24 @@ use Illuminate\Support\Facades\Http;
  */
 final class Sender
 {
+    private const MAX_RESPONSE_BYTES = 4096;
+
+    /**
+     * Validate that an endpoint is a well-formed HTTP(S) URL with a non-empty host
+     * and no embedded control characters.
+     */
+    private static function isSafeEndpoint(string $endpoint): bool
+    {
+        if ($endpoint === '' || preg_match('/[\x00-\x1F\x7F]/', $endpoint) === 1) {
+            return false;
+        }
+
+        $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
+        $host = (string) parse_url($endpoint, PHP_URL_HOST);
+
+        return in_array($scheme, ['http', 'https'], true) && $host !== '';
+    }
+
     /**
      * The sender an application gets by default.
      *
@@ -30,16 +48,19 @@ final class Sender
     {
         if (class_exists(Http::class) && Http::getFacadeRoot() !== null) {
             return static function (string $endpoint, string $key, array $body): int {
-                $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
-                if (! in_array($scheme, ['http', 'https'], true)) {
+                if (! self::isSafeEndpoint($endpoint)) {
+                    return 0;
+                }
+
+                $payload = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+                if (! is_string($payload)) {
                     return 0;
                 }
 
                 $safeKey = preg_replace('/[\r\n\0]+/', '', $key) ?? '';
                 $response = Http::withHeaders([
                     'X-ReportsHQ-Key' => $safeKey,
-                    'Content-Type' => 'application/json',
-                ])->withoutRedirecting()->timeout(5)->post($endpoint, $body);
+                ])->withoutRedirecting()->timeout(5)->withBody($payload, 'application/json')->post($endpoint);
 
                 return $response->status();
             };
@@ -56,8 +77,7 @@ final class Sender
     public static function stream(): callable
     {
         return static function (string $endpoint, string $key, array $body): int {
-            $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
-            if (! in_array($scheme, ['http', 'https'], true)) {
+            if (! self::isSafeEndpoint($endpoint)) {
                 return 0;
             }
 
@@ -82,7 +102,8 @@ final class Sender
                 ],
             ]);
 
-            $result = @file_get_contents($endpoint, false, $context);
+            // Cap response read length so an unexpectedly large error body cannot OOM PHP.
+            $result = @file_get_contents($endpoint, false, $context, 0, self::MAX_RESPONSE_BYTES);
 
             if ($result === false && ! isset($http_response_header)) {
                 return 0;

@@ -70,7 +70,9 @@ final class ReportsHQ
         }
 
         foreach ($events as $action) {
-            if (! is_callable([$model, $action])) {
+            // Use method_exists rather than is_callable: Eloquent defines __callStatic,
+            // so is_callable returns true for arbitrary names and triggers DB queries.
+            if (! method_exists($model, $action)) {
                 continue;
             }
 
@@ -78,15 +80,19 @@ final class ReportsHQ
 
             // Eloquent's static event registration, used rather than an
             // observer class so an application does not need a file per model.
-            $model::{$action}(function ($instance) use ($name): void {
-                try {
-                    $this->handle($name, is_object($instance) && method_exists($instance, 'toArray')
-                        ? $instance->toArray()
-                        : (array) $instance);
-                } catch (\Throwable) {
-                    // Never break a host model lifecycle hook for analytics.
-                }
-            });
+            try {
+                $model::{$action}(function ($instance) use ($name): void {
+                    try {
+                        $this->handle($name, is_object($instance) && method_exists($instance, 'toArray')
+                            ? $instance->toArray()
+                            : (array) $instance);
+                    } catch (\Throwable) {
+                        // Never break a host model lifecycle hook for analytics.
+                    }
+                });
+            } catch (\Throwable) {
+                // Never break application boot when a custom model rejects a hook.
+            }
         }
     }
 

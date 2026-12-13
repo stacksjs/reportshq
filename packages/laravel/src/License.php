@@ -32,11 +32,17 @@ final class License
      */
     public const PREFIX = 'rhq_lic_';
 
-    public function __construct(private readonly ?string $key = null) {}
+    private readonly ?string $key;
+
+    public function __construct(?string $key = null)
+    {
+        $trimmed = $key !== null ? trim($key) : null;
+        $this->key = $trimmed === '' ? null : $trimmed;
+    }
 
     public function present(): bool
     {
-        return $this->key !== null && $this->key !== '';
+        return $this->key !== null;
     }
 
     /**
@@ -53,7 +59,7 @@ final class License
             return false;
         }
 
-        return (bool) preg_match('/^'.preg_quote(self::PREFIX, '/').'[0-9a-f]{32}$/', (string) $this->key);
+        return (bool) preg_match('/^'.preg_quote(self::PREFIX, '/').'[0-9a-f]{32}\z/', (string) $this->key);
     }
 
     /**

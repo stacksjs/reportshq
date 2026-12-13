@@ -9,6 +9,8 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -143,25 +145,46 @@ final class ReportsHQServiceProvider extends ServiceProvider
     {
         /** @var array<string, mixed> $routes */
         $routes = $this->app['config']->get('reportshq.routes', []);
+        /** @var array<string, mixed> $api */
+        $api = $this->app['config']->get('reportshq.api', []);
 
-        if (! filter_var($routes['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+        $routesEnabled = filter_var($routes['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $apiEnabled = filter_var($api['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $shareEnabled = array_key_exists('share_enabled', $routes)
+            ? filter_var($routes['share_enabled'], FILTER_VALIDATE_BOOLEAN)
+            : ($routesEnabled || $apiEnabled);
+
+        if (! $routesEnabled && ! $shareEnabled) {
             return;
         }
 
         $prefix = $routes['prefix'] ?? 'reports';
-        $shareMiddleware = array_values(array_unique([
-            ...((array) ($routes['share_middleware'] ?? ['web'])),
-            'throttle:60,1',
-        ]));
 
-        // Mount `/shared/{token}` in its own group before `/{slug}` so
-        // `share_middleware` (including `web`) is preserved without stripping.
-        Route::group([
-            'prefix' => $prefix,
-            'middleware' => $shareMiddleware,
-        ], static function (): void {
-            Route::get('/shared/{token}', [ShareController::class, 'show'])->name('reportshq.shared');
-        });
+        if ($shareEnabled) {
+            $configuredShare = (array) ($routes['share_middleware'] ?? ['web']);
+            $hasThrottle = false;
+            foreach ($configuredShare as $mw) {
+                if (is_string($mw) && str_starts_with($mw, 'throttle:')) {
+                    $hasThrottle = true;
+                    break;
+                }
+            }
+            // Append throttle without `array_unique()` so Closure middleware never crashes.
+            $shareMiddleware = $hasThrottle ? array_values($configuredShare) : [...array_values($configuredShare), 'throttle:60,1'];
+
+            // Mount `/shared/{token}` in its own group before `/{slug}` so
+            // `share_middleware` (including `web`) is preserved without stripping.
+            Route::group([
+                'prefix' => $prefix,
+                'middleware' => $shareMiddleware,
+            ], static function (): void {
+                Route::get('/shared/{token}', [ShareController::class, 'show'])->name('reportshq.shared');
+            });
+        }
+
+        if (! $routesEnabled) {
+            return;
+        }
 
         Route::group([
             'prefix' => $prefix,
@@ -219,7 +242,11 @@ final class ReportsHQServiceProvider extends ServiceProvider
 
         $events->listen(Login::class, function (Login $event) use ($reports): void {
             try {
-                $reports()->handle('Login', $this->subject($event->user));
+                $payload = $this->subject($event->user);
+                // Do not let the User model's historical registration `created_at`
+                // overwrite the login event's occurrence timestamp.
+                unset($payload['created_at']);
+                $reports()->handle('Login', $payload);
             } catch (\Throwable) {
                 // Analytics must never interrupt login.
             }
@@ -230,7 +257,9 @@ final class ReportsHQServiceProvider extends ServiceProvider
             // than somebody choosing to leave.
             if ($event->user !== null) {
                 try {
-                    $reports()->handle('Logout', $this->subject($event->user));
+                    $payload = $this->subject($event->user);
+                    unset($payload['created_at']);
+                    $reports()->handle('Logout', $payload);
                 } catch (\Throwable) {
                     // Analytics must never interrupt logout.
                 }
@@ -287,7 +316,7 @@ final class ReportsHQServiceProvider extends ServiceProvider
      */
     private function arrangeDelivery(Config $config): void
     {
-        $this->app->terminating(function (): void {
+        $deliver = function (): void {
             try {
                 $transport = $this->app->make(Transport::class);
 
@@ -307,9 +336,19 @@ final class ReportsHQServiceProvider extends ServiceProvider
 
                 $transport->flush();
             } catch (\Throwable) {
-                // Never break request termination when the queue or transport fails.
+                // Never break request or worker termination when the queue or transport fails.
             }
-        });
+        };
+
+        $this->app->terminating($deliver);
+
+        // Long-lived `queue:work` processes do not trigger `terminating` after each
+        // job, so flush after every processed or failed job as well.
+        if (class_exists(JobProcessed::class) && class_exists(JobFailed::class)) {
+            /** @var Dispatcher $events */
+            $events = $this->app->make(Dispatcher::class);
+            $events->listen([JobProcessed::class, JobFailed::class], $deliver);
+        }
     }
 
     /**

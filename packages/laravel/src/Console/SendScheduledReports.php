@@ -34,6 +34,12 @@ class SendScheduledReports extends Command
 
         $this->info($sent === [] ? 'Nothing due.' : count($sent).' report(s) queued.');
 
+        if ($delivery->lastFailures() > 0) {
+            $this->error($delivery->lastFailures().' scheduled report(s) failed to queue.');
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
     }
 }

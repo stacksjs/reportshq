@@ -114,10 +114,10 @@ final class Transport
         }
 
         $delivered = 0;
-        $authRejected = false;
+        $aborted = false;
 
         foreach (array_chunk(array_values($events), $this->config->batchSize) as $chunk) {
-            if ($authRejected) {
+            if ($aborted) {
                 $this->stats['failed'] += count($chunk);
 
                 continue;
@@ -129,8 +129,8 @@ final class Transport
                 $delivered += count($chunk);
             } else {
                 $this->stats['failed'] += count($chunk);
-                if ($status === 401 || $status === 403) {
-                    $authRejected = true;
+                if (($status >= 300 && $status < 400) || $status === 401 || $status === 403 || $status === 404) {
+                    $aborted = true;
                 }
             }
         }
@@ -162,10 +162,9 @@ final class Transport
                 return $status;
             }
 
-            // 4xx means this batch is wrong and will be wrong every time: a bad
-            // key, or events the server refuses. Retrying is a slower way to
-            // fail. 429 is the exception, since it means later, not no.
-            if ($status >= 400 && $status < 500 && $status !== 429) {
+            // 3xx redirects (blocked to protect X-ReportsHQ-Key) and 4xx errors mean
+            // this batch or endpoint will keep failing. 429 is the exception: later, not no.
+            if ($status >= 300 && $status < 500 && $status !== 429) {
                 $this->reportError("ReportsHQ refused a batch: {$status}");
 
                 return $status;

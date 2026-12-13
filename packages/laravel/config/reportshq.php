@@ -40,7 +40,7 @@ return [
      * wholly in the sample or wholly out and funnels stay coherent. Your
      * totals are then a sample of reality and are not scaled up.
      */
-    'sample_rate' => (float) env('REPORTSHQ_SAMPLE_RATE', 1.0),
+    'sample_rate' => env('REPORTSHQ_SAMPLE_RATE', 1.0),
 
     /*
      * Delivery happens after the response has been sent. Naming a queue moves
@@ -151,8 +151,8 @@ return [
      */
     'connection' => env('REPORTSHQ_CONNECTION'),
 
-    'batch_size' => (int) env('REPORTSHQ_BATCH_SIZE', 50),
-    'max_buffer_size' => (int) env('REPORTSHQ_MAX_BUFFER', 10000),
-    'max_retries' => (int) env('REPORTSHQ_MAX_RETRIES', 3),
-    'retry_base_ms' => (int) env('REPORTSHQ_RETRY_BASE_MS', 500),
+    'batch_size' => env('REPORTSHQ_BATCH_SIZE', 50),
+    'max_buffer_size' => env('REPORTSHQ_MAX_BUFFER', 10000),
+    'max_retries' => env('REPORTSHQ_MAX_RETRIES', 3),
+    'retry_base_ms' => env('REPORTSHQ_RETRY_BASE_MS', 500),
 ];

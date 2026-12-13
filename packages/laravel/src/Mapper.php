@@ -217,7 +217,7 @@ final class Mapper
             $mapped['properties'] = $properties;
         }
 
-        $occurredAt = self::firstString($payload, ['created_at', 'occurred_at']);
+        $occurredAt = self::firstString($payload, ['occurred_at', 'created_at']);
         if ($occurredAt !== null) {
             $mapped['occurred_at'] = $occurredAt;
         }

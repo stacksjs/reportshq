@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ReportsHQ\Laravel\Reports;
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use ReportsHQ\Laravel\Mail\ScheduledReport;
 
@@ -16,7 +17,14 @@ use ReportsHQ\Laravel\Mail\ScheduledReport;
  */
 final class Delivery
 {
+    private int $failures = 0;
+
     public function __construct(private readonly Runner $runner) {}
+
+    public function lastFailures(): int
+    {
+        return $this->failures;
+    }
 
     /**
      * @return list<array{schedule: int, recipients: int}> What was sent.
@@ -25,6 +33,7 @@ final class Delivery
     {
         $now ??= now();
         $sent = [];
+        $this->failures = 0;
 
         $schedules = Schedule::query()->with('report')->where('enabled', true)->get();
 
@@ -45,26 +54,26 @@ final class Delivery
                 continue;
             }
 
-            // Atomic conditional claim in UTC so concurrent cron workers cannot
-            // deliver the same schedule twice or fail comparisons across timezones.
-            $nowUtc = \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'));
-            $previousRun = $schedule->last_run_at;
+            // Atomic conditional claim using the column's raw stored value and the
+            // model's own storage formatter so non-UTC app.timezone configurations
+            // compare in the exact format persisted in the database.
+            $previousRaw = $schedule->getRawOriginal('last_run_at');
+            $nowStored = $schedule->fromDateTime($now);
             $claim = Schedule::query()
                 ->whereKey($schedule->id)
                 ->where('enabled', true);
 
-            if ($previousRun === null) {
+            if ($previousRaw === null) {
                 $claim->whereNull('last_run_at');
             } else {
-                $previousUtc = \DateTimeImmutable::createFromInterface($previousRun)
-                    ->setTimezone(new \DateTimeZone('UTC'))
-                    ->format('Y-m-d H:i:s');
-                $claim->where('last_run_at', $previousUtc);
+                $claim->where('last_run_at', $previousRaw);
             }
 
-            if ($claim->update(['last_run_at' => $nowUtc->format('Y-m-d H:i:s')]) === 0) {
+            if ($claim->update(['last_run_at' => $nowStored]) === 0) {
                 continue;
             }
+
+            $queuedCount = 0;
 
             try {
                 $blocks = $this->runner->report(
@@ -72,17 +81,53 @@ final class Delivery
                     $schedule->report->timezone,
                 );
 
-                // Queue individually so recipients do not see each other's addresses.
-                foreach ($recipients as $recipient) {
-                    Mail::to($recipient)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format));
+                // Build the CSV/XLSX attachment once per schedule instead of once per recipient.
+                $attachment = null;
+                if ($schedule->format === 'csv') {
+                    $attachment = Export::csv($blocks);
+                } elseif ($schedule->format === 'xlsx') {
+                    $attachment = Export::xlsx($blocks);
                 }
 
-                $sent[] = ['schedule' => (int) $schedule->id, 'recipients' => count($recipients)];
+                // Queue individually so recipients do not see each other's addresses.
+                foreach ($recipients as $recipient) {
+                    Mail::to($recipient)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format, $attachment));
+                    $queuedCount++;
+                }
+
+                $sent[] = ['schedule' => (int) $schedule->id, 'recipients' => $queuedCount];
             } catch (\Throwable $error) {
-                error_log('[reportshq] scheduled delivery failed for schedule '.$schedule->id.': '.$error->getMessage());
+                $this->failures++;
+
+                // If nothing was queued yet, release the claim so the next scheduler tick can retry.
+                if ($queuedCount === 0) {
+                    try {
+                        Schedule::query()
+                            ->whereKey($schedule->id)
+                            ->where('last_run_at', $nowStored)
+                            ->update(['last_run_at' => $previousRaw]);
+                    } catch (\Throwable) {
+                        // Best-effort rollback; keep reporting the primary failure.
+                    }
+                }
+
+                $this->logError($schedule->id, $error);
             }
         }
 
         return $sent;
+    }
+
+    private function logError(mixed $scheduleId, \Throwable $error): void
+    {
+        $message = '[reportshq] scheduled delivery failed for schedule '.$scheduleId.': '.$error->getMessage();
+
+        if (class_exists(Log::class) && Log::getFacadeRoot() !== null) {
+            Log::error($message, ['schedule_id' => $scheduleId, 'exception' => $error]);
+
+            return;
+        }
+
+        error_log($message);
     }
 }
