@@ -1,6 +1,6 @@
 ---
 name: stacks-socials
-description: Use when implementing social sign-in, Apple callbacks, PKCE/session handoff, named publishing identities, or publishing through native platform drivers. Covers @stacksjs/socials and config/socials.ts.
+description: Use for social sign-in (Apple/OAuth/PKCE/2FA handoff) and named social publishing drivers. Covers @stacksjs/socials and config/socials.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -91,7 +91,9 @@ returns `socialHandoffCodeRedirect(code, { redirectTo?, allowedHosts? })`, a
 no-store 302 to `redirectTo#stx_handoff=<code>` plus the binding cookie.
 Browser `useAuth().completeSocialLogin()` strips the fragment and POSTs the code
 to `POST /auth/handoff`, which redeems it once (60 seconds, this browser only)
-and answers with the token pack and auth cookie. Native apps bind with
+and answers with the token pack and auth cookie. An account with 2FA on gets
+the `/login` challenge instead (`{ requires_two_factor, challenge_token }`),
+finished with `verifyTwoFactorLogin()`. Native apps bind with
 `{ challenge }` and redeem with `{ code, verifier }`.
 
 socialHandoffRedirect(pack, ...) still emits the older fragment carrying the

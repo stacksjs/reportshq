@@ -12,6 +12,13 @@ import {
 } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
+import { createCsrfCookie } from '../../Middleware/Csrf'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'VerifyAuthenticationAction',
@@ -19,19 +26,21 @@ export default new Action({
   method: 'POST',
   async handle(request: RequestInstance) {
     const body = request.all()
-    const credential = body.res as AuthenticationCredential
+    const credential = body?.res as AuthenticationCredential | undefined
+    if (!credential || typeof credential.id !== 'string' || credential.id.length === 0)
+      return response.error('Invalid passkey credential', 422)
 
     const email = request.get('email') ?? ''
 
     const user = await findAuthUserByEmail(email)
 
     if (!user)
-      return response.notFound('User not found')
+      return response.unauthorized('Authentication failed')
 
     const userPasskey = await getUserPasskey(user.id as number, credential.id)
 
     if (!userPasskey)
-      return response.notFound('Passkey not found')
+      return response.unauthorized('Authentication failed')
 
     // Read + delete the server-stored challenge for this user. The
     // previous flow trusted `body.challenge` from the client, which
@@ -98,10 +107,12 @@ export default new Action({
         expiresInMinutes: policy.expiresInMinutes,
         withRefreshToken: policy.withRefreshToken,
       })
+      // Refused, not broken: a disabled account (stacksjs/stacks#3605) gets
+      // the answer any other failed passkey gets.
       if (!session)
-        return response.serverError('Authentication session could not be created')
+        return response.unauthorized('Authentication failed')
 
-      return response.json({
+      const res = response.json({
         ...verification,
         access_token: session.token,
         refresh_token: session.refreshToken,
@@ -113,7 +124,15 @@ export default new Action({
           email: session.user?.email,
           name: session.user?.name,
         },
-      }, { headers: { 'Set-Cookie': authCookieForBrowserSession(session.token, session.expiresIn) } })
+      }, {
+        headers: {
+          'Set-Cookie': authCookieForBrowserSession(session.token, session.expiresIn),
+          'Cache-Control': 'private, no-store',
+          'Pragma': 'no-cache',
+        },
+      })
+      res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+      return res
     }
     catch (error) {
       console.error('Authentication verification failed:', error)

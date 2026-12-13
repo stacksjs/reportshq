@@ -1,6 +1,6 @@
 ---
 name: stacks-newsletter
-description: Use when managing native subscriber lists, opt-in/unsubscribe, campaigns, scheduled delivery, variants, idempotency, or delivery usage. Covers @stacksjs/newsletter and the native marketing bundle.
+description: Use for subscriber lists, opt-in/unsubscribe, campaigns, scheduled delivery, variants, and idempotency. Covers @stacksjs/newsletter.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -33,7 +33,8 @@ framework defaults (`resources/components/Marketing/SubscribeForm.stx`) and
 needs no setup. It is an stx component: it submits in place with a spinner and
 shows the answer under the field, and without JavaScript it still posts as a
 plain form. Props are all optional: `list` (a public list's slug, else the
-default list), `source`, `label`, `placeholder`, `intro`, `fine`,
+default list), `source`, `label` (the button text, and the form's accessible
+name), `placeholder`, `intro`, `fine`,
 `successText`, `alreadyText`, `tone` (`primary` or `outline`), `buttonClass`,
 `returnTo`, and `outcome`. A plain post comes back with `?subscribe=<outcome>`;
 pass it to `outcome` so the page shows the answer on load. Restyle it with the
@@ -78,7 +79,10 @@ at once and promotes a pending membership. The auto-created default list is
 single opt-in unless `config/email.ts` sets `newsletter: { doubleOptIn: true }`
 (read when the first signup creates the list). `email_lists` and
 `email_list_subscribers` are not gated by the marketing feature, because the
-signup needs them in every app. A default list created by an older release has
+signup needs them in every app. An app without the framework models gets
+them from `buddy migrate` once it has `subscribers` and `subscriber_emails`,
+and the subscribers it already had join the default list in their current
+state (#3543). A default list created by an older release has
 `double_opt_in` on; set it off if you do not want confirmation there. The
 confirm and unsubscribe routes stay reachable in maintenance and coming-soon
 mode, like the signup.

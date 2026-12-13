@@ -1,6 +1,6 @@
 ---
 name: stacks-docs
-description: Use when auditing, writing, building or configuring Stacks documentation - source accuracy, generated references, snippets, links, BunPress navigation, metadata or SEO. Covers @stacksjs/docs and config/docs.ts.
+description: Use for authoring, auditing, building, or configuring BunPress docs - source accuracy, generated refs, links, nav, and SEO. Covers @stacksjs/docs and config/docs.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -74,19 +74,22 @@ The framework provides these freshness checks. They are contributor tooling;
 an application need not carry the framework's documentation inventory.
 
 ```bash
-buddy docs:buddy:check
-buddy docs:artifacts:check
-buddy docs:capabilities:check
-buddy docs:desktop-matrix:check
-buddy docs:links:check
-buddy docs:snippets:check
-buddy docs:agent-counts:check
-buddy docs:native-skills:check
+buddy docs:buddy --check
+buddy docs:artifacts --check
+buddy docs:capabilities --check
+buddy docs:desktop-matrix --check
+buddy docs:links --check
+buddy docs:snippets --check
+buddy docs:agent-counts --check
+buddy docs:native-skills --check
 ```
 
 The corresponding command without `:check` regenerates an inventory where
-supported. `docs:links` reports links. `docs:snippets` writes an exception
-baseline, so fix broken examples instead of using it to accept regressions.
+supported. `docs:links` reports links to missing pages, `#anchors` their page
+does not render, and sidebar or nav entries in `config/docs.ts` that lead
+nowhere, so there is no need to script those checks. `docs:snippets` writes an
+exception baseline, so fix broken examples instead of using it to accept
+regressions.
 
 In a fresh contributor checkout, install the frozen dependency graph and build
 the packages listed by `.github/scripts/subpath-packages.ts`, as CI does, before

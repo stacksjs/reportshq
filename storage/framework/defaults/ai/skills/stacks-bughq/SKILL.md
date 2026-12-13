@@ -1,6 +1,7 @@
 ---
 name: stacks-bughq
-description: Use when configuring, connecting, or querying BugHQ error monitoring in a Stacks application. Covers config/services.ts, config/monitoring.ts, createBugHqReporter, buddy hq:connect bughq, GitHub Actions production secrets, dashboard error views, and BugHQ ingest/issue APIs.
+description: Use for BugHQ error monitoring - buddy hq:connect bughq, createBugHqReporter, production secrets, and ingest/issue APIs. Covers config/services.ts and config/monitoring.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -64,6 +65,23 @@ export default {
 
 `buddy hq:connect bughq` writes `BUGHQ_KEY`, `BUGHQ_READ_KEY`, and `BUGHQ_PROJECT_ID` to `.env`, sends a synthetic test error, and reads it back via the read key.
 
+The reporter only runs in production and staging, and a deploy reads `.env.production`, never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect bughq --env production
+```
+
+## What reaches BugHQ
+
+Everything goes through `report()` from `@stacksjs/logging`, which writes the error log line and hands the error to every registered reporter:
+
+- a request that fails with a 5xx or an uncaught throw (a request's 4xx is logged at debug and not reported);
+- a queued job that fails for good, on every queue driver, with `job`, `jobId`, `queue`, `connection`, `attempts`, `maxAttempts` and the dispatching request's `trace_id`. Attempts that will be retried are not reported;
+- a scheduled task that fails, with `task` and `expression`, whether or not it has `withErrorHandler()`;
+- your own `report(error, { label, context })` calls.
+
+Each event carries the ambient log context (`trace_id`, `shareContext()`, `withLogContext()`) under the caller's context, so an issue joins to its logs. When log scrubbing is on, the context is scrubbed the same way a log line is before it leaves the process.
+
 ## Environment Variables
 
 | Variable | Purpose | Scope |
@@ -73,7 +91,9 @@ export default {
 | `BUGHQ_READ_KEY` | Project read key for dashboard and CLI queries | Server-only secret |
 | `BUGHQ_PROJECT_ID` | BugHQ project identifier | Server |
 | `BUGHQ_DSN` | Optional DSN override | Server |
-| `BUGHQ_RELEASE` | Optional release/commit SHA tag | Server |
+| `BUGHQ_RELEASE` | Optional override for the release tag | Server |
+| `APP_RELEASE` | Deployed Git commit, set by Buddy on box and Fly deployments | Server |
+| `APP_RELEASE_ID` | The box release directory name or Fly image tag | Server |
 
 `createBugHqReporter` only activates in `REMOTE_TELEMETRY_ENVIRONMENTS` (`production`, `staging`), so local dev and test runs never pollute production issues.
 

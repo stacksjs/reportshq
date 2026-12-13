@@ -1,6 +1,6 @@
 ---
 name: stacks-hq
-description: Use when metering usage against a plan allowance, answering the X-HQ-Usage header, mounting an HQ service's connect and usage endpoints, connecting an app with buddy hq:connect, or reading an HQ service from an app. Covers @stacksjs/hq (meter, service, client, testing), the HQ entries in config/services.ts and buddy hq:status.
+description: Use for HQ services (AnalyticsHQ, BugHQ, CommsHQ, LogHQ), plan metering, X-HQ-Usage, buddy hq:connect/status. Covers @stacksjs/hq and config/services.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -15,7 +15,12 @@ identity. It has no runtime dependencies; a database client or a store is
 passed in.
 
 Import from the subpath you need: `@stacksjs/hq/meter`, `@stacksjs/hq/service`,
-`@stacksjs/hq/client`, `@stacksjs/hq/testing`.
+`@stacksjs/hq/connect-return`, `@stacksjs/hq/client`, `@stacksjs/hq/testing`.
+
+Use `@stacksjs/hq/connect-return` (`connectPath`, `connectReturn`, `withConnectReturn`)
+for safe post-login redirects back to `/cli/connect?code=...` rather than copying a
+local `resources/data/connect-return.ts` file (the subpath is zero-dependency and
+safe to import in stx client scripts).
 
 For service-specific setup, environment variables, and endpoints, read:
 - `stacks-bughq`: BugHQ error monitoring (`createBugHqReporter`, `config/monitoring.ts`)
@@ -35,7 +40,14 @@ several app instances converge on one total. A crash loses at most one flush
 interval.
 
 - `sqlCounterStore(db, { dialect })` is the store over `usage_counters`, keyed by
-  (owner, meter, period). The period is `YYYY-MM` in UTC (`periodOf`).
+  (owner, meter, period). The period is `YYYY-MM` in UTC (`periodOf`) by default.
+- `createCounter({ store, period })` takes `'month'`, `'day'` (`YYYY-MM-DD`,
+  `dayPeriod`), `{ anchorDay }` for a billing cycle (`YYYY-MM@DD`,
+  `anchoredPeriod`; in a month shorter than the anchor it starts on the last
+  day) or a function. A list (`['month', 'day']`) records each unit into every
+  period in one flush and admits against the first; `dailyTotals(store, owner,
+  meter, from, to)` reads a per-day chart back. All boundaries are UTC. Tables
+  made before daily periods need `usageCountersWidenPeriodSql({ dialect })`.
 - `usageCountersMigrationSql({ dialect })` returns the table's DDL for a
   migration; `ensureUsageCountersTable(db)` provisions it explicitly. Nothing is
   written implicitly.
@@ -43,6 +55,20 @@ interval.
   events count under `meter`, dropped ones under `droppedMeter(meter)`.
 - `usageOf` answers `null` when nothing is known yet. Read that as "no reason to
   act", not as zero.
+
+**Admission across processes.** `admit` decides from the process's own view, so
+N processes can each spend a limit. Three modes:
+
+- per process: `admit` - no round trip, approximate with several processes;
+- shared store: `createCounter({ store, sharedStore: redisAdmissionStore(redis), leaseSize })`
+  then `await admitShared(...)` - one atomic `INCRBY` per `leaseSize` units, leases
+  cut at the ceiling so the processes together never admit past it, primed from
+  the durable total so a restart cannot re-admit an account already over.
+  Unreachable store: refused, or the per-process view with `sharedFailure: 'open'`.
+  A trailing `quantity` (`admitShared(owner, meter, limit, policy, rows.length)`)
+  admits a known-size job whole or not at all; `release(admission, n)` gives back
+  the `n` units that never ran, from `admission.counted` stored with the job;
+- `reserveUsage` - exact, one round trip per unit.
 
 **Reservation, for sends.** `reserveUsage(store, meter, quantity)` and
 `releaseUsage` are a compare-and-set against a `UsageQuotaStore`. They fail
@@ -65,6 +91,13 @@ decided. Thresholds are computed in integers.
   SDK would retry.
 - `HARD_SEND` (`'hard-send'`): after the 20% grace `allowed` is false.
   `enforceQuota(meter, used, limit)` throws the typed `QuotaExceededError`.
+- `HARD_REQUEST` (`'hard-request'`): a metered API on a capped plan. The unit
+  that reaches the limit is taken, the next is refused. No grace.
+- `OVERAGE` (`'overage'`): a metered API on a paid plan. Never refuses;
+  `overage` on the evaluation is the units past the limit, for billing.
+- `quotaExceededResponse(errorOrAdmission, { period, upgradeUrl })` is the 429:
+  `Retry-After` to the next period, `X-HQ-Usage`, and
+  `{ error: 'quota_exceeded', meter, used, limit, period, resetAt, upgradeUrl }`.
 - A `null` limit is unlimited. A limit of `0` refuses the first send.
 
 ## The usage header
@@ -92,8 +125,18 @@ return new Response(null, {
 
 ## Service contract
 
-`createHqService(adapter)` returns handlers a service mounts in its own
-`routes/hq.ts`. They take a Fetch-style request and return a `Response`.
+To start a new service, run `buddy make:hq-service <name>` rather than writing
+these files by hand: it generates `app/Hq/adapter.ts`, `app/Hq/service.ts`,
+thin actions under `app/Actions/Hq/*Action.ts`, a clean 1-route-per-line
+`routes/hq.ts` (rate limited, mounted at the root), the approve page
+`resources/views/cli/connect.stx`, the tables' migration and a
+`hqServiceContract` test that passes as generated. See the hq README.
+
+`createHqService(adapter)` returns handlers a service delegates to from its
+`app/Actions/Hq/*Action.ts` actions. They accept a Fetch `Request` **or** a
+Stacks `EnhancedRequest` directly (reading `request.jsonBody` when the router
+has already parsed the stream, and `request.getParam('code')` / `request.params`),
+so no manual `hqRequest(request)` adapter is needed.
 
 | Route | Answer |
 |---|---|
@@ -165,6 +208,24 @@ never printed. It then sends one test error and one test log and reads each
 back with the read key. `--no-open` and `--no-verify` skip those steps, and a
 service that answers 404 on the connect route is reported as not available yet
 without failing the others.
+
+`.env` is the dev server's file, and a deploy never reads it: `buddy deploy`
+loads `.env.<environment>`, and the BugHQ reporter, the LogHQ transport and the
+CommsHQ mail driver only run in production and staging. So connect with
+`--env production` (or `--env staging`) for an app that deploys:
+
+```bash
+./buddy hq:connect bughq loghq --env production
+```
+
+The keys are then written to `.env` and to `.env.production`, and the success
+line names both files. A file that already encrypts its values gets these
+encrypted under the same key, a plain one stays plain, and one that does not
+exist yet is created encrypted, since `.env.production` is a file an app
+commits. Without the flag, an app that has a `.env.production` is told after
+the connect that the keys are in `.env` only. `development`, `dev` and `local`
+name `.env` itself, as they do for `buddy env:set --env`. `buddy
+support:install` takes the same flag.
 
 `config/services.ts` lists each service's URL, keys and project, as
 `services.bughq`, `services.loghq` and so on. `config/logging.ts` and

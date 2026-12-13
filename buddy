@@ -8,7 +8,8 @@ USER_LOCAL_BIN="${HOME}/.local/bin"
 PANTRY_INSTALLER="${ROOT_DIR}/storage/framework/scripts/pantry-install"
 # The standalone shell uses the exact acquisition cohort; once Bun runs,
 # Buddy checks the caller's and project's declared SDK ranges.
-PANTRY_VERSION="${PANTRY_VERSION:-0.11.205}"
+PANTRY_VERSION="${PANTRY_VERSION:-0.11.231}"
+PANTRY_VERSION="${PANTRY_VERSION#v}"
 PANTRY_BOOTSTRAP_TIMEOUT_SECONDS="${PANTRY_BOOTSTRAP_TIMEOUT_SECONDS:-600}"
 PANTRY_DEPENDENCIES_TIMEOUT_SECONDS="${PANTRY_DEPENDENCIES_TIMEOUT_SECONDS:-1200}"
 
@@ -71,13 +72,30 @@ kill_descendants() {
 ACTIVE_COMMAND_PID=""
 ACTIVE_WATCHDOG_PID=""
 TIMEOUT_FLAG=""
+WATCHDOG_READY=""
 VERSION_OUTPUT=""
+
+# Stop the active watchdog and wait for it.
+#
+# The TERM waits for the watchdog to acknowledge that its own TERM trap is in
+# place. A TERM that lands earlier can arrive while the forked subshell still
+# runs this shell's handler and is about to reset its traps: dash records the
+# signal, then drops it with the parent's trap, and the watchdog sleeps out
+# its whole timer (600 s by default) while this shell waits on it. That is
+# rare, needs the watched command to finish before the subshell is scheduled,
+# and hung a launcher test on a loaded CI runner.
+stop_watchdog() {
+  if [ -n "$WATCHDOG_READY" ]; then
+    while [ ! -s "$WATCHDOG_READY" ] && kill -0 "$ACTIVE_WATCHDOG_PID" 2>/dev/null; do :; done
+  fi
+  kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
+  wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
+  ACTIVE_WATCHDOG_PID=""
+}
 
 cleanup_command() {
   if [ -n "$ACTIVE_WATCHDOG_PID" ]; then
-    kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-    wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-    ACTIVE_WATCHDOG_PID=""
+    stop_watchdog
   fi
   if [ -n "$ACTIVE_COMMAND_PID" ]; then
     kill_descendants "$ACTIVE_COMMAND_PID" KILL
@@ -88,6 +106,10 @@ cleanup_command() {
   if [ -n "$TIMEOUT_FLAG" ]; then
     rm -f "$TIMEOUT_FLAG"
     TIMEOUT_FLAG=""
+  fi
+  if [ -n "$WATCHDOG_READY" ]; then
+    rm -f "$WATCHDOG_READY"
+    WATCHDOG_READY=""
   fi
   if [ -n "$VERSION_OUTPUT" ]; then
     rm -f "$VERSION_OUTPUT"
@@ -103,6 +125,7 @@ run_with_timeout() {
   timeout_seconds="$1"
   shift
   TIMEOUT_FLAG=$(mktemp "${TMPDIR:-/tmp}/buddy-timeout.XXXXXX") || return 1
+  WATCHDOG_READY=$(mktemp "${TMPDIR:-/tmp}/buddy-watchdog.XXXXXX") || return 1
 
   "$@" &
   ACTIVE_COMMAND_PID=$!
@@ -120,6 +143,8 @@ run_with_timeout() {
     }
     trap stop_timer 0
     trap 'exit 0' HUP INT TERM
+    # From here a TERM is handled by this subshell's own trap; see stop_watchdog.
+    printf 'ready\n' > "$WATCHDOG_READY"
     wait_timer() {
       # A stop between fork and $! publication must not exit with an
       # unowned timer. Defer it until this shell knows which child to reap.
@@ -160,18 +185,31 @@ run_with_timeout() {
   finished_pid="$ACTIVE_COMMAND_PID"
   ACTIVE_COMMAND_PID=""
 
-  kill "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-  wait "$ACTIVE_WATCHDOG_PID" 2>/dev/null || true
-  ACTIVE_WATCHDOG_PID=""
+  stop_watchdog
 
   if [ -s "$TIMEOUT_FLAG" ]; then
     kill_descendants "$finished_pid" KILL
     command_status=124
   fi
-  rm -f "$TIMEOUT_FLAG"
+  rm -f "$TIMEOUT_FLAG" "$WATCHDOG_READY"
   TIMEOUT_FLAG=""
+  WATCHDOG_READY=""
 
   return "$command_status"
+}
+
+# An existing Pantry on PATH may be any release in the pinned series at or
+# above the pin (`^X.Y.Z` within the same minor), which is what Buddy's declared
+# ts-pantry range accepts. A binary this script downloads must be the exact pin.
+pantry_version_matches() {
+  case "$1" in "pantry $PANTRY_VERSION"|"pantry $PANTRY_VERSION "*) return 0 ;; esac
+  [ "${2:-exact}" = compatible ] || return 1
+  have=${1#pantry }
+  [ "$have" != "$1" ] || return 1
+  have=${have%% *}
+  case "$have" in *[!0-9.]*|*.*.*.*|.*|*.|*..*) return 1 ;; *.*.*) ;; *) return 1 ;; esac
+  [ "${have%.*}" = "${PANTRY_VERSION%.*}" ] || return 1
+  [ "${have##*.}" -ge "${PANTRY_VERSION##*.}" ] 2>/dev/null
 }
 
 verify_pantry() {
@@ -189,17 +227,28 @@ verify_pantry() {
     printf 'Could not run pantry --version (exit %s). Pantry %s is required. Install it and put it first on PATH, then retry.\n%s\n' "$probe_status" "$PANTRY_VERSION" "$actual" >&2
     return 1
   fi
-  case "$actual" in
-    "pantry $PANTRY_VERSION"|"pantry $PANTRY_VERSION "*) return 0 ;;
-    *)
-      printf 'Pantry %s is required, but pantry --version returned: %s\nInstall the required version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "$actual" >&2
-      return 1
-      ;;
-  esac
+  pantry_version_matches "$actual" "${1:-exact}" && return 0
+  if [ "${1:-exact}" = compatible ]; then
+    printf 'Pantry %s or a newer %s.x is required, but pantry --version returned: %s\nInstall a compatible version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "${PANTRY_VERSION%.*}" "$actual" >&2
+  else
+    printf 'Pantry %s is required, but pantry --version returned: %s\nInstall the required version and put it first on PATH, then retry.\n' "$PANTRY_VERSION" "$actual" >&2
+  fi
+  return 1
 }
 
 is_usable_bun() {
-  [ -x "$1" ] && sh -c '"$1" --version >/dev/null 2>&1' sh "$1" 2>/dev/null
+  [ -x "$1" ] && { "$1" --version >/dev/null 2>&1; } 2>/dev/null
+}
+
+# Zero-fork check for whether a directory exists and contains at least one entry.
+dir_has_entries() {
+  [ -d "$1" ] || return 1
+  for _entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    if [ -e "$_entry" ] || [ -L "$_entry" ]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Run buddy with the correct PATH and NODE_PATH for pantry resolution.
@@ -237,7 +286,7 @@ run_buddy() {
   # it buys nothing; a directory with packages in it is the whole module root
   # for a pantry-installed app, and leaving it off is what makes `buddy` die on
   # `Cannot find module '@stacksjs/env'` from a preload.
-  if [ -d "${PANTRY_DIR}" ] && [ -n "$(ls -A "${PANTRY_DIR}" 2>/dev/null)" ]; then
+  if dir_has_entries "${PANTRY_DIR}"; then
     exec env PATH="${PANTRY_LOCAL_BIN}:${PATH}:${USER_LOCAL_BIN}" NODE_PATH="${ROOT_DIR}/node_modules:${PANTRY_DIR}${NODE_PATH:+:${NODE_PATH}}" "${BUN_CMD}" ${CONDITIONS} "${BUDDY_ENTRY}" "$@"
   fi
   exec env PATH="${PANTRY_LOCAL_BIN}:${PATH}:${USER_LOCAL_BIN}" "${BUN_CMD}" ${CONDITIONS} "${BUDDY_ENTRY}" "$@"
@@ -295,7 +344,7 @@ if ! command -v pantry >/dev/null 2>&1; then
 fi
 
 if [ "$pantry_bootstrap_failed" = "0" ] && command -v pantry >/dev/null 2>&1; then
-  if verify_pantry; then
+  if verify_pantry compatible; then
     run_with_timeout "${PANTRY_DEPENDENCIES_TIMEOUT_SECONDS}" pantry install || pantry_bootstrap_failed=1
   else
     pantry_bootstrap_failed=1

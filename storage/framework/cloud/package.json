@@ -45,19 +45,19 @@
     "deploy": "bun deploy.ts"
   },
   "dependencies": {
-    "@stacksjs/config": "^0.75.755",
-    "@stacksjs/dns": "^0.75.755",
-    "@stacksjs/logging": "^0.75.755",
-    "@stacksjs/path": "^0.75.755",
-    "@stacksjs/queue": "^0.75.755",
-    "@stacksjs/router": "^0.75.755",
-    "@stacksjs/storage": "^0.75.755",
-    "@stacksjs/utils": "^0.75.755",
-    "@stacksjs/validation": "^0.75.755"
+    "@stacksjs/config": "^0.75.832",
+    "@stacksjs/dns": "^0.75.832",
+    "@stacksjs/logging": "^0.75.832",
+    "@stacksjs/path": "^0.75.832",
+    "@stacksjs/queue": "^0.75.832",
+    "@stacksjs/router": "^0.75.832",
+    "@stacksjs/storage": "^0.75.832",
+    "@stacksjs/utils": "^0.75.832",
+    "@stacksjs/validation": "^0.75.832"
   },
   "devDependencies": {
-    "@stacksjs/cli": "^0.75.755",
+    "@stacksjs/cli": "^0.75.832",
     "better-dx": "^0.2.17",
-    "@stacksjs/env": "^0.75.755"
+    "@stacksjs/env": "^0.75.832"
   }
 }

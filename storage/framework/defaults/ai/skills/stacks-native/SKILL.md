@@ -1,6 +1,6 @@
 ---
 name: stacks-native
-description: Use when planning or implementing a Stacks feature, choosing a native API, or checking which framework capability already solves a task. A verified cheat sheet of the idiomatic call for every subsystem (models, queries, actions, routes, auth, jobs, events, mail, cache, storage, search, CMS, commerce, AI, stx, CLI, tests, deploy) plus the native package catalog, driver evidence and cross-package gotchas.
+description: Use first when planning or building any Stacks feature - idiomatic API cheat sheet, core package catalog, driver capabilities, and cross-package gotchas.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -36,8 +36,9 @@ or experimental.
    `@stacksjs/database/runtime` over full barrels. The barrels load tooling
    that a request does not need.
 6. **Money is integer minor units** (cents), everywhere.
-7. **Writes in a transaction go through `tx`.** Model calls inside
-   `transaction()` do not join it.
+7. **Model calls join `transaction()` on SQLite, Postgres, and MySQL** (via
+   AsyncLocalStorage, `#3269`). Use `tx` for raw query-builder writes and on
+   experimental Turso/libSQL where model transaction binding is unmeasured.
 8. **Failures can be silent.** `mail.send`, `notify` and `dispatch` resolve
    on failure, and every `log.*` call is async. Check results, use the
    `OrFail`/`AndCollect` variants, and `await log.flush()` before exiting.
@@ -342,82 +343,6 @@ emit('orders', 'created', { id })                      // emitToUser(42, 'notice
 broadcast server running in the same process; otherwise it warns and does
 nothing.
 
-## Platform services
-
-```ts
-// Cache (stacks-cache): not a global. TTL in seconds, 0 = forever, omitted = config.cache.ttl
-import { cache } from '@stacksjs/cache'
-await cache.remember(`post:${id}`, 300, () => Post.find(id)); await cache.del(`post:${id}`)
-
-// Storage (stacks-storage)
-import { Storage } from '@stacksjs/storage'   // the global `storage` is a lower-level namespace, not this facade
-const saved = await Storage.put(file, { disk: 'public', dir: 'avatars' })   // { path, url, ... }
-await Storage.disk('s3').write('x.txt', bytes)   // disk() returns an adapter: write/read/deleteFile/publicUrl
-
-// Search (stacks-search-engine), from the useSearch trait
-const hits = await Post.search('widget').where({ status: 'published' }).paginate(20, 1)
-
-// Logging, env, config (stacks-logging, stacks-env, stacks-config)
-await log.info('Order created', { orderId }); await log.error('Charge failed', err, { orderId })
-import { env } from '@stacksjs/env'
-const debug = env.DEBUG; const name = config.app.name   // config and log are globals; declare env keys in config/env.ts
-
-// i18n (stacks-i18n): t is a global; strings live in locales/*.yml with {name} interpolation
-t('greeting', { name })
-
-// Feature flags vs bundles (stacks-feature-flags, stacks-features)
-if (await Feature.for(user.id).active('new-checkout')) { /* user-scoped rollout, async */ }
-import { feature } from '@stacksjs/config'; if (feature('commerce')) { /* framework bundle, sync */ }
-```
-
-**Gotcha:** `cache` has no `forget()`; use `del`. `Storage.disk()` has no
-`put`/`get`. The search index holds only `id` plus the listed fields. Read
-`config` after `await overridesReady` in boot-time code. `setLocale` is
-process-global; use `applyRequestLocale(req)` per request.
-
-## Domains
-
-```ts
-// CMS (stacks-cms): built-in Post, Author, Page, Menu, Redirect, Comment, Tag models
-import { authors, posts } from '@stacksjs/cms'
-const published = await posts.fetchByStatus('published'); await posts.fetchByAuthor(authorId)
-// override a CMS endpoint: create app/Actions/Cms/PostIndexAction.ts
-
-// Payments and commerce (stacks-payments, stacks-commerce): integer cents
-import { Payment } from '@stacksjs/payments'
-const session = await Payment.checkout(user, { mode: 'payment', lines: [{ price: 'price_x', quantity: 1 }], successUrl, cancelUrl })
-await Payment.subscribe(user, 'premium-monthly')
-import { commerce } from '@stacksjs/commerce'; await commerce.orders.placeOrder({ order, items, payment, idempotencyKey })
-
-// AI (stacks-ai): provider comes from config ai.default, a provider name or model id
-import { createAIClient, createEmbedding } from '@stacksjs/ai'
-const { content } = await createAIClient(config.ai).generate([{ role: 'user', content: 'Hi' }], { system: 'Be brief.' })
-```
-
-- **Sites:** `@stacksjs/sites` provides `siteResolver`, `currentSite()` and
-  `forSite(query, column, siteId)`. Queries are not scoped to a site automatically.
-- **Newsletter:** `newsletter.subscribe(email, { list })` from `@stacksjs/newsletter`.
-- **Analytics:** render `getAnalyticsHead(analytics)` in your layout. Nothing
-  is injected for you.
-- **Images:** `image(src).widths([320, 640]).formats(['avif', 'webp']).generate()`.
-- **Charts:** `new Chart(canvas, { type, data })` from `@stacksjs/charts`.
-- **Gotcha:** the default `User` is not `billable`. Publish it and enable the
-  trait before calling `user.checkout()`. `ask()`/`summarize()` always use
-  Bedrock, and `createEmbedding` defaults to OpenAI.
-
-## Utilities (`stacks-strings`, `stacks-arrays`, `stacks-collections`, `stacks-datetime`, `stacks-slug`)
-
-```ts
-import { camelCase, plural, slug, truncate } from '@stacksjs/strings'   // slug('Hello World') -> 'hello-world'
-import { chunk, groupBy, sortBy, unique } from '@stacksjs/arrays'
-collect(users).pluck('name').toArray()                                  // collect is a server global
-import { now } from '@stacksjs/datetime'; now().addDays(3).format('YYYY-MM-DD')   // immutable, months 1-based
-import { uniqueSlug } from '@stacksjs/slug'; await uniqueSlug(title, { table: 'posts', column: 'slug' })
-```
-
-**Gotcha:** `uniqueSlug` checks first and writes later, so keep a UNIQUE
-index. `arrays.range()` is a statistic (max minus min), not a sequence.
-
 ## Frontend (`stacks-stx`, `stacks-composables`, `stacks-ts-css`, `stacks-ui`)
 
 ```stx
@@ -489,6 +414,18 @@ test('creates a post', async () => {
 `./buddy dev:desktop` runs the app in a native window (`stacks-desktop`). The
 mobile build reuses the stx views (`stacks-mobile`).
 
+## Common anti-patterns to avoid
+
+These recur across real apps and always have a native Stacks answer:
+
+- **Bloated route files:** Never write multi-line inline handlers in `routes/*.ts`. Keep 1 route per line delegating to `'Actions/<Domain>/*Action'`, group shared prefixes/middleware with `route.group()`, split large surfaces into domain route files, and delete unused scaffold files (`routes/users.ts`, `routes/v1.ts`).
+- **Copy-pasted framework helpers:** Do not copy `authCookie.ts`, `health.ts`, `signup-guard.ts`, or `hqRequest()` between apps. Use `@stacksjs/auth/cookie`, `route.health({ app, extra, aliasPaths })`, `honeypot` middleware (`@stacksjs/forms/spam`), `Actions/Auth/CsrfTokenAction`, `Actions/Password/SendPasswordResetEmailAction`, and `@stacksjs/hq/service` directly.
+- **Relative default imports:** Never import `../storage/framework/defaults/...`; always import `@stacksjs/defaults/<path>.ts`.
+- **Vanilla DOM in `.stx`:** Never write `var`, `document.querySelector*`, or `window.*` in `.stx` `<script client>` blocks. Use STX signals, directives, and composables.
+- **Redundant dependencies or legacy test boot:** If `better-dx` is in `package.json`, do not re-declare its bundled tools and ensure `bunfig.toml` has `linker = "hoisted"`. Switch `tests/setup.ts` from legacy `setupTestEnvironment()` to `bootTestEnvironment()`.
+- **External CLI workarounds & repo secrets sprawl:** Prefer native `@stacksjs/*` and `ts-*` packages over shelling out to external tools (e.g. `ffmpeg`). Store encrypted production env in `.env.production` with `.env.keys` rather than duplicating secrets in CI. Isolate queue/cache key prefixes per app when sharing Redis/Dragonfly.
+- **App-local workarounds for framework gaps:** Always fix missing abstractions or bugs at the source (Stacks core, stx, craft, pantry, `ts-*`) rather than patching around them in individual apps.
+
 ## Cross-cutting boundaries
 
 - **Bundles and routes are separate.** Optional bundles control which models,
@@ -507,7 +444,13 @@ mobile build reuses the stx views (`stacks-mobile`).
 ## Keeping this current
 
 Inside the framework repository, `./buddy docs:native-skills` regenerates
-CATALOG.md and CAPABILITIES.md. `./buddy docs:native-skills:check` reports a
+CATALOG.md and CAPABILITIES.md. `./buddy docs:native-skills --check` reports a
 package without guidance or a stale reference. That check proves coverage, not
 that every sentence is right, so verify an idiom against its source entrypoint
 before relying on an edge case.
+
+## Disclosed References
+
+Load these reference files only when the task touches their scope:
+
+- [Native Platform Services, Domains, and Utilities Cheat Sheet](references/platform-and-domains.md) - Idiomatic calls for platform services (cache, storage, search, malware, maps, AI, desktop, mobile), domains (commerce, payments, CMS, newsletter, i18n), and utility facades.

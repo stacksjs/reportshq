@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
 <script client>
 type PostStatus = 'draft' | 'published' | 'archived'
 interface OptionRecord { id: string, name: string, slug: string }
@@ -106,6 +107,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy() || contentLoading() || contentLoadFailed())
+    return
   const draft: PostDraft = {
     title: postTitle().trim(),
     excerpt: excerpt().trim(),

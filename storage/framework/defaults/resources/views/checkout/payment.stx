@@ -26,26 +26,35 @@ interface CartRow {
 interface StorefrontLineItem { lineTotal: number }
 
 const { verifyCartCookie } = require('../../../app/Storefront/CartCookie')
-const { readStorefront } = require('../../../app/Storefront/StorefrontDatabase')
+const { readStorefrontAsync } = require('../../../app/Storefront/StorefrontDatabase')
 const { storefrontCurrency, storefrontMoney, storefrontSummary } = require('../../../app/Storefront/StorefrontMoney')
-const { storefrontCartSummary } = require('../../../app/Storefront/StorefrontPricing')
+const { storefrontCartSummaryAsync } = require('../../../app/Storefront/StorefrontPricing')
 
 // Signed by the storefront actions as the token, a dot and its HMAC. An
 // unsigned or tampered cookie is no cart, and is never looked up.
 const token = verifyCartCookie(requestContext.cookie('stacks_cart'))
 
 const found = token
-  ? readStorefront('views/checkout/payment.stx', { cart: null, items: [], summary: null }, (db: import('bun:sqlite').Database) => {
-      const row = db.query<CartRow, [string]>(`SELECT * FROM carts WHERE session_token = ?1 AND status = 'active' LIMIT 1`).get(token)
+  ? await readStorefrontAsync('views/checkout/payment.stx', { cart: null, items: [], summary: null }, async (db: any) => {
+      const row: CartRow | undefined = await db
+        .selectFrom('carts')
+        .selectAll()
+        .where('session_token', '=', token)
+        .where('status', '=', 'active')
+        .limit(1)
+        .executeTakeFirst()
       if (!row)
         return { cart: null, items: [], summary: null }
 
       // Every amount below is integer minor units of the cart's currency.
       const currency = storefrontCurrency(row.currency)
-      const lines = db.query<CartSummaryRow, [number]>(`
-        SELECT product_name, quantity, total_price
-        FROM cart_items WHERE cart_id = ?1 ORDER BY id ASC
-      `).all(row.id).map((line: CartSummaryRow) => {
+      const lineRows: CartSummaryRow[] = await db
+        .selectFrom('cart_items')
+        .select(['product_name', 'quantity', 'total_price'])
+        .where('cart_id', '=', row.id)
+        .orderBy('id', 'asc')
+        .execute()
+      const lines = lineRows.map((line: CartSummaryRow) => {
         const qty = Number(line.quantity)
         const lineTotal = Number(line.total_price)
         return {
@@ -57,7 +66,7 @@ const found = token
       })
 
       // Priced with the store's automatic discounts, exactly as PlaceOrderAction charges.
-      return { cart: row, items: lines, summary: storefrontCartSummary(db, row.id, currency) }
+      return { cart: row, items: lines, summary: await storefrontCartSummaryAsync(db, row.id, currency) }
     })
   : { cart: null, items: [], summary: null }
 
@@ -107,17 +116,17 @@ const formError = requestContext.formError()
               fields anyway so the experience matches a real store. -->
           <form action="/api/checkout/place" method="POST" class="mt-8 space-y-5">
             <div>
-              <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Card number</label>
-              <input type="text" inputmode="numeric" placeholder="4242 4242 4242 4242" autocomplete="cc-number" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <label for="checkout-card-number" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Card number</label>
+              <input id="checkout-card-number" type="text" inputmode="numeric" placeholder="4242 4242 4242 4242" autocomplete="cc-number" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
             </div>
             <div class="grid gap-4 grid-cols-2">
               <div>
-                <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Expiry</label>
-                <input type="text" inputmode="numeric" placeholder="MM / YY" autocomplete="cc-exp" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label for="checkout-card-expiry" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Expiry</label>
+                <input id="checkout-card-expiry" type="text" inputmode="numeric" placeholder="MM / YY" autocomplete="cc-exp" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               </div>
               <div>
-                <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">CVC</label>
-                <input type="text" inputmode="numeric" placeholder="123" autocomplete="cc-csc" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label for="checkout-card-cvc" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">CVC</label>
+                <input id="checkout-card-cvc" type="text" inputmode="numeric" placeholder="123" autocomplete="cc-csc" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               </div>
             </div>
 

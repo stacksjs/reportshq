@@ -1,6 +1,7 @@
 ---
 name: stacks-loghq
-description: Use when configuring, connecting, or querying LogHQ structured log aggregation in a Stacks application. Covers config/services.ts, config/logging.ts, createLogHqTransport, buddy hq:connect loghq, dashboard log views, and LogHQ analytics/archive endpoints.
+description: Use for LogHQ structured log aggregation - buddy hq:connect loghq, createLogHqTransport, dashboard logs, archive APIs. Covers config/logging.ts and config/services.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -36,6 +37,8 @@ const loghq = {
   key: services.loghq.key,
   baseUrl: services.loghq.url,
   project: env.LOGHQ_PROJECT || env.APP_NAME,
+  // Optional: the channel of every entry that names none (a `struct` event names its own).
+  channel: 'checkout',
   level: 'info',
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,
 } satisfies LogHqLoggingOptions
@@ -60,6 +63,12 @@ export default {
 ```
 
 `buddy hq:connect loghq` writes `LOGHQ_KEY`, `LOGHQ_READ_KEY`, and `LOGHQ_PROJECT_ID` to `.env`, ships a test log record, and verifies it via the read API.
+
+The transport only runs in production and staging, and a deploy reads `.env.production`, never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect loghq --env production
+```
 
 ## Environment Variables
 

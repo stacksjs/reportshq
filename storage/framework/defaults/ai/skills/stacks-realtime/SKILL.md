@@ -1,6 +1,6 @@
 ---
 name: stacks-realtime
-description: Use when implementing real-time features in Stacks - WebSocket broadcasting, Redis invalidation hints, durable SQL replay, public/private/presence channels, emit to users, the Channel class, broadcast discovery, server lifecycle, or realtime configuration. Covers @stacksjs/realtime and config/realtime.ts.
+description: Use for WebSockets, Redis invalidation hints, durable SQL replay, public/private/presence channels, and broadcasting. Covers @stacksjs/realtime and config/realtime.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -329,6 +329,7 @@ storeWebSocketEvent(type, socket, details): Promise<void> // no-op, kept for com
 
 ## config/realtime.ts
 
+Realtime is off unless this file sets `enabled: true`.
 Read the application file for host/port, app credentials, channel and provider
 settings. The Stacks public server is explicitly created through createServer
 with ts-broadcasting ServerConfig, including authorizeConnection, websocket and

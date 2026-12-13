@@ -1,6 +1,6 @@
 ---
 name: stacks-config
-description: Use when working with Stacks configuration, asynchronous overrides, driver capability evidence, framework feature gates, package resource discovery, or request context. Covers @stacksjs/config and the config/ directory.
+description: Use for config/ files, bunfig.toml preload, tsconfig/tsgo, workspaces, .env, async overrides, driver capabilities, feature gates. Covers @stacksjs/config.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -37,6 +37,32 @@ dependency-free `@stacksjs/config/sources` (it throws once config has loaded).
 or `skipped`, the files that loaded and those that threw.
 `describeConfigSource()` turns that into one log line.
 
+## App config namespaces
+
+Every `config/<name>.ts` that is not a framework file (`USER_CONFIG_FILES`) or
+a tool's (`TOOL_CONFIG_FILES`: lint, code-style, env, mobile, desktop,
+health, ...) loads as `config.<name>` after the framework files, in file and
+bundled mode alike (`appConfigFileNames()` classifies; the desktop build
+compiles them in). Type it by augmenting `ConfigNamespaces`, never
+`StacksOptions` (the framework defaults are a complete `StacksOptions`):
+
+~~~ts
+// config/fleet.ts
+declare module '@stacksjs/types' {
+  interface ConfigNamespaces { fleet: FleetConfig }
+}
+export const validate: ConfigValidator<FleetConfig> = fleet => fleet.engine ? undefined : 'engine is required'
+export default { engine: 'typesense' } satisfies FleetConfig
+~~~
+
+The name must be an identifier (`my-fleet.ts` is skipped with a warning
+suggesting `myFleet.ts`, and is not loaded); a framework key (`featureFlags.ts`) or `then` / an
+`Object.prototype` name is refused and never shadows anything. Refusals and a
+config file's optional `validate(section)` export (any loaded file, framework
+ones included) join the boot validation issues; `SKIP_CONFIG_VALIDATION=true`
+downgrades refusals to warnings. `ConfigSource.app` and
+`describeConfigSource()` name the loaded namespaces.
+
 Individual exports (app, auth, database, queue, filesystems and others) are also
 available. Use the matching `satisfies ...Config` type or define helper.
 `defineModel` belongs to `@stacksjs/orm`. App registries are owned by their
@@ -68,7 +94,7 @@ option. Read `validators.ts` before treating it as a complete schema validator.
 
 `feature(name)` reads a bundle's `config/<name>.ts`. Explicit runtime
 enableFeature/disableFeature overrides win, then config enabled and its optional
-env allowlist, then framework fallback (dashboard is on when config is absent).
+env allowlist, then framework fallback (every bundle is off when config is absent).
 resetFeature removes a runtime override; listFeatures snapshots the known set.
 
 Use `buddy features` and the bundle's install/uninstall commands to inspect
@@ -81,6 +107,19 @@ Application config flags augment AppFeatureFlags. Runtime targeting,
 experiments and persisted user flags belong to the separate native
 `@stacksjs/feature-flags` package. Read its exports/config before using it;
 `feature()` is not an A/B allocation API.
+
+## Compliance profile
+
+`config/compliance.ts` sets `profile: false | 'soc2' | 'hipaa'` (default
+`false`, stacksjs/stacks#3599). A package reads any setting a profile can
+supply through `complianceDefault(key, explicit, fallback)` from
+`@stacksjs/config`: an explicit app setting wins (`false` and `0` included),
+an unset one takes the profile's value, and with no profile it returns
+`fallback`, today's behaviour. `'hipaa'` includes every key `'soc2'` sets.
+`complianceProfile()` throws on an unknown name instead of reading it as no
+profile, and `validateConfig` reports it. To add a setting, add the key to
+`ComplianceDefaults` and a value to both profiles in
+`core/config/src/compliance.ts`, then read it through `complianceDefault`.
 
 ## Native resource discovery
 
@@ -121,7 +160,11 @@ editing a nested live object is not the same as persisting that source file.
 ## Sources and verification
 
 Public contract: `storage/framework/core/config/src/index.ts`,
-`config.ts`, `overrides.ts`, `capabilities.ts`,
+`config.ts`, `overrides.ts`, `sources.ts`, `capabilities.ts`,
 `features.ts`, `discovered-resources.ts` and `request-context.ts`.
 Retained tests are under `core/config/tests/`; driver readiness also has
 `core/search-engine/tests/early-proxy.test.ts`.
+
+## Related Skills
+
+- [stacks-configuration](../stacks-configuration/SKILL.md) - `bunfig.toml` preload order, `tsconfig`/`tsgo` chain, and project bootstrap.

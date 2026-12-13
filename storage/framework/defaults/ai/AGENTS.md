@@ -29,6 +29,8 @@ team (and every agent) sees the same rules.
   and never add an icon npm package.
 - Stacks ships no animation library. Use ts-css transitions, CSS keyframes,
   scroll-driven animations, and the motion composables.
+- Video, audio and image processing uses the framework's own libraries:
+  `@stacksjs/video`, `@stacksjs/audio` and `@stacksjs/image`. No ffmpeg.
 
 ### Commits
 
@@ -112,6 +114,7 @@ in their stated context. `buddy generate`, `buddy generate:auto-imports` and
 | Research, architecture improvements, or PR descriptions | `stacks-research`, `stacks-improve-codebase-architecture`, `stacks-pr` |
 | Learn, collect writing material, or shape an article | `stacks-teach`, `stacks-writing-fragments`, `stacks-writing-shape`, `stacks-writing-beats` |
 | Specify a recurring workflow or coordinate a long-running effort | `stacks-loop`, `stacks-chief-of-staff` |
+| Audit or restructure a docs site against a target state | `stacks-perfect-docs` |
 
 **Marketing**: read `stacks-marketing`, then choose the task-specific skill from
 its `CATALOG.md`. The framework bundles all 53 reviewed marketing playbooks,
@@ -120,7 +123,7 @@ They complement framework skills such as `stacks-analytics` and `stacks-email`.
 Use stx and ts-css for implementation. A draft does not authorize sending,
 spending, publishing, or scheduling; existing explicit authorization carries forward.
 
-Source revisions, hashes, native substitutes, and all 39 reviewed Matt Pocock
+Source revisions, hashes, native substitutes, and all 40 reviewed Matt Pocock
 skill mappings live in `stacks-flow/upstream-skills.json` beside its entrypoint.
 
 Add your own with `app/Skills/<name>/SKILL.md`, then re-run `buddy setup:ai`.

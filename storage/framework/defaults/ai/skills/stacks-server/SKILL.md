@@ -1,6 +1,6 @@
 ---
 name: stacks-server
-description: Use when working with the Stacks development or production server - server configuration, server middleware, or server startup. Covers @stacksjs/server and storage/framework/server/.
+description: Use for dev/production HTTP server lifecycle, worker readiness, middleware, and config. Covers @stacksjs/server and storage/framework/server/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -328,7 +328,9 @@ not forward root GETs to the API.
 
 - **Listed**: every static route under `resources/views`, with `lastmod` from the file, plus the
   blog's published posts (`content/blog`, or a CMS-built `dist/blog/sitemap.xml`) merged into the
-  same file. `/blog/sitemap.xml` is still served too.
+  same file. A `content/blog` post's `lastmod` is its frontmatter `updated`, else its `date`
+  (`YYYY-MM-DD`), and `/blog` carries the newest; a date that cannot be read gives none.
+  `/blog/sitemap.xml` is still served too.
 - **Not listed**: dynamic routes (`[slug].stx`), error and holding pages (`404`, `errors/*`,
   `coming-soon`), `components/`, `layouts/`, `partials/`, `emails/`, `_`-prefixed files, pages behind
   `definePageMeta({ middleware: ['auth'] })`, paths in `seo.sitemap.exclude`, paths robots.txt
@@ -449,7 +451,12 @@ Shell script for running the Docker container locally or against remote storage 
 
 ## CLI Commands
 - `buddy dev` or `bun run dev` -- start development server (uses `storage/framework/server/src/index.ts` with hot reload)
-- `buddy serve` or `bun run serve` -- start production server
+- `buddy serve` or `bun run serve` -- start production server. The public
+  port opens at once (a taken port fails before the app starts), behind a
+  relay (`core/cli/src/serve-relay.ts`) that keeps it across worker restarts.
+  A request that arrives before the first worker is ready waits for it rather
+  than being reset, so "the port is open" and "a request is answered" agree for
+  a health check or load balancer (stacksjs/stacks#3542)
 - `buddy build:server` -- run the Docker build pipeline (`storage/framework/server/build.ts`)
 - `buddy down` -- put app in maintenance mode
 - `buddy up` -- bring app out of maintenance mode

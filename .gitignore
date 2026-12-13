@@ -32,6 +32,7 @@ dist*
 .fleet
 .idea
 .vscode
+.agents/skills
 .cursor
 .zed
 

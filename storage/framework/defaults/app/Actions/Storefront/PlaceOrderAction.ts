@@ -77,17 +77,23 @@ export default new Action({
     if (!cart.email || !cart.shipping_name || !cart.shipping_address)
       return refuse('Checkout details are incomplete. Go back and fill in your email and shipping address.')
 
-    // Every cart line has to still be a product we sell.
+    // Every cart line has to still be a product we sell — batch-fetched in one query.
+    const uniqueSkus = [...new Set(items.map((item: any) => String(item.product_sku ?? '')).filter(Boolean))]
+    const productRows = uniqueSkus.length > 0
+      ? await (db as any)
+          .selectFrom('products')
+          .where('slug', 'in', uniqueSkus)
+          .selectAll()
+          .execute()
+      : []
     const products = new Map<string, any>()
+    for (const row of productRows)
+      products.set(String(row.slug), row)
+
     for (const item of items) {
-      const product = await (db as any)
-        .selectFrom('products')
-        .where('slug', '=', item.product_sku)
-        .selectAll()
-        .executeTakeFirst()
+      const product = products.get(String(item.product_sku ?? ''))
       if (!product || product.is_available === 0 || product.is_available === false)
         return refuse(`${item.product_name || 'An item in your cart'} is no longer available. Remove it to continue.`)
-      products.set(item.product_sku, product)
     }
 
     // One customer per email — repeat shoppers reuse the same row so
@@ -170,13 +176,29 @@ export default new Action({
         delivery_address: fullAddress,
         tracking_token: trackingToken,
       } as never,
-      items: items.map((item: any) => ({
-        productId: Number(products.get(item.product_sku).id),
-        quantity: Number(item.quantity),
-        price: Math.round(Number(item.unit_price)),
-      })),
+      items: items.map((item: any) => {
+        const product = products.get(item.product_sku)
+        return {
+          productId: Number(product.id),
+          quantity: Number(item.quantity),
+          price: Math.round(Number(product.price)),
+        }
+      }),
       inventory: mergeInventory(inventory),
       idempotencyKey: `storefront-cart-${cart.id}`,
+      afterOrderInsert: priced.result.applied.length > 0
+        ? async (_trx, createdOrder) => {
+            try {
+              for (const outcome of await discounts.redeemApplied(priced.result.applied)) {
+                if (!outcome.ok && outcome.reason !== 'not-stored')
+                  console.warn(`[PlaceOrderAction] order #${createdOrder.id} used discount ${String(outcome.ruleId)} past its limit (${outcome.reason}).`)
+              }
+            }
+            catch (error) {
+              console.warn(`[PlaceOrderAction] could not count discount uses for order #${createdOrder.id}: ${error instanceof Error ? error.message : String(error)}`)
+            }
+          }
+        : undefined,
     })
 
     if (!placed.ok) {
@@ -188,21 +210,6 @@ export default new Action({
     const order = placed.order as Record<string, any>
     const key = String(order.tracking_token || trackingToken)
 
-    // Count each discount's use. The order stands either way: the shopper was
-    // shown and charged this price, so a limit reached by a concurrent
-    // checkout is logged for the merchant rather than taken back.
-    if (priced.result.applied.length > 0) {
-      try {
-        for (const outcome of await discounts.redeemApplied(priced.result.applied)) {
-          if (!outcome.ok && outcome.reason !== 'not-stored')
-            console.warn(`[PlaceOrderAction] order #${order.id} used discount ${String(outcome.ruleId)} past its limit (${outcome.reason}).`)
-        }
-      }
-      catch (error) {
-        console.warn(`[PlaceOrderAction] could not count discount uses for order #${order.id}: ${error instanceof Error ? error.message : String(error)}`)
-      }
-    }
-
     await (db as any)
       .updateTable('carts')
       .set({ status: 'converted', checkout_step: 'placed' })
@@ -211,36 +218,41 @@ export default new Action({
 
     request.cookies?.delete?.(CART_COOKIE, { path: '/' })
 
-    // Fire the receipt email asynchronously so a mailer hiccup
-    // never fails an otherwise-good checkout. The customer can still
-    // see their order on the post-checkout page even if the email
-    // never lands.
-    const baseUrl = (() => {
-      let raw = process.env.APP_URL || config.app.url || ''
-      if (raw && !/^https?:\/\//i.test(raw)) raw = `https://${raw}`
-      return raw.replace(/\/$/, '')
-    })()
-    sendOrderConfirmation({
-      to: cart.email,
-      orderId: order.id,
-      customerName: cart.shipping_name || customer.name,
-      items: items.map((row: any) => ({
-        name: row.product_name,
-        qty: Number(row.quantity),
-        lineTotal: Number(row.total_price || 0),
-      })),
-      currency,
-      subtotal: priced.subtotal,
-      discount: priced.discount,
-      discountTitle,
-      shipping: priced.shipping,
-      total: priced.total,
-      shippingAddress: fullAddress,
-      orderUrl: `${baseUrl}/orders/${order.id}?key=${encodeURIComponent(key)}`,
-    }).catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      console.error(`[PlaceOrderAction] order receipt email failed for order #${order.id}:`, message)
-    })
+    // Only send the confirmation email for freshly created orders — replayed
+    // idempotent checkouts must not send duplicate emails or double-redeem discounts.
+    if (!placed.replayed) {
+      const baseUrl = (() => {
+        let raw = process.env.APP_URL || config.app.url || ''
+        if (raw && !/^https?:\/\//i.test(raw)) raw = `https://${raw}`
+        return raw.replace(/\/$/, '')
+      })()
+      sendOrderConfirmation({
+        to: cart.email,
+        orderId: order.id,
+        customerName: cart.shipping_name || customer.name,
+        items: items.map((row: any) => {
+          const product = products.get(row.product_sku)
+          const qty = Number(row.quantity)
+          const catalogPrice = Math.round(Number(product.price))
+          return {
+            name: row.product_name,
+            qty,
+            lineTotal: qty * catalogPrice,
+          }
+        }),
+        currency,
+        subtotal: priced.subtotal,
+        discount: priced.discount,
+        discountTitle,
+        shipping: priced.shipping,
+        total: priced.total,
+        shippingAddress: fullAddress,
+        orderUrl: `${baseUrl}/orders/${order.id}?key=${encodeURIComponent(key)}`,
+      }).catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err)
+        console.error(`[PlaceOrderAction] order receipt email failed for order #${order.id}:`, message)
+      })
+    }
 
     return {
       ok: true,

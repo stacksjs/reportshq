@@ -74,7 +74,16 @@ route.post('/api/forms/{uuid}/uploads', async (request: any) => {
     return response.json({ message: `${field.label} is required.` }, { status: 422 })
 
   const limits = resolveUploadLimits(field)
-  const rejection = checkUpload(field, { name: file.name, size: file.size }, limits)
+  let leadingBytes: Uint8Array | undefined
+  if (typeof file.slice === 'function') {
+    try {
+      leadingBytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+    }
+    catch {
+      leadingBytes = undefined
+    }
+  }
+  const rejection = checkUpload(field, { name: file.name, size: file.size, bytes: leadingBytes }, limits)
   if (rejection)
     return response.json({ message: rejection.message }, { status: rejection.status })
 
@@ -148,3 +157,8 @@ route.post('/api/forms/{uuid}/submissions', async (request: any) => {
     redirect: result.redirect,
   }, { status: 201 })
 }).rateLimit(10, 'minute')
+
+// Multi-step form wizard save-and-resume draft endpoints (`@stacksjs/forms`).
+route.post('/api/forms/{uuid}/drafts', 'Actions/Forms/FormDraftSaveAction').rateLimit(30, 'minute')
+route.get('/api/forms/{uuid}/drafts/{token}', 'Actions/Forms/FormDraftResumeAction').rateLimit(30, 'minute')
+route.post('/api/forms/{uuid}/drafts/resume', 'Actions/Forms/FormDraftResumeAction').rateLimit(30, 'minute')

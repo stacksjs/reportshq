@@ -1,7 +1,10 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, disableTwoFactor } from '@stacksjs/auth'
+import { dispatch } from '@stacksjs/events'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { PASSWORD_MAX_LENGTH } from '../../password-policy'
 import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
@@ -11,7 +14,7 @@ export default new Action({
 
   validations: {
     password: {
-      rule: schema.string().min(1).required(),
+      rule: schema.string().min(1).max(PASSWORD_MAX_LENGTH).required(),
       message: 'Password is required to disable two-factor authentication.',
     },
   },
@@ -40,6 +43,8 @@ export default new Action({
     if (!confirmed)
       return response.unauthorized('Incorrect password')
 
+    await logActivity({ type: 'account.two_factor_disabled', description: 'Turned off two-factor authentication', subject: { type: 'User', id: Number(user.id) } })
+    dispatch('user:two-factor-disabled', { id: user.id as number, email: String(user.email) })
     return response.json({ enabled: false })
   },
 })

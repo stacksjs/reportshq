@@ -1,3 +1,4 @@
+@import('../UI/Select', '../UI/Textarea')
 <script client>
 // The inputs of a model's form, one per field, each in the control its kind
 // calls for: a select for a choice, a switch for yes or no, a date or a
@@ -80,7 +81,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :ariaLabel="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -93,7 +94,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :label="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -107,7 +108,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :accept="field.accept || ''"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -119,7 +120,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :label="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -134,7 +135,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :monospace="field.type === 'json'"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -144,11 +145,12 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :name="field.name"
       :value="text(field)"
       :type="inputType(field)"
+      :step="field.type === 'number' ? 'any' : ''"
       :label="field.label"
       :ariaLabel="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />

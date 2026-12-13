@@ -1,4 +1,5 @@
 import type { Attributes } from '@stacksjs/types'
+import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel, selfOwnership } from '@stacksjs/orm'
 import { makeHashSync } from '@stacksjs/security'
 // soon, these will be auto-imported
@@ -25,6 +26,7 @@ export default defineModel({
   ownership: selfOwnership(),
 
   traits: {
+    useAudit: { transactional: true, enabled: identityAuditEnabled },
     gdpr: { erasure: 'anonymize', basis: 'contract', purpose: 'User account and sign-in' },
     useAuth: {
       usePasskey: true,
@@ -59,8 +61,8 @@ export default defineModel({
       routes: ['index', 'store', 'show'],
       // Registration is handled by the dedicated, rate-limited
       // `/register` action. The generated User CRUD surface exposes PII
-      // and must only be available to authenticated operators.
-      middleware: ['auth'],
+      // and must only be available to authenticated admin operators.
+      middleware: ['auth', 'role:admin'],
     },
   },
 
@@ -162,9 +164,11 @@ export default defineModel({
   },
   dashboard: {
     highlight: true,
-    // The list is for telling accounts apart. The two-factor step, the
-    // billing id and the rest are on the account's own page.
-    columns: ['name', 'email', 'emailVerifiedAt', 'createdAt'],
+    // The list is for telling accounts apart, and for seeing who has a
+    // second factor: an authenticator app, a passkey, or none, and whether
+    // they must have one (stacksjs/stacks#3601). The billing id and the rest
+    // are on the account's own page.
+    columns: ['name', 'email', 'emailVerifiedAt', 'secondFactor', 'createdAt'],
     // The row of numbers above the list: how many, how many are new, how
     // many confirmed their email.
     regions: { listTop: 'DataStatCards' },
@@ -191,6 +195,30 @@ export default defineModel({
         // On the account's own page, where who it is can be read first. Not
         // one press away on every row of a list.
         on: ['record'],
+        // A disabled account is sent no link: it could not sign in with one.
+        when: { disabledAt: null },
+      },
+      // Offboarding (stacksjs/stacks#3605): someone who left keeps their
+      // history and loses their access. Disabling is undone by enabling;
+      // what it revoked is not.
+      {
+        name: 'disable',
+        label: 'Disable account',
+        action: 'Actions/Dashboard/Users/UserDisableAction',
+        icon: 'i-hugeicons-user-block-01',
+        confirm: 'They are signed out everywhere and cannot sign in until the account is enabled again. Their tokens and API keys are revoked for good.',
+        destructive: true,
+        on: ['record'],
+        when: { disabledAt: null },
+      },
+      {
+        name: 'enable',
+        label: 'Enable account',
+        action: 'Actions/Dashboard/Users/UserEnableAction',
+        icon: 'i-hugeicons-user-check-01',
+        confirm: 'They can sign in again. The sessions, tokens and API keys they had before stay revoked.',
+        on: ['record'],
+        when: { disabledAt: { not: null } },
       },
     ],
   },

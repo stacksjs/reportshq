@@ -1,6 +1,7 @@
 ---
 name: stacks-commshq
-description: Use when configuring, connecting, or sending transactional and audience emails through CommsHQ or the self-hosted Stacks Mail Server in a Stacks application. Covers config/services.ts, config/email.ts, CommsHqDriver, StacksMailDriver, buddy hq:connect commshq, automatic DKIM domain verification, and /api/v1/send.
+description: Use for transactional/audience email via CommsHQ or Stacks Mail Server - CommsHqDriver, StacksMailDriver, DKIM, buddy hq:connect commshq. Covers config/email.ts.
+disable-model-invocation: true
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -30,6 +31,12 @@ commshq: {
 ```
 
 When `COMMSHQ_KEY` is present in `production` or `staging` (and `MAIL_MAILER` is not explicitly overridden), `resolveDefaultMailDriver()` automatically routes `mail.send()` through `CommsHqDriver`. In local development, mail stays on the local/log driver so a developer machine never sends real emails by accident.
+
+`hq:connect` writes the keys to `.env`, which a deploy never reads. Add `--env production` so they are also written to `.env.production` (encrypted when that file encrypts its values), or the deployed app has no `COMMSHQ_KEY` and keeps its previous mail driver:
+
+```bash
+./buddy hq:connect commshq --env production
+```
 
 3. Automatic Domain Verification:
 `buddy hq:connect commshq` and `buddy deploy` invoke `commshq-domain.ts`, which registers the domain of `MAIL_FROM_ADDRESS` (or `APP_URL`) with CommsHQ, additively publishes ownership and DKIM TXT records through the project's DNS provider, and triggers verification. Until verified, CommsHQ sends under its verified fallback address with `Reply-To` pointing to the app.

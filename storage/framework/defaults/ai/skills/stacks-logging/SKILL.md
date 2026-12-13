@@ -1,6 +1,6 @@
 ---
 name: stacks-logging
-description: Use when implementing logging in Stacks - the log facade (info, error, warn, debug, success), dump/dd debugging, timing functions, file-based logging, or log configuration. Covers @stacksjs/logging and config/logging.ts.
+description: Use for logging - log facade (info/warn/error/debug/success), dump/dd, timing, and file logs. Covers @stacksjs/logging and config/logging.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -40,6 +40,12 @@ before an explicit exit to drain writes, transport buffers and error reporters.
 The native beforeExit hook drains once on natural shutdown; process.exit bypasses
 that opportunity. log.exit(message?, code?) flushes before exiting.
 
+The console line is never lost to an immediate process.exit, awaited or not:
+once the logger exists it is written before the log.* call returns, and a line
+logged while the logger is still initializing is printed by a synchronous exit
+listener (stderr, plain text or JSON per LOG_FORMAT). Only the log file,
+transports and error reporters need the await or log.flush().
+
 syncWarn/syncError write synchronously; fatal(message, code?) synchronously
 prints and exits. Legacy shouldExit error options remain compatibility behavior;
 use the explicit exit API for a CLI and return/throw from an HTTP action instead.
@@ -57,7 +63,13 @@ fallbacks come from the logger/config. Daily files (`stacks-YYYY-MM-DD.log`)
 are kept for `retentionDays` in config/logging.ts (default 14, `0` keeps every
 file, LOG_RETENTION_DAYS overrides it); older ones are deleted when the logger
 starts and once a day after, and `stacks.log` and other files there are left
-alone. `pruneDailyLogs(directory, days)` runs the same pass on demand. The Log model does not automatically make
+alone. `pruneDailyLogs(directory, days)` runs the same pass on demand.
+`auditRetentionDays`, `activityRetentionDays` and `requestRetentionDays`
+(AUDIT_, ACTIVITY_ and REQUEST_RETENTION_DAYS) are row retention for the audit
+tables, `activities` and `requests`: unset, 0 (keep every row) or the
+compliance profile's minimum, resolved by `resolveProfileRetentionDays` in
+`@stacksjs/logging/retention`. `audit/prune` and `gdpr/prune` apply them
+daily. The Log model does not automatically make
 every log call a database insert. normalizeError/normalizeContext retain embedded
 Error detail and bound cause traversal; they are not secret redaction policies.
 
@@ -72,14 +84,41 @@ uses LOGHQ_KEY/project/baseUrl and initializeIntegration; the shared environment
 gate normally allows production/staging. Credentials alone do not justify sending
 local or CI telemetry. BugHQ reporters are a separate error-reporting sink.
 
+Scrubbing is on by default: values under sensitive keys become `[REDACTED]` in
+console and file lines, transport and channel records and error-report context,
+at any depth (#3612). `DEFAULT_SCRUB_KEYS` in `scrub.ts` covers passwords,
+tokens, secrets, API keys, cookies, session ids, CSRF, JWTs, signatures,
+one-time and recovery codes and card numbers. config/logging.ts `scrub.keys`
+adds keys (a string matches any key containing it, a RegExp is tested against
+the key, so use `/^q$/` for an exact key); `addScrubKeys()` adds keys at
+runtime. `defineModel()` registers every `encrypted: true` attribute with
+`addScrubFields()` (`sensitive-fields.ts`, kept on `globalThis` and exported
+from `@stacksjs/logging/runtime` without loading the logger), matched by whole
+name in any spelling. Hidden and `personal` attributes are not registered: a
+model is logged as its `toJSON()`, which drops hidden ones, and personal names
+(`name`, `email`, `data`) are ordinary keys elsewhere, so a logged record keeps
+its personal values. In strings, bearer and basic credentials,
+URL passwords and query parameters whose name passes `isSensitiveKey()` are
+redacted. `readScrubSettings()` reads `scrub` the way the logger applies it,
+for the `log-redaction` compliance check, which fails on
+`scrub.enabled: false`.
+
+When a route puts a credential in its path, declare the literal parent path in
+`scrub.pathPrefixes`, for example `['/api/orders/track']`. Logs redact the next
+segment, including in request paths and full URLs, while retaining the route
+suffix. This does not change the request sent to the handler or upstream API.
+
 report(error, options?) is the framework exception chokepoint: ordinary 4xx are
-debug diagnostics; server failures reach captureError and log.error. Duplicate
+debug diagnostics; server failures reach captureError and log.error, with the ambient log context
+under the caller's. Failed jobs (once retries are spent) and failed scheduled
+tasks are reported too, and `reportClientErrors: true` reports a 4xx from code
+with no client. Duplicate
 Error identity is deduplicated at the reporter layer. See stacks-error-handling.
 
 ## Source and verification
 
 Public narrow runtime: `@stacksjs/logging/runtime`. Implementation:
 `storage/framework/core/logging/src/index.ts` and loghq.ts.
-Tests under core/logging/tests: trace-context.test.ts, transports.test.ts,
-level-filtering.test.ts, context-normalization.test.ts, beforeexit-drain.test.ts,
-exit-flushes.test.ts and loghq.test.ts.
+Tests under core/logging/tests: log-redaction.test.ts, trace-context.test.ts,
+transports.test.ts, level-filtering.test.ts, context-normalization.test.ts,
+beforeexit-drain.test.ts, exit-flushes.test.ts and loghq.test.ts.

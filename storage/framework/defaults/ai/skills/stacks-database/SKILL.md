@@ -1,6 +1,6 @@
 ---
 name: stacks-database
-description: Use when working with databases in a Stacks application - configuring connections, running queries, migrations, seeding, SQL helpers, or using SQLite/Turso/MySQL/PostgreSQL/DynamoDB. Covers @stacksjs/database, bun-query-builder, config/database.ts, and the database/ migrations directory.
+description: Use for database connections, raw/typed SQL queries, seeding, and SQLite/Turso/MySQL/Postgres/DynamoDB setup. Covers @stacksjs/database and config/database.ts.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -12,7 +12,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 - Database package: `storage/framework/core/database/src/`
 - Configuration: `config/database.ts`
 - QB config: `config/query-builder.ts`
-- Migrations: `database/migrations/` (259 migration files, `.sql` format)
+- Migrations: `database/migrations/` (265 migration files, `.sql` format)
 - QB state: `.qb/`
 - ORM: `storage/framework/orm/`
 
@@ -23,6 +23,7 @@ database/src/
 ├── driver-config.ts   # Driver types, defaults, validation, env detection
 ├── defaults.ts        # DB_HOST_DEFAULT, DB_PORTS, DB_NAMES, DB_USERS constants
 ├── utils.ts           # Lazy `db` proxy (main query builder entry point)
+├── tls.ts             # resolveDatabaseTls: one TLS rule for every server connection
 ├── types.ts           # sql template tag, Generated/Insertable/Updateable types
 ├── sql-helpers.ts     # Cross-dialect helpers (now/boolTrue/param/etc.)
 ├── migrations.ts      # runDatabaseMigration, resetDatabase, generateMigrations
@@ -34,6 +35,7 @@ database/src/
 ├── query-parser.ts    # Query parsing utilities
 ├── query-logger.ts    # Query logging/monitoring
 ├── auth-tables.ts     # Auth-related table migrations (OAuth, passkeys)
+├── audit-chain.ts     # Audit tables as hash chains: append, verify, export, prune
 ├── custom/            # Custom migrations (jobs.ts, errors.ts)
 ├── drivers/           # sqlite.ts, mysql.ts, postgres.ts, dynamodb.ts
 │   └── defaults/      # Default migration helpers (traits.ts, passwords.ts)
@@ -125,12 +127,11 @@ const orderId = db.transaction((tx) => {
   contend for one row. A statement that needs nothing held still answers in
   place, and with synchronous callbacks nothing is ever held.
 - Inside a transaction callback `db.` is the transaction: a `db.selectFrom(...)`
-  there runs on the transaction's connection, as `tx.selectFrom(...)` does. A
-  model call does not (see Gotchas).
-- On SQLite there is one connection. A transaction whose callback is `async`
-  holds it until it settles, so a transaction that starts meanwhile queues
-  behind it and is a promise whatever its own callback does. With only
-  synchronous callbacks that cannot happen.
+  there runs on the transaction's connection, as `tx.selectFrom(...)` does.
+  `Model` calls inside `db.transaction()` also join the active transaction via
+  `AsyncLocalStorage` on SQLite, PostgreSQL, and MySQL (not measured on libSQL;
+  see Gotchas).
+- On SQLite there is one connection: an `async` transaction holds it until it settles and queues others behind it (synchronous callbacks never queue). A built-in guard rolls back leaked SQLite transactions, replaces file-backed handles after a failed COMMIT or ROLLBACK (never `:memory:`), and warns on long async transactions (`configureSqliteTransactionGuard()` in `core/database/src/sqlite-transaction-guard.ts`).
 - MySQL and Postgres run on a worker thread the caller waits on, sharing one
   pool with the models. On [stacksjs/bun](https://github.com/stacksjs/bun),
   whose drivers can wait for a statement themselves, the pool is on the calling
@@ -316,6 +317,7 @@ Entity-centric API for single-table design:
 - `buddy make:migration <name>` -- create migration file
 - `buddy seed` -- seed database
 - `buddy generate:migrations` -- generate migration diffs from models
+- `buddy db:backup` / `db:backups` / `db:restore` / `db:restore-test` / `db:backup-key` -- dumps; see Backups below
 
 ## Turso / libSQL (`DB_CONNECTION=turso`, alias `libsql`)
 
@@ -403,7 +405,6 @@ SQLite's SQL on a Turso or `sqld` server. Configure `TURSO_DATABASE_URL`
 - Transaction defaults: 2 retries, `read committed` isolation, with exponential backoff + jitter
 - The ORM lives in TWO locations: `storage/framework/core/orm/` (package) and `storage/framework/orm/` (implementation)
 
-
 ## Driver conformance and topology
 
 Read `storage/framework/core/config/src/capabilities.ts` before selecting a
@@ -420,7 +421,6 @@ file backup are provided. Scheduler locks remain per host. Read the registry's
 provider versions and retained evidence rather than equating an available adapter
 with an unrestricted supported service.
 
-
 ## SQL fragments and temporal values
 
 Parameterized sql fragments are compiled through the query builder; do not
@@ -436,6 +436,27 @@ the host's local midnight; toISOString().slice(0, 10) shifts the latter a day
 back east of UTC. Null for missing, invalid or impossible input.
 Source: core/database/src/types.ts and sql-helpers.ts; see stacks-query-builder
 for typed tables, raw binding, transaction handles and replica routing.
+
+### Postgres sessions run in UTC
+
+Every Postgres connection opens with `TimeZone=UTC` (bun-query-builder 0.6.6
+for the primary and model connections, `replicaSqlOptions` for read replicas),
+so a zone-less sqlDateTime value means the same instant in `timestamp` and
+`timestamptz` columns on any server. Before Stacks 0.75.756 a session took the
+server's zone, and on a server not in UTC such a value written into a
+`timestamptz` column landed off by that zone's offset.
+
+`buddy migrate` reports a framework table column held as `timestamptz` and
+converts it to the declared `timestamp` only with
+`STACKS_CONVERT_AWARE_TIMESTAMPS=1`, keeping each value. To repair rows written
+before 0.75.756 on a non-UTC server, also set
+`STACKS_AWARE_TIMESTAMPS_WRITTEN_IN` to the zone they were written in, which
+the report reads from the database's default: a full name such as
+`Asia/Manila`, never an abbreviation. Use it only when every value predates the
+upgrade, because a conversion cannot tell old rows from new ones. Columns on
+your own model tables are not inspected; repair old rows there by hand with
+`UPDATE t SET c = (c AT TIME ZONE '<zone>') AT TIME ZONE 'UTC' WHERE ...`.
+Source: core/database/src/datetime-columns.ts.
 
 ## Group row locks
 
@@ -455,3 +476,20 @@ columns atomically. It returns null when busy, or a lease with `renew()`,
 Keep network work outside `commit`; commit locks and revalidates the token before
 writing one bounded batch. An expired worker cannot commit or release a successor.
 A lease's unique owner scope must include the resource binding where applicable.
+
+## Audit hash chains
+
+Read [Audit hash chains](AUDIT-CHAINS.md) when writing, migrating, verifying,
+exporting, or pruning model and privileged-access audit records.
+
+## TLS to the server
+
+Read [TLS to the database server](TLS.md) when changing how a connection to
+MySQL, Postgres, SingleStore or Vitess is opened, `DB_SSL`, or the TLS a
+compliance profile requires where the app is deployed.
+
+## Backups
+
+Read [Database backups](BACKUPS.md) when changing `buddy db:backup`, its
+encryption, manifests, offsite copies, the restore test, or the backup policy a
+compliance profile sets.
