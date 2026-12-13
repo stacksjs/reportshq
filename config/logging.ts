@@ -29,11 +29,7 @@ export default {
    */
   deploymentsPath: storagePath('logs/deployments.log'),
 
-  // Looking for where logs get shipped off the box? Not here.
-  //
-  // This app streams to loghq, but it cannot be declared in this file: the
-  // `LoggingConfig` shipped by @stacksjs/logging 0.70.378 has no `transports`
-  // field, and adding one fails `typecheck:app`. The attachment lives in
-  // `app/Support/loghq.ts`, wired in through `bunfig.toml`'s preload, and that
-  // file explains the trade.
+  // Log shipping to loghq is attached early via `resources/plugins/loghq.ts`
+  // (preloaded in `bunfig.toml`) -> `app/Support/loghq.ts` so boot-time logs
+  // are captured before application config settles.
 } satisfies LoggingConfig

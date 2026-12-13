@@ -109,7 +109,7 @@ export const tsCloud: TsCloudConfig = {
         APP_ENV: 'production',
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
-        STACKS_DEFAULT_ROUTES: 'core',
+        STACKS_DEFAULT_ROUTES: 'email',
       },
     },
   },
@@ -156,12 +156,14 @@ export const tsCloud: TsCloudConfig = {
         // `@reportshq/stacks` is a workspace package whose `exports` point at
         // `dist`, and `dist` is gitignored, so it is not in the release. The
         // install above links the workspace and stops there, which resolves to
-        // a directory with nothing in it — Bun reports that as "Cannot find
+        // a directory with nothing in it. Bun reports that as "Cannot find
         // module", so it reads as a missing dependency rather than a missing
         // build. CI hit the identical thing before it had a build step; this is
         // the same fix one layer out, on the box.
         'echo "[reportshq] preStart: build packages"',
         'bun run build:packages',
+        'echo "[reportshq] preStart: build charts"',
+        'bun run build:charts',
         'echo "[reportshq] preStart: migrate"',
         // `buddy deploy` splices a `db:backup --before-migrations` in front of
         // this line, deriving the invocation from it, so how this is written
@@ -204,7 +206,7 @@ export const tsCloud: TsCloudConfig = {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        STACKS_DEFAULT_ROUTES: 'core',
+        STACKS_DEFAULT_ROUTES: 'email',
         // Both processes read the same Postgres database, from the same
         // encrypted .env.production. Nothing about the database is set here.
         BACKUP_DIR,

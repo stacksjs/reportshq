@@ -125,7 +125,7 @@ export default {
 
   DB_CONNECTION: {
     validation: schema.enum(['mysql', 'sqlite', 'postgres', 'singlestore', 'vitess']),
-    default: 'mysql',
+    default: 'sqlite',
   },
 
   DB_VITESS_SHARDED: {
@@ -140,7 +140,7 @@ export default {
 
   DB_PORT: {
     validation: schema.number(),
-    default: 3306,
+    default: 5432,
   },
 
   DB_POOL_MAX: {

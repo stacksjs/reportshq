@@ -44,8 +44,8 @@ export default {
    * **Redirects**
    *
    * Old URLs and where they go now. Every site that replaces an older one
-   * inherits its URLs — they are in search indexes, in other people's links,
-   * and on printed material — and a 301 is the only thing that carries their
+   * inherits its URLs (they are in search indexes, in other people's links,
+   * and on printed material) and a 301 is the only thing that carries their
    * standing across to the new page.
    *
    * ```ts
@@ -58,8 +58,8 @@ export default {
    *
    * Matching is exact on the path, ignoring a trailing slash, and the query
    * string is carried over unless you say otherwise. Rules are answered before
-   * a page is looked for and before `public/` is searched, so — as with
-   * `proxy.paths` — a rule shadows a static file of the same name. Anything
+   * a page is looked for and before `public/` is searched, so (as with
+   * `proxy.paths`) a rule shadows a static file of the same name. Anything
    * under `/api/` is ignored, and a rule pointing at itself is dropped rather
    * than looping the browser.
    *
@@ -76,6 +76,13 @@ export default {
       geolocation: '()',
       payment: '()',
     },
-    csp: 'report-only',
+    csp: {
+      reportOnly: false,
+      stampHtmlNonces: true,
+      directives: {
+        'style-src': ['\'self\'', '\'unsafe-inline\'', 'https://fonts.googleapis.com'],
+        'font-src': ['\'self\'', 'data:', 'https://fonts.gstatic.com'],
+      },
+    },
   },
 } satisfies ServerConfig

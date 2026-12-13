@@ -1,6 +1,10 @@
 import type { DatabaseConfig } from '@stacksjs/types'
 import type { SupportedDialect } from 'bun-query-builder'
 import { env } from '@stacksjs/env'
+
+const isLocalEnv = ['local', 'development', 'dev', 'test', 'testing'].includes(
+  String(env.APP_ENV || '').toLowerCase(),
+)
 /**
  * **Database Configuration**
  *
@@ -55,7 +59,7 @@ export default {
     },
 
     // SingleStore speaks the MySQL wire protocol on port 3306. Managed
-    // SingleStore (Helios) endpoints require TLS — set DB_SSL=true.
+    // SingleStore (Helios) endpoints require TLS: set DB_SSL=true.
     singlestore: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
@@ -162,7 +166,7 @@ export default {
      * 'allow' | 'confirm' | 'disabled'. Defaults to a hard 'disabled' in
      * production and 'allow' (typed confirmation) everywhere else.
      */
-    migrateFresh: env.DB_MIGRATE_FRESH ?? (env.APP_ENV === 'production' || env.APP_ENV === 'prod' ? 'disabled' : 'allow'),
+    migrateFresh: env.DB_MIGRATE_FRESH ?? (isLocalEnv ? 'allow' : 'disabled'),
   },
 
   /**
@@ -174,7 +178,7 @@ export default {
     /**
      * Enable query logging to database
      */
-    enabled: env.DB_QUERY_LOGGING_ENABLED ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
+    enabled: env.DB_QUERY_LOGGING_ENABLED ?? isLocalEnv,
 
     /**
      * The threshold in milliseconds to mark a query as slow
@@ -206,7 +210,7 @@ export default {
       /**
        * Enable detailed query analysis
        */
-      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
+      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? isLocalEnv,
 
       /**
        * Analyze all queries, not just slow ones
@@ -216,7 +220,7 @@ export default {
       /**
        * Collect EXPLAIN plans for SELECT queries
        */
-      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? !['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase()),
+      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? isLocalEnv,
 
       /**
        * Generate optimization suggestions

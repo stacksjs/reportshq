@@ -33,7 +33,7 @@ export default defineModel({
   },
 
   indexes: [
-    { name: 'licenses_user_id_application', columns: ['user_id', 'application'] },
+    { name: 'licenses_user_id_application', columns: ['user_id', 'application'], unique: true },
   ],
 
   attributes: {

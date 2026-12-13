@@ -28,6 +28,8 @@ declare module '@stacksjs/env' {
   interface StacksEnv {
     LOGHQ_KEY: string | undefined
     LOGHQ_HOST: string | undefined
+    REPORTSHQ_LICENSE: string | undefined
+    REPORTSHQ_STAFF_EMAILS: string | undefined
   }
 }
 

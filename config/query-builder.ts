@@ -14,10 +14,12 @@ const databaseConfig = dialect === 'sqlite'
       port: env.DB_PORT || 5432,
     }
 
-const isProduction = ['production', 'prod'].includes(String(env.APP_ENV || '').toLowerCase())
+const isLocalEnv = ['local', 'development', 'dev', 'test', 'testing'].includes(
+  String(env.APP_ENV || '').toLowerCase(),
+)
 
 export default {
-  verbose: env.DEBUG ?? !isProduction,
+  verbose: env.DEBUG ?? isLocalEnv,
   dialect,
   database: databaseConfig,
   snapshotDir: 'storage/framework/database',
@@ -59,7 +61,7 @@ export default {
     distinctOn: true,
   },
   debug: {
-    captureText: env.DEBUG ?? !isProduction,
+    captureText: env.DEBUG ?? isLocalEnv,
   },
   hooks: {},
   softDeletes: {
@@ -73,7 +75,7 @@ export default {
   },
   // `Partial`, not the bare config type. `QueryBuilderConfig` is the RESOLVED
   // shape the library reads after merging its own defaults, so every field on
-  // it is required — and declaring an app config against it means any field
+  // it is required, and declaring an app config against it means any field
   // upstream adds becomes a compile error here until someone restates a value
   // the library already defaults. That is how `migrationDir` and `snapshotDir`
   // ended up hard-coded in this file: not because the app wanted to override

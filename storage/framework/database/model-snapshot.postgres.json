@@ -371,6 +371,15 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "failed_attempts",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -449,7 +458,7 @@
               "user_id",
               "application"
             ],
-            "type": "index"
+            "type": "unique"
           },
           {
             "name": "licenses_license_key_unique",
@@ -462,7 +471,7 @@
       }
     ]
   },
-  "hash": "fd118512aa1661cba35daf4ca1142726d9ae5e5a1f855cedc24a43fb1799e633",
+  "hash": "8ec531d356185a591bc9c52e31366374bb0b7ebf8e3fd0fd018e155732559298",
   "dialect": "postgres",
-  "updatedAt": "2026-11-13T03:04:15.620Z"
+  "updatedAt": "2026-12-13T15:56:33.630Z"
 }
