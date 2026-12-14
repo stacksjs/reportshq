@@ -17,6 +17,7 @@ describe('requestUser', () => {
 
   test('still reads `user`, so a change on either side does not break routes', () => {
     expect(requestUser({ user: { id: 9 } })?.id).toBe(9)
+    expect(requestUser({ user: () => ({ id: 11, name: 'Lazy' }) })?.id).toBe(11)
   })
 
   test('prefers the middleware property when both are present', () => {

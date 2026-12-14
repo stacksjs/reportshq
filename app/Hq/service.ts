@@ -84,27 +84,31 @@ export const sqlLicenseStore: LicenseStore = {
   async create(license) {
     // Neither column is fillable on the model, so the row is written here,
     // the one place that issues a licence.
+    // Use conflict-ignoring INSERT so a concurrent unique-constraint collision
+    // inside a PostgreSQL transaction never transitions it to aborted (25P02).
     const appName = license.application.trim()
+    const dialect = resolveHqDialect()
+    const insertSql = dialect === 'mysql'
+      ? `INSERT IGNORE INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`
+      : `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)}) ON CONFLICT DO NOTHING`
+
     try {
-      await db.unsafe(
-        `INSERT INTO licenses (user_id, application, license_key, created_at) VALUES (${ph(1)}, ${ph(2)}, ${ph(3)}, ${ph(4)})`,
-        [license.ownerId, appName, license.key, sqlDateTime()],
-      )
+      await db.unsafe(insertSql, [license.ownerId, appName, license.key, sqlDateTime()])
     }
     catch (error) {
-      // Cross-process race: another worker inserted the same (user_id, application)
-      // concurrently. Return the winning row instead of failing the approval.
-      if (isUniqueConstraintError(error)) {
-        const existing = await sqlLicenseStore.findOwnedByApplication(license.ownerId, appName)
-        if (existing)
-          return existing
-      }
-      throw error
+      if (!isUniqueConstraintError(error))
+        throw error
     }
+
     const created = toLicense((await db.unsafe(`SELECT id, user_id, application, license_key FROM licenses WHERE license_key = ${ph(1)} LIMIT 1`, [license.key]))?.[0])
-    if (!created)
-      throw new Error('The licence was not stored.')
-    return created
+    if (created)
+      return created
+
+    const existing = await sqlLicenseStore.findOwnedByApplication(license.ownerId, appName)
+    if (existing)
+      return existing
+
+    throw new Error('The licence was not stored.')
   },
 }
 

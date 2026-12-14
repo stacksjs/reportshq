@@ -120,7 +120,8 @@ async function copyText(event: Event): Promise<void> {
   if (!(btn instanceof HTMLButtonElement))
     return
   const text = btn.dataset.copy ?? ''
-  await copyString(text, text, 'Copied to clipboard.')
+  const marker = btn.dataset.copyMarker || text
+  await copyString(text, marker, 'Copied to clipboard.')
 }
 
 async function copyRecoveryCodes(): Promise<void> {
@@ -297,6 +298,7 @@ async function handleSignOut(): Promise<void> {
     @include('AppNav')
 
     <main id="main" class="mx-auto px-6 py-10 max-w-2xl">
+      <p class="sr-only" aria-live="polite">{{ copyNotice() }}</p>
       {{-- The server is the only side that can see the HttpOnly session cookie,
            so it decides here. A visitor it could not identify is shown a way in
            rather than a page of empty fields, and the panel below is never
@@ -342,9 +344,10 @@ async function handleSignOut(): Promise<void> {
                       <button
                         type="button"
                         data-copy="{{ license.key }}"
+                        data-copy-marker="license-{{ license.id }}"
                         @click="copyText"
-                        class="shrink-0 px-3 py-2 text-xs font-medium text-ink border border-line rounded-lg hover:border-accent"
-                      >{{ copiedKey() === license.key ? 'Copied' : 'Copy' }}</button>
+                        class="shrink-0 px-3 py-2 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent"
+                      ><span :text="copiedKey() === 'license-{{ license.id }}' ? 'Copied' : 'Copy'">Copy</span></button>
                     </div>
                   </li>
                 @endforeach
@@ -385,7 +388,6 @@ async function handleSignOut(): Promise<void> {
                   <img :src="twoFaSetup()?.qr" alt="Two-factor authenticator QR code" width="160" height="160" class="block h-40 w-40" />
                 </div>
               @endif
-              <p class="sr-only" aria-live="polite">{{ copyNotice() }}</p>
               <div class="flex items-center justify-between mb-1 mt-3">
                 <p class="text-subtle text-xs">Secret (enter manually)</p>
                 <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>

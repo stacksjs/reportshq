@@ -22,7 +22,8 @@
 // `export {}` makes this a module. Without it TypeScript treats a file with no
 // imports or exports as a script, where top-level `await` is an error (TS1375) —
 // which analyticshq's tsconfig surfaces because it includes scripts/.
-export {}
+import { spawn } from 'node:child_process'
+import process from 'node:process'
 
 const ROUTES = [
   '/',
@@ -38,33 +39,21 @@ const ROUTES = [
 ]
 
 const port = Number(process.env.SERVE_VALIDATE_PORT || 0) || 14000 + Math.floor(Math.random() * 900)
-const proc = Bun.spawn(['bun', 'node_modules/@stacksjs/buddy/dist/cli.js', 'serve', '--port', String(port)], {
+const proc = spawn('bun', ['node_modules/@stacksjs/buddy/dist/cli.js', 'serve', '--port', String(port)], {
   cwd: process.cwd(),
-  stdout: 'pipe',
-  stderr: 'pipe',
+  detached: true,
+  stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, APP_ENV: process.env.APP_ENV || 'development' },
 })
 
 // Drain stdout and stderr continuously so the child never blocks on a full OS pipe buffer.
 let stderrBuffer = ''
-const drainStream = async (stream: ReadableStream<Uint8Array> | null, capture: boolean): Promise<void> => {
-  if (!stream) return
-  try {
-    const decoder = new TextDecoder()
-    for await (const chunk of stream) {
-      if (capture) {
-        stderrBuffer += decoder.decode(chunk, { stream: true })
-        if (stderrBuffer.length > 32_768)
-          stderrBuffer = stderrBuffer.slice(-32_768)
-      }
-    }
-  }
-  catch {
-    // Process exited while reading.
-  }
-}
-void drainStream(proc.stdout as ReadableStream<Uint8Array> | null, false)
-void drainStream(proc.stderr as ReadableStream<Uint8Array> | null, true)
+proc.stdout?.on('data', () => {})
+proc.stderr?.on('data', (chunk: Buffer) => {
+  stderrBuffer += chunk.toString('utf8')
+  if (stderrBuffer.length > 32_768)
+    stderrBuffer = stderrBuffer.slice(-32_768)
+})
 
 function terminateServer(): void {
   try {
@@ -72,7 +61,7 @@ function terminateServer(): void {
       process.kill(-proc.pid, 'SIGKILL')
   }
   catch {
-    // Fall back to direct child kill when not a process-group leader.
+    // Fall back to direct child kill when already terminated.
   }
   try {
     proc.kill('SIGKILL')

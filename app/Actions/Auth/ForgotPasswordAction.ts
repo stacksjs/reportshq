@@ -2,8 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { defer, response } from '@stacksjs/router'
-import { readBody } from '../../Support/http'
-import { checkForgotLimits, checkSigninAddressLimit, clientAddress } from '../../Support/signin-limits'
+import { checkForgotAddressLimit, checkForgotLimits, clientAddress } from '../../Support/signin-limits'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -14,13 +13,12 @@ export default new Action({
   apiResponse: false,
 
   async handle(request) {
-    const payload = await readBody(request as any)
-    const email = String(payload.email ?? '').trim().toLowerCase()
+    const email = String(request.get('email') ?? '').trim().toLowerCase()
     const ip = clientAddress(request as any)
     const sent = { message: 'If that email has an account, a reset link is on its way.' }
 
     if (!email || !email.includes('@')) {
-      const addr = await checkSigninAddressLimit(ip)
+      const addr = await checkForgotAddressLimit(ip)
       if (!addr.ok) {
         return response.json(
           { message: 'Too many attempts. Try again in a moment.' },

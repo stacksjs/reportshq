@@ -227,23 +227,37 @@ async function main(): Promise<void> {
 
   const sessionCookie = await assertSignInWorks()
   if (sessionCookie) {
-    if (contract.authenticatedPath) {
-      const authed = await fetch(`${baseUrl}${contract.authenticatedPath}`, {
-        headers: { accept: 'text/html', cookie: sessionCookie },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(15_000),
-      })
-      if (authed.status !== 200) {
-        throw new Error(
-          `Authenticated GET ${contract.authenticatedPath} with issued session cookie returned ${authed.status}, expected 200.`,
-        )
+    try {
+      if (contract.authenticatedPath) {
+        const authed = await fetch(`${baseUrl}${contract.authenticatedPath}`, {
+          headers: { accept: 'text/html', cookie: sessionCookie },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15_000),
+        })
+        if (authed.status !== 200) {
+          throw new Error(
+            `Authenticated GET ${contract.authenticatedPath} with issued session cookie returned ${authed.status}, expected 200.`,
+          )
+        }
+        const authedHtml = await authed.text()
+        if (!/<main\b/i.test(authedHtml))
+          throw new Error(`Authenticated GET ${contract.authenticatedPath} did not render a <main> region.`)
+        if (/Sign in required/i.test(authedHtml))
+          throw new Error(`Authenticated GET ${contract.authenticatedPath} rendered the signed-out fallback instead of the signed-in view.`)
       }
-      const authedHtml = await authed.text()
-      if (!/<main\b/i.test(authedHtml)) {
-        throw new Error(`Authenticated GET ${contract.authenticatedPath} did not render a <main> region.`)
-      }
+      console.log('  sign-in verified: session issued, cookie is well formed, and authenticated route accepted it.')
     }
-    console.log('  sign-in verified: session issued, cookie is well formed, and authenticated route accepted it.')
+    finally {
+      // Revoke the smoke session token so deploys do not leak live 7-day tokens in production.
+      await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          cookie: sessionCookie,
+          origin: baseUrl,
+        },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => {})
+    }
   }
 
   const robots = await readWithRetry('/robots.txt')

@@ -7,6 +7,8 @@ import type { AppLicense, LicenseStore } from '../../app/Hq/adapter'
 import { sameOrigin } from '../../app/Support/origin'
 import { canAccessInternalReports } from '../../app/Support/reports-access'
 import {
+  ADDRESS_LIMIT,
+  checkForgotAddressLimit,
   checkForgotLimits,
   checkSigninAddressLimit,
   checkSigninLimits,
@@ -14,6 +16,7 @@ import {
   IDENTIFIER_LIMIT,
   resetSigninLimits,
 } from '../../app/Support/signin-limits'
+import { param } from '../../app/Support/session'
 
 function fakeRequest(headers: Record<string, string>) {
   const map = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
@@ -152,6 +155,21 @@ describe('signin and forgot rate limits', () => {
       headers: { 'X-Forwarded-For': '203.0.113.99, 198.51.100.7' },
     })
     expect(clientAddress(req)).toBe('198.51.100.7')
+  })
+
+  test('checkForgotAddressLimit isolates malformed forgot-password traffic from login IP bucket', async () => {
+    const ip = `203.0.113.${Math.floor(Math.random() * 40) + 210}`
+    for (let i = 0; i < ADDRESS_LIMIT; i++)
+      expect((await checkForgotAddressLimit(ip)).ok).toBeTrue()
+    expect((await checkForgotAddressLimit(ip)).ok).toBeFalse()
+    expect((await checkSigninAddressLimit(ip)).ok).toBeTrue()
+  })
+
+  test('param() reads URLSearchParams and plain query objects identically', () => {
+    const usp = new URLSearchParams('from=2026-08-01&to=2026-08-15')
+    expect(param(usp, 'from')).toBe('2026-08-01')
+    expect(param(usp, 'to')).toBe('2026-08-15')
+    expect(param({ from: ['2026-08-01', '2026-08-02'], to: '2026-08-15' }, 'from')).toBe('2026-08-01')
   })
 })
 

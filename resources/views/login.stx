@@ -27,7 +27,7 @@ const approvePage = __connectReturn(param(typeof query !== 'undefined' ? query :
 // link, was sent here, and turns out to have a session in this browser belongs
 // back on the approve page: sending them to their reports read as the connect
 // having worked, and the terminal was left waiting.
-const alreadySignedInTo = approvePage || '/reports'
+const alreadySignedInTo = approvePage || '/account'
 // The one server value a script reads: the bounce in the template below.
 // Declared, so it crosses to the page on purpose and is typed when it does.
 defineClientPayload({ alreadySignedInTo })
@@ -165,7 +165,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
     }
 
     if (res.ok) {
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true, reload: true })
+      navigate(connectReturn(route.query.next) || '/account', { replace: true, reload: true })
       return
     }
 
@@ -205,7 +205,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
     })
 
     if (res.ok) {
-      navigate(connectReturn(route.query.next) || '/reports', { replace: true, reload: true })
+      navigate(connectReturn(route.query.next) || '/account', { replace: true, reload: true })
       return
     }
 

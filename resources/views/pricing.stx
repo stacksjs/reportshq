@@ -44,7 +44,7 @@ function count(value: number): string {
 const CAPABILITY_ROWS = [
   { key: 'shares', label: 'Public share links' },
   { key: 'schedules', label: 'Scheduled email delivery (Laravel)' },
-  { key: 'xlsx', label: 'XLSX export (Laravel; CSV everywhere)' },
+  { key: 'xlsx', label: 'CSV and XLSX export' },
   { key: 'support', label: 'Direct email support' },
 ] as const
 

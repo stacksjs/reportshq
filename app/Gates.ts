@@ -1,7 +1,8 @@
 import type { GateUser } from '@stacksjs/auth'
 import { hasAnyRole } from '@stacksjs/auth/rbac'
+import { canAccessInternalReports } from './Support/reports-access'
 
-const ADMIN_ROLES = ['admin', 'super-admin']
+export const ADMIN_ROLES = ['admin', 'super-admin']
 
 /**
  * Authorization Gates Configuration
@@ -13,7 +14,7 @@ const ADMIN_ROLES = ['admin', 'super-admin']
  * @see https://stacksjs.org/docs/security/authorization
  */
 
-async function isVerifiedAdmin(user: GateUser | null): Promise<boolean> {
+export async function isVerifiedAdmin(user: GateUser | null | undefined): Promise<boolean> {
   if (!user)
     return false
   const candidate = user as GateUser & { role?: string, roles?: string[], email_verified_at?: unknown, emailVerifiedAt?: unknown }
@@ -59,6 +60,13 @@ export const gates = {
    */
   'view-dashboard': async (user: GateUser | null) => {
     return await isVerifiedAdmin(user)
+  },
+
+  /**
+   * Check if user can view internal ReportsHQ reports.
+   */
+  'view-reports': async (user: GateUser | null) => {
+    return await canAccessInternalReports(user as Parameters<typeof canAccessInternalReports>[0])
   },
 }
 

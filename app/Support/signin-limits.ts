@@ -118,6 +118,25 @@ export async function checkSigninLimits(email: string, ip: string): Promise<Sign
 }
 
 /**
+ * Charge only the per-address forgot-password window (used when email is
+ * missing or malformed so bad /forgot traffic cannot drain /login IP budgets).
+ */
+export async function checkForgotAddressLimit(ip: string): Promise<SigninDecision> {
+  if (!ip)
+    return { ok: true, retryAfter: 0 }
+  try {
+    const limiters = await getLimiters()
+    const address = await limiters.forgotAddress.consume(`forgot-ip:${ip}`)
+    if (!address.allowed)
+      return { ok: false, retryAfter: retryAfterFrom(address.resetTime) }
+    return { ok: true, retryAfter: 0 }
+  }
+  catch {
+    return { ok: false, retryAfter: 30 }
+  }
+}
+
+/**
  * Charge one password-reset request in its own bucket so repeated forgot calls
  * cannot lock a victim out of signing in on /api/auth/login.
  */

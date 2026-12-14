@@ -1,6 +1,5 @@
-import { hasAnyRole } from '@stacksjs/auth/rbac'
+import { isVerifiedAdmin } from '../Gates'
 
-const ADMIN_ROLES = ['admin', 'super-admin']
 const LOCAL_ENVS = new Set(['local', 'development', 'dev', 'test', 'testing'])
 
 export interface ReportsViewer {
@@ -25,31 +24,16 @@ function hasVerifiedEmail(user: ReportsViewer): boolean {
  * Who may view this application's own internal reports (`/reports/*` and
  * `/api/reports/*`, which read the `users` table).
  *
- * Outside explicit local environments, access requires an admin RBAC role
- * (`admin` / `super-admin`) or a verified email listed in
+ * Outside explicit local environments, access requires a verified admin RBAC
+ * role (`admin` / `super-admin`) or a verified email listed in
  * `REPORTSHQ_STAFF_EMAILS`. Fails closed when APP_ENV is unset or unrecognized.
  */
 export async function canAccessInternalReports(user: ReportsViewer | null | undefined): Promise<boolean> {
   if (!user)
     return false
 
-  const role = String(user.role ?? '').toLowerCase()
-  if (ADMIN_ROLES.includes(role))
+  if (await isVerifiedAdmin(user as Parameters<typeof isVerifiedAdmin>[0]))
     return true
-
-  if (Array.isArray(user.roles) && user.roles.some(entry => ADMIN_ROLES.includes(String(entry).toLowerCase())))
-    return true
-
-  const userId = Number(user.id ?? 0)
-  if (Number.isSafeInteger(userId) && userId > 0) {
-    try {
-      if (await hasAnyRole({ id: userId }, ADMIN_ROLES))
-        return true
-    }
-    catch {
-      // Fail closed if the RBAC store encounters an unexpected database error.
-    }
-  }
 
   const configured = String(process.env.REPORTSHQ_STAFF_EMAILS ?? '')
     .split(',')

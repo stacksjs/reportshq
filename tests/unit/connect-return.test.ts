@@ -93,7 +93,7 @@ describe('the pages that carry it', () => {
     expect(submit.indexOf('data.requires_two_factor')).toBeLessThan(submit.indexOf('if (res.ok)'))
     // And the code step returns to the approve page as well.
     const twoFactor = view.slice(view.indexOf('async function handleTwoFactor'))
-    expect(twoFactor).toContain('navigate(connectReturn(route.query.next) || \'/reports\', { replace: true, reload: true })')
+    expect(twoFactor).toContain('navigate(connectReturn(route.query.next) || \'/account\', { replace: true, reload: true })')
   })
 
   test('somebody already signed in is sent to the approve page, not past it', async () => {
@@ -102,7 +102,7 @@ describe('the pages that carry it', () => {
       const server = view.slice(0, view.indexOf('</script>'))
       // Decided on the server, from the validated value and nothing else.
       expect(server).toContain('const approvePage = __connectReturn(param(typeof query !== \'undefined\' ? query : undefined, \'next\'))')
-      expect(server).toContain('const alreadySignedInTo = approvePage || \'/reports\'')
+      expect(server).toContain('const alreadySignedInTo = approvePage || \'/account\'')
       // Unquoted: stx writes the value into a script as a string literal, so
       // quotes of the page's own would make the destination `"/reports"`,
       // quotation marks and all.

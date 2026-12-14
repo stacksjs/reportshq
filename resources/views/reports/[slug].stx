@@ -11,17 +11,18 @@
  * customized-built-in form, which renders a plain div carrying an attribute
  * nobody reads. That failure is silent, which is why it is worth a comment.
  */
-import { elementHtml, isNotFound, License } from '@reportshq/stacks'
-import { sessionFrom } from '~/app/Support/session'
+import { elementHtml, isNotFound, License, resolveConfig } from '@reportshq/stacks'
+import { param, sessionFrom } from '~/app/Support/session'
 import { reportHandlers } from '~/app/Support/reports'
 import { canAccessInternalReports } from '~/app/Support/reports-access'
+import reportshqConfig from '~/config/reportshq'
 
 const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : undefined)
 const user = session.user
 const authorized = await canAccessInternalReports(user)
 
 declare const slug: string | undefined
-declare const query: Record<string, string | string[] | undefined> | undefined
+declare const query: Record<string, string | string[] | undefined> | URLSearchParams | undefined
 
 const requested = String(typeof slug !== 'undefined' && slug ? slug : '')
 
@@ -33,10 +34,11 @@ function readDateParam(raw: unknown): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : ''
 }
 
-const queryObj = typeof query !== 'undefined' && query && typeof query === 'object' ? query : {}
-const fromParam = readDateParam((queryObj as Record<string, unknown>).from)
-const toParam = readDateParam((queryObj as Record<string, unknown>).to)
-const activeRange = fromParam || toParam
+const queryVal = typeof query !== 'undefined' ? query : undefined
+const fromParam = readDateParam(param(queryVal, 'from'))
+const toParam = readDateParam(param(queryVal, 'to'))
+const invertedRange = Boolean(fromParam && toParam && fromParam > toParam)
+const activeRange = !invertedRange && (fromParam || toParam)
   ? { ...(fromParam ? { from: fromParam } : {}), ...(toParam ? { to: toParam } : {}) }
   : undefined
 
@@ -62,14 +64,15 @@ if (user && authorized) {
 
 const safeSlug = encodeURIComponent(String(report?.slug ?? requested))
 const rangeParams = new URLSearchParams()
-if (fromParam)
+if (!invertedRange && fromParam)
   rangeParams.set('from', fromParam)
-if (toParam)
+if (!invertedRange && toParam)
   rangeParams.set('to', toParam)
 const rangeSuffix = rangeParams.toString() ? `?${rangeParams.toString()}` : ''
 const csvHref = `/api/reports/${safeSlug}/download/csv${rangeSuffix}`
 const xlsxHref = `/api/reports/${safeSlug}/download/xlsx${rangeSuffix}`
 const clearRangeHref = `/reports/${safeSlug}`
+const reportTimezone = String(report?.timezone || resolveConfig(reportshqConfig).timezone || 'UTC')
 
 useSeoMeta({
   title: report?.name ? `${report.name} - ReportsHQ` : 'Report - ReportsHQ',
@@ -117,7 +120,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
             <p class="mt-2 text-muted">{{ report.description }}</p>
           @endif
 
-          <div class="flex flex-wrap gap-4 items-end justify-between mt-4">
+          <div class="flex flex-wrap gap-4 items-end justify-between mt-4 print:hidden">
             <form method="get" action="{{ clearRangeHref }}" class="flex flex-wrap gap-2 items-end text-sm">
               <label class="flex flex-col gap-1 text-subtle text-xs">
                 <span>From</span>
@@ -137,15 +140,16 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
                   class="px-2.5 py-1.5 text-ink text-sm bg-surface border border-line rounded-md"
                 />
               </label>
-              <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent hover:opacity-90 rounded-md cursor-pointer">
+              <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent rounded-md hover:opacity-90 cursor-pointer">
                 Apply
               </button>
               @if (fromParam || toParam)
-                <a href="{{ clearRangeHref }}" class="px-2 py-1.5 text-muted hover:text-ink text-sm">Clear</a>
+                <a href="{{ clearRangeHref }}" class="px-2 py-1.5 text-muted text-sm hover:text-ink">Clear</a>
               @endif
             </form>
 
             <p class="flex gap-3 items-center text-sm text-subtle">
+              <span>Timezone: {{ reportTimezone }}</span>
               {{-- The API prefix, not the page one: the download is a route from
                    routes/reports.ts, and the page is an stx view. They share a
                    name and not a path. --}}
@@ -153,6 +157,9 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
               <a href="{{ xlsxHref }}" data-no-router class="text-accent hover:underline">Download XLSX</a>
             </p>
           </div>
+          @if (invertedRange)
+            <p class="mt-3 text-neg text-sm" role="alert">Start date must be on or before end date. Showing the default range instead.</p>
+          @endif
         </header>
 
         <div class="rhq-grid">

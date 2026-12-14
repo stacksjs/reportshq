@@ -70,16 +70,6 @@ function normalizeSessionUser(found: RawAuthUser | null | undefined): SessionUse
 
 export interface Session {
   user: SessionUser | null
-  /**
-   * True when a cookie was presented and did not authenticate, as opposed to
-   * there being no cookie at all.
-   *
-   * The two need different handling and the server cannot tell them apart later:
-   * a stale token should be cleared and the visitor sent to sign in, while a
-   * first-time visitor should simply be sent there. Bouncing both identically
-   * puts anyone whose token expired into a redirect loop.
-   */
-  stale: boolean
 }
 
 /**
@@ -93,24 +83,19 @@ export async function sessionFrom(cookies: Record<string, string> | undefined): 
   const raw = String(cookies?.[sessionCookieName()] ?? '').trim()
 
   if (!raw)
-    return { user: null, stale: false }
+    return { user: null }
 
   try {
     const found = await Auth.getUserFromToken(raw) as RawAuthUser | null
     const user = normalizeSessionUser(found)
 
     if (!user)
-      return { user: null, stale: true }
+      return { user: null }
 
-    return {
-      user,
-      stale: false,
-    }
+    return { user }
   }
   catch {
-    // A token that cannot be checked is treated as stale rather than absent, so
-    // the visitor gets it cleared instead of retrying it forever.
-    return { user: null, stale: true }
+    return { user: null }
   }
 }
 
@@ -150,8 +135,9 @@ export function param(query: unknown, name: string): string | undefined {
  * against an integer column.
  */
 export function requestUser(request: unknown): SessionUser | null {
-  const candidate = request as { _authenticatedUser?: RawAuthUser, user?: RawAuthUser }
-  const found = candidate?._authenticatedUser ?? candidate?.user
+  const candidate = request as { _authenticatedUser?: RawAuthUser, user?: RawAuthUser | (() => RawAuthUser | null | undefined) }
+  const rawUser = typeof candidate?.user === 'function' ? candidate.user() : candidate?.user
+  const found = candidate?._authenticatedUser ?? rawUser
 
   return normalizeSessionUser(found)
 }

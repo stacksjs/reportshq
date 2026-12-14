@@ -104,7 +104,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
         // A pre-paint bounce. navigate() is not in scope here: a plain <script> gets no
         // auto-imports, and the redirect has to beat first paint, which is the point.
         // stx-strict-ignore-next-line window.location location.replace()
-        window.location.replace('/reports')
+        window.location.replace('/account')
       </script>
     @endif
 
