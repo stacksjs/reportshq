@@ -345,7 +345,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
 
             <button
               type="button"
-              class="px-3 py-1.5 text-muted hover:text-ink text-sm"
+              class="px-3 py-1.5 text-muted text-sm hover:text-ink"
               @click="backToCredentials"
             >Back to sign in</button>
           </div>

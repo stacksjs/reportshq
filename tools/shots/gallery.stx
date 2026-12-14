@@ -64,15 +64,15 @@ const drew = tiles.map((t: any) => `${t.kind}:${t.error ? 'refused' : (t.kind ==
     <script type="module" src="/reportshq/charts.js"></script>
 
     <div class="mx-auto max-w-6xl">
-      <h1 class="text-2xl font-semibold tracking-tight text-ink">Every block kind</h1>
-      <p class="mt-1 text-sm text-muted" id="qa">{{ drew }}</p>
+      <h1 class="font-semibold text-2xl text-ink tracking-tight">Every block kind</h1>
+      <p class="mt-1 text-muted text-sm" id="qa">{{ drew }}</p>
 
-      <div class="grid grid-cols-2 gap-4 mt-6 md:grid-cols-3">
+      <div class="grid gap-4 grid-cols-2 md:grid-cols-3 mt-6">
         @foreach (tiles as tile)
-          <div class="p-4 rounded-xl border border-line bg-panel" style="min-height: 13rem">
+          <div class="p-4 bg-panel border border-line rounded-xl" style="min-height: 13rem">
             @if (tile.error)
-              <p class="text-sm font-medium text-ink">{{ tile.title }}</p>
-              <p class="mt-1 text-xs leading-relaxed text-muted">{{ tile.error }}</p>
+              <p class="font-medium text-ink text-sm">{{ tile.title }}</p>
+              <p class="mt-1 leading-relaxed text-muted text-xs">{{ tile.error }}</p>
             @else
               {!! tile.html !!}
             @endif

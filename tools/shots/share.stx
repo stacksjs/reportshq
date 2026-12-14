@@ -44,8 +44,8 @@ const tiles = (await runner.report([
 
     <div class="mx-auto max-w-4xl">
       <header>
-        <h1 class="text-2xl font-semibold tracking-tight text-ink">Commerce, August</h1>
-        <p class="mt-1 text-sm text-muted">Shared by Priya Raghunathan. Published 16 August 2026.</p>
+        <h1 class="font-semibold text-2xl text-ink tracking-tight">Commerce, August</h1>
+        <p class="mt-1 text-muted text-sm">Shared by Priya Raghunathan. Published 16 August 2026.</p>
       </header>
 
       <div class="rhq-grid" style="grid-auto-rows: 3.4rem">
@@ -56,7 +56,7 @@ const tiles = (await runner.report([
         @endforeach
       </div>
 
-      <p class="pt-4 mt-10 text-xs border-t border-line text-subtle">
+      <p class="mt-10 pt-4 text-subtle text-xs border-line border-t">
         A published report, shared with a link. It shows this report and nothing else, and whoever shared it can turn the link off.
       </p>
     </div>

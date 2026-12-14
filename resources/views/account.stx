@@ -372,7 +372,7 @@ async function handleSignOut(): Promise<void> {
             </div>
 
             @if (twoFaError())
-              <p id="twofa-error" class="mt-3 text-sm text-neg" role="alert">{{ twoFaError() }}</p>
+              <p id="twofa-error" class="mt-3 text-neg text-sm" role="alert">{{ twoFaError() }}</p>
             @endif
 
             {{-- Off, nothing in progress: the pitch. --}}
@@ -390,7 +390,7 @@ async function handleSignOut(): Promise<void> {
               @endif
               <div class="flex items-center justify-between mb-1 mt-3">
                 <p class="text-subtle text-xs">Secret (enter manually)</p>
-                <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
+                <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
               </div>
               <p class="px-3 py-2 break-all text-ink text-sm tracking-[0.08em] bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ twoFaSetup()?.secret }}</p>
               <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">Open in your authenticator app</a> instead of typing it.</p>
@@ -444,7 +444,7 @@ async function handleSignOut(): Promise<void> {
               Ends this browser session and revokes its session token so copies of it stop working.
             </p>
             @if (signOutError())
-              <p class="mb-3 text-sm text-neg" role="alert">{{ signOutError() }}</p>
+              <p class="mb-3 text-neg text-sm" role="alert">{{ signOutError() }}</p>
             @endif
             <button
               type="button"

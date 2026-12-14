@@ -369,7 +369,7 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
           <div class="min-w-0">
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-medium text-ink text-sm">In a Stacks app</h3>
-              <button type="button" @click="copySnippet('stacks')" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">
+              <button type="button" @click="copySnippet('stacks')" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">
                 <span :text="copiedSnippet() === 'stacks' ? 'Copied' : 'Copy'">Copy</span>
               </button>
             </div>
@@ -378,7 +378,7 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
           <div class="min-w-0">
             <div class="flex items-center justify-between mb-2">
               <h3 class="font-medium text-ink text-sm">In a Laravel app</h3>
-              <button type="button" @click="copySnippet('laravel')" class="px-2 py-0.5 text-muted text-xs border border-line rounded hover:border-accent hover:text-ink">
+              <button type="button" @click="copySnippet('laravel')" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">
                 <span :text="copiedSnippet() === 'laravel' ? 'Copied' : 'Copy'">Copy</span>
               </button>
             </div>

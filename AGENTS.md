@@ -92,7 +92,7 @@ study, not to copy verbatim.
 | Concern | Where it lives |
 |---|---|
 | What this app serves | `resources/views/` - marketing (`index`, `pricing`, `features/`, `use-cases/`, `compare/`), auth (`login`, `register`, `forgot`, `reset`), `account.stx`, and the read-only viewer `reports/index.stx` + `reports/[slug].stx` |
-| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (auth + 2FA endpoints under `/api/auth`, guarded by `same-origin` and rate limits), `routes/reports.ts` (mounts read-only report routes under `/api/reports`, behind `auth`, `reports-access`, and rate limits), and `routes/hq.ts` (HQ CLI connect flow under `/api/hq/connect`). `routes/api.ts` is comment only, and says why |
+| This app's routes | `app/Routes.ts` registers `routes/auth.ts` (auth + 2FA endpoints under `/api/auth`, guarded by `same-origin` and rate limits), `routes/reports.ts` (mounts read-only report routes under `/api/reports`, behind `auth`, `reports-access`, and rate limits), and `routes/hq.ts` (HQ CLI connect flow under `/api/cli`). `routes/api.ts` is comment only, and says why |
 | This app's reports | `config/reportshq.ts` - the model allowlist and the one code-defined report; read through `app/Support/reports.ts`, which builds the Registry, Runner (dialect via `getDatabaseDialect()`), store and handlers |
 | Query engine (TS) | `packages/stacks/src/compiler.ts`, `runner.ts`, `semantic.ts` - block config in, one query and one answer out |
 | Query engine (PHP) | `packages/laravel/src/Query/` (`Compiler.php` plus a dialect per database), `src/Semantic/`, `src/Reports/` |
@@ -103,7 +103,7 @@ study, not to copy verbatim.
 | Licence | `packages/stacks/src/license.ts`, `packages/laravel/src/License.php` - offline shape check, `rhq_lic_` prefix |
 | Plan limits | `app/Billing/limits.ts` - the single source of truth for every tier number, and it gates nothing |
 | Marketing copy and SEO | `app/Marketing/pages.ts`, `app/Marketing/seo-files.ts` (sitemap, robots) |
-| Sessions and sign-in | Framework `auth` middleware (`@stacksjs/auth`), `app/Middleware/{SameOrigin,SigninLimits,SignupGuard,ReportsAccess}.ts`, `app/Support/{session,signin-limits,origin,reports-access}.ts` |
+| Sessions and sign-in | Framework `auth` and `SameOrigin` middleware (`@stacksjs/auth`, `@stacksjs/defaults`), `app/Middleware/{SigninLimits,SignupGuard,ReportsAccess}.ts`, `app/Support/{session,signin-limits,origin,reports-access}.ts` |
 
 Credentials, and what each one actually does. A **session cookie** built in `routes/auth.ts`
 authenticates a person on the pages; the framework's `auth` middleware (`@stacksjs/auth`) plus
@@ -179,11 +179,9 @@ one.
   middleware reads. Picking your own name makes pages authenticate happily while
   every request they make returns 401, which looks like a permissions bug and is
   not one.
-- **`request.input()` does not surface JSON body fields** on the API path. Parse
-  the body explicitly. The surviving example is `routes/auth.ts`, whose `body()`
-  helper does `await request.text()` and `JSON.parse` for exactly this reason.
-  A handler relying on `input()` sees empty values and answers "not found" for a
-  record that is right there.
+- **Use `request.get()` / `request.input()` for parsed request fields** on API
+  routes (or `readStrictJsonBody()` in `app/Support/http.ts` when an endpoint
+  must reject malformed JSON with HTTP 400).
 - **Never anchor a test fixture to "today".** A fixture at "today 08:00" lands in
   a different bucket depending on when the suite runs, and it broke CI once. The
   original cause (ingest clamping future timestamps) is gone with the pipeline;
@@ -218,8 +216,8 @@ one.
 - **Derived chart/builder bundles under `public/reportshq/` are gitignored build outputs.**
   Run `bun run build:artifacts` (which executes `scripts/build-charts.ts`) to regenerate
   `public/reportshq/{charts.js,charts.css,builder.js}`, `packages/stacks/resources/dist/*`, and
-  `packages/laravel/resources/{dist/*,js/builder.js}`. `packages/laravel/resources/js/builder.js`
-  remains tracked so Packagist installs do not require a JS build step.
+  `packages/laravel/resources/{dist/*,js/builder.js}`. `packages/laravel/resources/{dist/reportshq.js,dist/reportshq-components.css,js/builder.js}`
+  remain tracked so Packagist installs do not require a JS build step.
 - **Never declare a bare-local-part forward on the shared mail server.** The
   bare form is not domain-scoped, and the box hosts a dozen domains: a `support`
   key catches support@ for every tenant with no real mailbox at that address.

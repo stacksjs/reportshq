@@ -113,14 +113,14 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
       @else
         <header>
           <p class="text-sm text-subtle">
-            <StxLink to="/reports" class="hover:text-ink text-muted transition">All reports</StxLink>
+            <StxLink to="/reports" class="text-muted hover:text-ink transition">All reports</StxLink>
           </p>
           <h1 class="mt-2 font-semibold text-3xl tracking-tight">{{ report.name }}</h1>
           @if (report.description)
             <p class="mt-2 text-muted">{{ report.description }}</p>
           @endif
 
-          <div class="flex flex-wrap gap-4 items-end justify-between mt-4 print:hidden">
+          <div class="flex print:hidden flex-wrap gap-4 items-end justify-between mt-4">
             <form method="get" action="{{ clearRangeHref }}" class="flex flex-wrap gap-2 items-end text-sm">
               <label class="flex flex-col gap-1 text-subtle text-xs">
                 <span>From</span>

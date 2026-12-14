@@ -28,17 +28,17 @@ const config = `'models' => [
 <template>
   <div class="p-10 min-h-[100dvh] bg-canvas">
     <div class="grid gap-5 mx-auto max-w-3xl">
-      <div class="overflow-hidden rounded-xl border border-line bg-panel">
-        <p class="px-5 py-3 text-xs border-b border-line text-subtle">Terminal</p>
-        <pre class="px-5 py-4 m-0 text-sm leading-relaxed num text-ink" style="white-space: pre-wrap">{{ install }}</pre>
+      <div class="overflow-hidden bg-panel border border-line rounded-xl">
+        <p class="px-5 py-3 text-subtle text-xs border-b border-line">Terminal</p>
+        <pre class="m-0 px-5 py-4 leading-relaxed text-ink text-sm num" style="white-space: pre-wrap">{{ install }}</pre>
       </div>
 
-      <div class="overflow-hidden rounded-xl border border-line bg-panel">
-        <p class="px-5 py-3 text-xs border-b border-line text-subtle">config/reportshq.php</p>
-        <pre class="px-5 py-4 m-0 text-sm leading-relaxed num text-ink" style="white-space: pre-wrap">{{ config }}</pre>
+      <div class="overflow-hidden bg-panel border border-line rounded-xl">
+        <p class="px-5 py-3 text-subtle text-xs border-b border-line">config/reportshq.php</p>
+        <pre class="m-0 px-5 py-4 leading-relaxed text-ink text-sm num" style="white-space: pre-wrap">{{ config }}</pre>
       </div>
 
-      <p class="text-sm text-muted">
+      <p class="text-muted text-sm">
         That is the whole installation. The reports read the models named above, in place, and nothing is sent anywhere.
       </p>
     </div>

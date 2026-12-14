@@ -80,7 +80,7 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="5" height="5" rx="1" />
           <rect x="12" y="3" width="5" height="5" rx="1" />
           <rect x="3" y="12" width="5" height="5" rx="1" />
@@ -90,7 +90,7 @@ const emptyMessage = 'No data in this range'
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
     @else
-      <div class="flex-1 min-h-0 overflow-x-auto">
+      <div class="overflow-x-auto flex-1 min-h-0">
     <div class="flex flex-col gap-2 justify-center h-full" role="grid" aria-label="{{ title ?? 'Heatmap' }}">
       @foreach (rows as row)
         <div class="flex gap-3 items-center" role="row">

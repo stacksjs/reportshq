@@ -51,7 +51,7 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (empty)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
-        <svg class="rhq-icon-lg text-subtle" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="14" height="12" rx="1.5" />
           <path d="M3 8.5h14M8.5 8.5V16" />
         </svg>

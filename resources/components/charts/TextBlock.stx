@@ -35,7 +35,7 @@ const text = typeof body === 'string' ? body.trim() : ''
     @if (text)
       <p class="max-w-[65ch] leading-relaxed text-muted text-sm whitespace-pre-line">{{ body }}</p>
     @else
-      <p class="text-subtle text-sm">Empty note</p>
+      <p class="text-sm text-subtle">Empty note</p>
     @endif
   </div>
 </template>

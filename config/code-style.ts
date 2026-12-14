@@ -80,6 +80,7 @@ const config: PickierOptions = {
     // Build caches and vendored deps — never user-editable source
     '**/cache/**',
     '**/storage/framework/cache/**',
+    '**/storage/framework/defaults/**',
     '**/storage/framework/auto-imports/**',
     '**/storage/framework/frontend-dist/**',
     '**/storage/framework/mobile/**',
