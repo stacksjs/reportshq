@@ -11,7 +11,7 @@
  * router, so it proves what this app contributes to them, which is the session
  * policy in config/auth.ts, the two middleware in front, and the routes.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { Auth, authCookieName, enableTwoFactor, generateTwoFactorRecoveryCodes, generateTwoFactorSecret, generateTwoFactorToken } from '@stacksjs/auth'
 import { db, migrateAuthTables, runDatabaseMigration } from '@stacksjs/database'
 import { confirmationCode } from '@stacksjs/hq/service'
@@ -110,6 +110,10 @@ function signIn(body: Record<string, unknown>): Promise<Answer> {
 }
 
 describe('POST /api/auth/register', () => {
+  // Requests from other tests share this address and can exhaust the quota
+  // before a validation case reaches the handler.
+  beforeEach(freshRegisterAllowance)
+
   let registered: Answer | undefined
   let registeredBody: Record<string, unknown> | undefined
 
@@ -215,7 +219,6 @@ describe('POST /api/auth/register', () => {
   })
 
   test('a name carrying a link is refused before anything is written', async () => {
-    freshRegisterAllowance()
     // Signup spam: a victim's address registered under a name that is an
     // advert, so that any mail greeting the account delivers it.
     const names = [
