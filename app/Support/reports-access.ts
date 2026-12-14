@@ -1,5 +1,4 @@
 import { hasAnyRole } from '@stacksjs/auth/rbac'
-import { tableExists } from '@stacksjs/database/runtime'
 
 const ADMIN_ROLES = ['admin', 'super-admin']
 const LOCAL_ENVS = new Set(['local', 'development', 'dev', 'test', 'testing'])
@@ -44,11 +43,11 @@ export async function canAccessInternalReports(user: ReportsViewer | null | unde
   const userId = Number(user.id ?? 0)
   if (Number.isSafeInteger(userId) && userId > 0) {
     try {
-      if (await tableExists('roles') && await tableExists('user_roles') && await hasAnyRole({ id: userId }, ADMIN_ROLES))
+      if (await hasAnyRole({ id: userId }, ADMIN_ROLES))
         return true
     }
     catch {
-      // RBAC tables may be absent in lightweight unit harnesses; continue fail-closed.
+      // Fail closed if the RBAC store encounters an unexpected database error.
     }
   }
 

@@ -1,6 +1,5 @@
 import type { GateUser } from '@stacksjs/auth'
 import { hasAnyRole } from '@stacksjs/auth/rbac'
-import { tableExists } from '@stacksjs/database/runtime'
 
 const ADMIN_ROLES = ['admin', 'super-admin']
 
@@ -30,8 +29,7 @@ async function isVerifiedAdmin(user: GateUser | null): Promise<boolean> {
   const userId = Number(candidate.id ?? 0)
   if (Number.isSafeInteger(userId) && userId > 0) {
     try {
-      if (await tableExists('roles') && await tableExists('user_roles'))
-        return await hasAnyRole({ id: userId }, ADMIN_ROLES)
+      return await hasAnyRole({ id: userId }, ADMIN_ROLES)
     }
     catch {
       return false

@@ -36,8 +36,8 @@ export default {
    * unreachable.
    */
   proxy: {
-    // Forward framework email tracking/webhook GET routes to the API process.
-    prefixes: ['/_stacks/email/'],
+    // `/_stacks/email/` is forwarded automatically by @stacksjs/server@0.75.837+.
+    prefixes: [],
     paths: [],
   },
 

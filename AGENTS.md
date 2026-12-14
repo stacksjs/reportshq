@@ -290,11 +290,9 @@ one.
 
 ## 5. Known upstream state
 
-- This app runs on Stacks `0.75.833+` with `stx` / `@stacksjs/components` `0.2.1034`. The old 0.74
-  `overrides` workaround (`stacksjs/stacks#2425`) is resolved and removed from `package.json`.
-- `LibraryBuildOptions` in `@stacksjs/types` now includes `prefix?: string` upstream in
-  `stacksjs/stacks` (`stacksjs/stacks#2426`); `app/library.d.ts` can be deleted once the next
-  `@stacksjs/types` release carrying `prefix` is installed.
+- This app runs on Stacks `0.75.837+` with `stx` / `@stacksjs/components` `0.2.1034`. The old 0.74
+  `overrides` workaround (`stacksjs/stacks#2425`) and the temporary `app/library.d.ts` shim
+  (`stacksjs/stacks#2426`) are both resolved upstream and removed.
 - `config/mobile.ts` is deliberately absent. ReportsHQ ships no native application, and there is
   nothing to configure. The old blocker
   ([stacksjs/stacks#2322](https://github.com/stacksjs/stacks/issues/2322)) is closed:

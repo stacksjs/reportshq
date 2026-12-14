@@ -146,7 +146,7 @@ const twoFaSetup = state<{ secret: string, uri: string, qr?: string } | null>(nu
 const recoveryCodes = state<string[]>([])
 
 /** What generate-two-factor-secret answers with. */
-interface TwoFaSetupResponse { secret?: string, uri?: string, qr?: string }
+interface TwoFaSetupResponse { secret?: string, uri?: string, qr?: string, qrDataUri?: string }
 /** What enable-two-factor answers with. */
 interface TwoFaEnableResponse { recovery_codes?: string[], recoveryCodes?: string[] }
 
@@ -166,7 +166,7 @@ async function startTwoFaSetup(): Promise<void> {
       twoFaError.set('Could not start setup. Please try again.')
       return
     }
-    twoFaSetup.set({ secret: d.secret, uri: d.uri, qr: toQrImageSrc(d.qr) })
+    twoFaSetup.set({ secret: d.secret, uri: d.uri, qr: d.qrDataUri || toQrImageSrc(d.qr) })
     await nextTick()
     twoFaCodeInput.current?.focus()
   }
