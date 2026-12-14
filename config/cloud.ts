@@ -85,6 +85,8 @@ export const tsCloud: TsCloudConfig = {
 
   cloud: {
     provider: 'ssh',
+    // The HQ server owns host provisioning; this app only deploys its sites.
+    attachTo: 'hq',
   },
 
   ssh: {
