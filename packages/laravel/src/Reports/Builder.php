@@ -236,11 +236,13 @@ final class Builder
         foreach ($this->registry->models as $model) {
             $models[] = [
                 'key' => $model->key,
+                'table' => $model->table,
                 'label' => $model->label,
                 'grain' => $model->grain,
                 'measures' => array_values(array_map(static fn ($measure): array => [
                     'key' => $measure->key,
                     'label' => $measure->label,
+                    'aggregate' => $measure->aggregate,
                 ], $model->measures)),
                 'dimensions' => array_values(array_map(static fn ($dimension): array => [
                     'key' => $dimension->key,
@@ -248,6 +250,12 @@ final class Builder
                     'type' => $dimension->type,
                     'model' => $model->key,
                 ], $model->dimensions)),
+                'relations' => array_values(array_map(static fn ($relation): array => [
+                    'name' => $relation->name,
+                    'target' => $relation->target,
+                    'models' => [$relation->target],
+                    'fansOut' => $relation->fansOut(),
+                ], $model->relations)),
             ];
         }
 
@@ -263,6 +271,7 @@ final class Builder
                 $models,
             ) ?: [[]]),
             'grains' => ['hour', 'day', 'week', 'month'],
+            'operators' => \ReportsHQ\Laravel\Query\Filter::OPERATORS,
             'kinds' => Block::KINDS,
         ];
     }

@@ -120,6 +120,23 @@ final class Configured
             );
         }
 
+        $softDeleteRaw = $definition['soft_delete_column'] ?? $definition['softDeleteColumn'] ?? null;
+        $softDeleteColumn = is_string($softDeleteRaw) && trim($softDeleteRaw) !== '' ? trim($softDeleteRaw) : null;
+
+        /** @var array<string, string|int|float|bool|null> $where */
+        $where = [];
+        if (isset($definition['where']) && is_array($definition['where'])) {
+            foreach ($definition['where'] as $col => $val) {
+                if (! is_string($col) || trim($col) === '') {
+                    continue;
+                }
+                if ($val !== null && ! is_scalar($val)) {
+                    throw new \InvalidArgumentException("Scope where value for '{$key}.{$col}' must be scalar or null.");
+                }
+                $where[trim($col)] = $val;
+            }
+        }
+
         return new Model(
             key: $key,
             table: $table,
@@ -129,6 +146,8 @@ final class Configured
             measures: $measures,
             relations: $relations,
             primaryKey: (string) ($definition['primary_key'] ?? 'id'),
+            softDeleteColumn: $softDeleteColumn,
+            where: $where,
         );
     }
 }

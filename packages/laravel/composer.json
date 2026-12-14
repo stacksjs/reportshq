@@ -40,7 +40,8 @@
             "@php tests/layout.php",
             "@php tests/license.php",
             "@php tests/semantic.php",
-            "@php tests/filament.php"
+            "@php tests/filament.php",
+            "@php tests/runner.php"
         ]
     },
     "autoload": {

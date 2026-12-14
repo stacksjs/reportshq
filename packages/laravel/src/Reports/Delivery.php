@@ -81,17 +81,18 @@ final class Delivery
                     $schedule->report->timezone,
                 );
 
-                // Build the CSV/XLSX attachment once per schedule instead of once per recipient.
-                $attachment = null;
+                // Build the CSV/XLSX attachment once per schedule and base64-encode
+                // it so binary XLSX ZIP bytes stay valid UTF-8 in JSON queue payloads.
+                $attachmentBase64 = null;
                 if ($schedule->format === 'csv') {
-                    $attachment = Export::csv($blocks);
+                    $attachmentBase64 = base64_encode(Export::csv($blocks));
                 } elseif ($schedule->format === 'xlsx') {
-                    $attachment = Export::xlsx($blocks);
+                    $attachmentBase64 = base64_encode(Export::xlsx($blocks));
                 }
 
                 // Queue individually so recipients do not see each other's addresses.
                 foreach ($recipients as $recipient) {
-                    Mail::to($recipient)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format, $attachment));
+                    Mail::to($recipient)->queue(new ScheduledReport($schedule->report, $blocks, $schedule->format, $attachmentBase64, true));
                     $queuedCount++;
                 }
 

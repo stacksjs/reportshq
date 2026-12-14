@@ -23,12 +23,35 @@
              a page missing two links. Blade rethrows it wrapped in a
              ViewException, which slips past a handler's client-error
              allow-list, so it paged on every render too. --}}
-        @if (\Illuminate\Support\Facades\Route::has('reportshq.download'))
-            <p class="rhq-downloads">
-                <span>Download</span>
-                <a href="{{ route('reportshq.download', [$report->slug, 'csv']) }}">CSV</a>
-                <a href="{{ route('reportshq.download', [$report->slug, 'xlsx']) }}">XLSX</a>
-            </p>
+        @php($fromVal = is_string($from ?? null) ? $from : '')
+        @php($toVal = is_string($to ?? null) ? $to : '')
+        @php($rangeQuery = array_filter(['from' => $fromVal, 'to' => $toVal], static fn (string $v): bool => $v !== ''))
+        <div class="rhq-toolbar">
+            <form method="get" action="{{ url()->current() }}" class="rhq-range-form">
+                <label>
+                    <span>From</span>
+                    <input type="date" name="from" value="{{ $fromVal }}">
+                </label>
+                <label>
+                    <span>To</span>
+                    <input type="date" name="to" value="{{ $toVal }}">
+                </label>
+                <button type="submit" class="rhq-button rhq-button-primary">Apply</button>
+                @if ($rangeQuery !== [])
+                    <a href="{{ url()->current() }}" class="rhq-button">Clear</a>
+                @endif
+            </form>
+
+            @if (\Illuminate\Support\Facades\Route::has('reportshq.download'))
+                <p class="rhq-downloads">
+                    <span>Download</span>
+                    <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'csv'], $rangeQuery)) }}">CSV</a>
+                    <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'xlsx'], $rangeQuery)) }}">XLSX</a>
+                </p>
+            @endif
+        </div>
+        @if (! empty($rangeError))
+            <p class="rhq-meta rhq-warn" role="alert">{{ $rangeError }}</p>
         @endif
 
         @if (empty($blocks))

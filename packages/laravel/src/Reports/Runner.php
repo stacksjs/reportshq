@@ -86,7 +86,7 @@ final class Runner
                 $rendered['grain'] = $query->grain;
             }
 
-            $series = $this->shape($rows, $cast, $aggregate);
+            $series = $this->shape($rows, $cast, $aggregate, $query->grain !== null);
 
             // When the primary query is already ungrouped (no dimension, no grain),
             // its single row is the exact headline total, skipping a redundant SQL round-trip.
@@ -108,11 +108,16 @@ final class Runner
                 } elseif ($query->dimension !== null) {
                     $perSeriesTotals = $this->seriesTotals($block, $timezone, $from, $to, $cast);
                     foreach ($series as $idx => $entry) {
-                        if (array_key_exists($entry['key'], $perSeriesTotals)) {
-                            $series[$idx]['total'] = $perSeriesTotals[$entry['key']];
+                        $internalKey = (string) ($entry['__internalKey'] ?? $entry['key']);
+                        if (array_key_exists($internalKey, $perSeriesTotals)) {
+                            $series[$idx]['total'] = $perSeriesTotals[$internalKey];
                         }
                     }
                 }
+            }
+
+            foreach ($series as $idx => $entry) {
+                unset($series[$idx]['__internalKey']);
             }
 
             $rendered['series'] = $series;
@@ -186,13 +191,11 @@ final class Runner
 
         foreach ($rows as $row) {
             $row = (array) $row;
-            $key = $this->formatSeriesKey($row);
+            [$internalKey] = $this->seriesKeyPair($row);
             $raw = $row['value'] ?? null;
             $value = $raw === null ? null : $this->cast($raw, $cast);
-            if ($value !== null && array_key_exists($key, $totals) && $totals[$key] !== null) {
-                $totals[$key] += $value;
-            } elseif (! array_key_exists($key, $totals) || $value !== null) {
-                $totals[$key] = $value;
+            if (! array_key_exists($internalKey, $totals) || $value !== null) {
+                $totals[$internalKey] = $value;
             }
         }
 
@@ -283,19 +286,30 @@ final class Runner
 
         $filters = [];
 
+        $measureModel = is_string($config['model'] ?? null) ? trim($config['model']) : '';
+
         foreach ($config['filters'] ?? [] as $filter) {
             if (! is_array($filter)) {
                 throw new GrainMismatch('Every filter must be an object with model, field, and operator.');
             }
 
             $rawValue = $filter['value'] ?? null;
-            if ($rawValue !== null && ! is_scalar($rawValue)) {
-                throw new GrainMismatch('Filter values must be strings, numbers, booleans, or null.');
+            if ($rawValue !== null && ! is_scalar($rawValue) && ! is_array($rawValue)) {
+                throw new GrainMismatch('Filter values must be strings, numbers, booleans, lists, or null.');
             }
 
-            $filterModel = is_string($filter['model'] ?? null) ? trim($filter['model']) : '';
-            $filterField = is_string($filter['field'] ?? null) ? trim($filter['field']) : '';
-            $filterOp = is_string($filter['operator'] ?? null) ? trim($filter['operator']) : 'is';
+            $filterModel = is_string($filter['model'] ?? null) && trim($filter['model']) !== ''
+                ? trim($filter['model'])
+                : $measureModel;
+            $filterField = is_string($filter['field'] ?? null)
+                ? trim($filter['field'])
+                : (is_string($filter['key'] ?? null) ? trim($filter['key']) : '');
+            $filterOp = is_string($filter['operator'] ?? null)
+                ? trim($filter['operator'])
+                : (is_string($filter['op'] ?? null) ? trim($filter['op']) : 'is');
+            $filterRelation = is_string($filter['relation'] ?? null) && trim($filter['relation']) !== ''
+                ? trim($filter['relation'])
+                : null;
             if ($filterModel === '' || $filterField === '') {
                 throw new GrainMismatch('Every filter must name a model and field.');
             }
@@ -305,22 +319,39 @@ final class Runner
                 dimension: $filterField,
                 operator: $filterOp,
                 value: $rawValue,
+                relation: $filterRelation,
             );
         }
 
         $time = $this->normalizeRef($config['time'] ?? null);
         $dimension = $this->normalizeRef($config['dimension'] ?? null);
-        $rawFrom = $from ?? (isset($config['from']) && is_string($config['from']) ? $config['from'] : null);
-        $rawTo = $to ?? (isset($config['to']) && is_string($config['to']) ? $config['to'] : null);
-        $resolvedFrom = $time !== null && is_string($rawFrom) && trim($rawFrom) !== '' ? trim($rawFrom) : null;
-        $resolvedTo = $time !== null && is_string($rawTo) && trim($rawTo) !== '' ? trim($rawTo) : null;
+        $hasRangeOverride = ($from !== null && trim($from) !== '') || ($to !== null && trim($to) !== '');
+        if ($hasRangeOverride) {
+            // Replace both bounds cleanly when a report-level override is supplied
+            // so an open-ended override never mixes with a stale stored bound.
+            $rawFrom = $from !== null && trim($from) !== '' ? trim($from) : null;
+            $rawTo = $to !== null && trim($to) !== '' ? trim($to) : null;
+        } else {
+            $rawFrom = isset($config['from']) && is_string($config['from']) && trim($config['from']) !== '' ? trim($config['from']) : null;
+            $rawTo = isset($config['to']) && is_string($config['to']) && trim($config['to']) !== '' ? trim($config['to']) : null;
+        }
+
+        // If a date range is requested on a KPI/summary tile with no explicit `time`
+        // dimension, fall back to the model's first temporal dimension (skipping
+        // the range cleanly for timeless models).
+        if ($time === null && ($rawFrom !== null || $rawTo !== null)) {
+            $time = $this->defaultTimeRef($measureModel);
+        }
+
+        $resolvedFrom = $time !== null ? $rawFrom : null;
+        $resolvedTo = $time !== null ? $rawTo : null;
         $rawGrain = isset($config['grain']) && is_string($config['grain']) && trim($config['grain']) !== ''
             ? trim($config['grain'])
             : null;
         $rawLimit = isset($config['limit']) && is_numeric($config['limit']) ? (int) $config['limit'] : 0;
 
         return new Query(
-            measureModel: is_string($config['model'] ?? null) ? trim($config['model']) : '',
+            measureModel: $measureModel,
             measure: is_string($config['measure'] ?? null) ? trim($config['measure']) : '',
             // A headline is one number: no split and no bucket, whatever the
             // chart above it is drawn with. Gate grain on having a time column too.
@@ -336,9 +367,31 @@ final class Runner
     }
 
     /**
-     * Validate a `{ model: string, key: string }` dimension/time reference.
+     * Find the model's first declared temporal dimension so KPI tiles honor
+     * report-level date ranges without requiring explicit `query.time`.
      *
      * @return array{model: string, key: string}|null
+     */
+    private function defaultTimeRef(string $modelKey): ?array
+    {
+        $model = $this->registry->model($modelKey);
+        if ($model === null) {
+            return null;
+        }
+
+        foreach ($model->dimensions as $dimension) {
+            if ($dimension->isTemporal()) {
+                return ['model' => $model->key, 'key' => $dimension->key];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Validate a `{ model: string, key: string, relation?: string }` dimension/time reference.
+     *
+     * @return array{model: string, key: string, relation?: string}|null
      */
     private function normalizeRef(mixed $value): ?array
     {
@@ -348,12 +401,20 @@ final class Runner
 
         $model = is_string($value['model'] ?? null) ? trim($value['model']) : '';
         $key = is_string($value['key'] ?? null) ? trim($value['key']) : '';
+        $relation = is_string($value['relation'] ?? null) && trim($value['relation']) !== ''
+            ? trim($value['relation'])
+            : null;
 
         if ($model === '' || $key === '') {
             return null;
         }
 
-        return ['model' => $model, 'key' => $key];
+        $ref = ['model' => $model, 'key' => $key];
+        if ($relation !== null) {
+            $ref['relation'] = $relation;
+        }
+
+        return $ref;
     }
 
     /**
@@ -385,22 +446,24 @@ final class Runner
     /**
      * Rows into series, the shape every chart component expects.
      *
-     * One series when there is no split, one per distinct value when there is.
-     * A missing series or bucket key becomes `(none)` rather than an empty label.
-     * Per-series totals respect the measure's aggregate (`sum`, `count`, `avg`,
-     * `min`, `max`) and preserve SQL NULL values rather than coercing them to 0.
+     * Uses distinct internal keys for SQL NULL vs empty string vs literal `(none)`
+     * so they never collide, aligns sparse multi-series time buckets onto the
+     * sorted union of buckets so points never shift onto wrong dates, and sets
+     * `t` to the formatted series label on dimension-only queries so single-category
+     * bar charts render their axis label.
      *
      * @param  list<mixed>  $rows
-     * @return list<array{key: string, total: float|int|null, points: list<array{t: string|null, value: float|int|null}>}>
+     * @return list<array{key: string, total: float|int|null, points: list<array{t: string|null, value: float|int|null}>, __internalKey?: string}>
      */
-    private function shape(array $rows, string $cast = 'float', string $aggregate = 'sum'): array
+    private function shape(array $rows, string $cast = 'float', string $aggregate = 'sum', bool $hasGrain = false): array
     {
         $series = [];
         $weights = [];
+        $allBuckets = [];
 
         foreach ($rows as $row) {
             $row = (array) $row;
-            $key = $this->formatSeriesKey($row);
+            [$internalKey, $displayKey] = $this->seriesKeyPair($row);
 
             $rawValue = $row['value'] ?? null;
             $value = $rawValue === null ? null : $this->cast($rawValue, $cast);
@@ -412,61 +475,100 @@ final class Runner
             if (array_key_exists('bucket', $row)) {
                 $rawBucket = $row['bucket'];
                 $bucket = ($rawBucket === null || (string) $rawBucket === '') ? '(none)' : (string) $rawBucket;
+                $allBuckets[$bucket] = true;
+            } elseif (! $hasGrain && array_key_exists('series', $row)) {
+                $bucket = $displayKey;
             }
 
-            $series[$key] ??= ['key' => $key, 'total' => null, 'points' => []];
-            $weights[$key] ??= ['sum' => 0.0, 'weight' => 0];
+            $series[$internalKey] ??= ['key' => $displayKey, 'total' => null, 'points' => [], '__internalKey' => $internalKey];
+            $weights[$internalKey] ??= ['sum' => 0.0, 'weight' => 0];
 
             if ($value !== null) {
                 if ($aggregate === 'min') {
-                    $series[$key]['total'] = $series[$key]['total'] === null
+                    $series[$internalKey]['total'] = $series[$internalKey]['total'] === null
                         ? $value
-                        : min($series[$key]['total'], $value);
+                        : min($series[$internalKey]['total'], $value);
                 } elseif ($aggregate === 'max') {
-                    $series[$key]['total'] = $series[$key]['total'] === null
+                    $series[$internalKey]['total'] = $series[$internalKey]['total'] === null
                         ? $value
-                        : max($series[$key]['total'], $value);
+                        : max($series[$internalKey]['total'], $value);
                 } elseif ($aggregate === 'avg') {
                     if ($weight > 0) {
-                        $weights[$key]['sum'] += ((float) $value) * $weight;
-                        $weights[$key]['weight'] += $weight;
-                        $series[$key]['total'] = $weights[$key]['sum'] / $weights[$key]['weight'];
+                        $weights[$internalKey]['sum'] += ((float) $value) * $weight;
+                        $weights[$internalKey]['weight'] += $weight;
+                        $series[$internalKey]['total'] = $weights[$internalKey]['sum'] / $weights[$internalKey]['weight'];
                     }
                 } else {
-                    $prev = $series[$key]['total'] ?? ($cast === 'int' ? 0 : 0.0);
-                    $series[$key]['total'] = $prev + $value;
+                    $prev = $series[$internalKey]['total'] ?? ($cast === 'int' ? 0 : 0.0);
+                    $series[$internalKey]['total'] = $prev + $value;
                 }
             }
 
-            $series[$key]['points'][] = [
+            $series[$internalKey]['points'][] = [
                 't' => $bucket,
                 'value' => $value,
             ];
+        }
+
+        // Align sparse multi-series time queries onto the sorted union of buckets
+        // so every series has one point per date at the matching index.
+        if ($hasGrain && count($series) > 1 && $allBuckets !== []) {
+            $sortedBuckets = array_keys($allBuckets);
+            sort($sortedBuckets, SORT_STRING);
+            $fillValue = in_array($aggregate, ['avg', 'min', 'max'], true)
+                ? null
+                : ($cast === 'int' ? 0 : 0.0);
+
+            foreach ($series as $internalKey => $entry) {
+                $byBucket = [];
+                foreach ($entry['points'] as $pt) {
+                    if ($pt['t'] !== null) {
+                        $byBucket[$pt['t']] = $pt['value'];
+                    }
+                }
+                $aligned = [];
+                foreach ($sortedBuckets as $bucket) {
+                    $aligned[] = [
+                        't' => $bucket,
+                        'value' => array_key_exists($bucket, $byBucket) ? $byBucket[$bucket] : $fillValue,
+                    ];
+                }
+                $series[$internalKey]['points'] = $aligned;
+            }
         }
 
         return array_values($series);
     }
 
     /**
-     * Format a row's series label, rendering PHP booleans as `'true'`/`'false'`
-     * before checking for empty/null values (since `(string) false === ''`).
+     * Produce `[internalKey, displayLabel]` so SQL NULL, empty string, and
+     * literal `'(none)'` remain distinct groups internally while displaying cleanly.
      *
      * @param  array<string, mixed>  $row
+     * @return array{0: string, 1: string}
      */
-    private function formatSeriesKey(array $row): string
+    private function seriesKeyPair(array $row): array
     {
         if (! array_key_exists('series', $row)) {
-            return 'total';
+            return ['total', 'total'];
         }
 
         $raw = $row['series'];
+        if ($raw === null) {
+            return ["\0__null__", '(none)'];
+        }
         if (is_bool($raw)) {
-            return $raw ? 'true' : 'false';
+            $label = $raw ? 'true' : 'false';
+
+            return [$label, $label];
         }
 
-        $text = $raw === null ? '' : (string) $raw;
+        $text = (string) $raw;
+        if ($text === '') {
+            return ["\0__empty__", '(none)'];
+        }
 
-        return $text === '' ? '(none)' : $text;
+        return ["\0v:".$text, $text];
     }
 
     private function dialectForConnection(): Dialect

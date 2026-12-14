@@ -132,6 +132,10 @@ final class Export
             }
         }
 
+        if ($rows === []) {
+            $rows[] = [$title, '', '(no data)', ''];
+        }
+
         return $rows;
     }
 

@@ -13,7 +13,7 @@
         <div>
             <h1>{{ $report->name }}</h1>
             <p class="rhq-meta">
-                <span id="rhq-state">Saved</span>
+                <span id="rhq-state" role="status" aria-live="polite">Saved</span>
                 <span id="rhq-drafted" class="rhq-warn" @if ($report->isPublished()) hidden @endif>Not published</span>
             </p>
         </div>
@@ -76,7 +76,7 @@
 
         <aside class="rhq-panel" id="rhq-panel" hidden>
             <div class="rhq-panel-head">
-                <p class="rhq-palette-title">Block</p>
+                <p class="rhq-palette-title" id="rhq-panel-kind">Block</p>
                 <button type="button" class="rhq-icon" id="rhq-close" aria-label="Close">&times;</button>
             </div>
 

@@ -37,7 +37,15 @@ class ScheduledReport extends Mailable
         public array $blocks,
         public ?string $format = null,
         public ?string $prebuiltAttachment = null,
-    ) {}
+        public bool $prebuiltAttachmentEncoded = false,
+    ) {
+        // Ensure binary XLSX bytes passed directly are always UTF-8 safe when
+        // serialized into database/redis/sqs JSON queue payloads.
+        if ($this->prebuiltAttachment !== null && ! $this->prebuiltAttachmentEncoded) {
+            $this->prebuiltAttachment = base64_encode($this->prebuiltAttachment);
+            $this->prebuiltAttachmentEncoded = true;
+        }
+    }
 
     public function envelope(): Envelope
     {
@@ -59,7 +67,17 @@ class ScheduledReport extends Mailable
             return [];
         }
 
-        $bytes = $this->prebuiltAttachment ?? ($this->format === 'csv'
+        $decoded = null;
+        if ($this->prebuiltAttachment !== null) {
+            if ($this->prebuiltAttachmentEncoded) {
+                $raw = base64_decode($this->prebuiltAttachment, true);
+                $decoded = $raw === false ? null : $raw;
+            } else {
+                $decoded = $this->prebuiltAttachment;
+            }
+        }
+
+        $bytes = $decoded ?? ($this->format === 'csv'
             ? Export::csv($this->blocks)
             : Export::xlsx($this->blocks));
         $mime = $this->format === 'csv'

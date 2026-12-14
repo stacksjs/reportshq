@@ -7,6 +7,7 @@ namespace ReportsHQ\Laravel\Query;
 use ReportsHQ\Laravel\Semantic\Dimension;
 use ReportsHQ\Laravel\Semantic\GrainMismatch;
 use ReportsHQ\Laravel\Semantic\Measure;
+use ReportsHQ\Laravel\Semantic\Model;
 use ReportsHQ\Laravel\Semantic\Registry;
 use ReportsHQ\Laravel\Semantic\Relation;
 
@@ -98,7 +99,12 @@ final class Compiler
         $hasBucket = false;
         if ($time !== null && $timeTable !== null && $query->grain !== null) {
             $column = $this->dialect->qualify($timeTable, $time->column);
-            $bucket = $this->dialect->bucket($column, $query->grain, $this->offsetHours($query->timezone, $query->from ?? $query->to));
+            $bucket = $this->dialect->bucket(
+                $column,
+                $query->grain,
+                $this->offsetHours($query->timezone, $query->from ?? $query->to),
+                $query->timezone,
+            );
 
             $selects[] = "{$bucket} AS ".$this->dialect->quote('bucket');
             $groups[] = $bucket;
@@ -121,11 +127,23 @@ final class Compiler
             $selects[] = 'COUNT('.$this->dialect->qualify($base->table, $measure->column).') AS '.$this->dialect->quote('weight');
         }
 
+        // ---- Model-level soft-delete and where scopes ----------------------
+        [$scopeClauses, $scopeBindings] = $this->modelScopeClauses($base, $base->table);
+        foreach ($scopeClauses as $clause) {
+            $wheres[] = $clause;
+        }
+        foreach ($scopeBindings as $binding) {
+            $whereBindings[] = $binding;
+        }
+
         // ---- The range -----------------------------------------------------
         if ($time !== null && $timeTable !== null) {
             $column = $this->dialect->qualify($timeTable, $time->column);
+            $fromUtc = null;
+            $toUtc = null;
 
             if ($query->from !== null) {
+                $fromUtc = $this->dialect->parseUtcTimestamp($query->from, $query->timezone, false);
                 $wheres[] = $this->dialect->compareTimestamp($column, '>=');
                 $whereBindings[] = $this->dialect->normalizeTimestamp($query->from, $query->timezone, false);
             }
@@ -133,15 +151,23 @@ final class Compiler
             if ($query->to !== null) {
                 // Half open, so a row at exactly midnight belongs to one day
                 // rather than to two. Date-only `to` values advance +1 day.
+                $toUtc = $this->dialect->parseUtcTimestamp($query->to, $query->timezone, true);
                 $wheres[] = $this->dialect->compareTimestamp($column, '<');
                 $whereBindings[] = $this->dialect->normalizeTimestamp($query->to, $query->timezone, true);
+            }
+
+            if ($fromUtc !== null && $toUtc !== null && $fromUtc >= $toUtc) {
+                throw new \InvalidArgumentException("'from' must be earlier than 'to'.");
             }
         }
 
         // ---- The conditions ------------------------------------------------
         foreach ($query->filters as $filter) {
             [$dimension, $filterTable] = $this->dimensionFor(
-                ['model' => $filter->model, 'key' => $filter->dimension],
+                array_filter(
+                    ['model' => $filter->model, 'key' => $filter->dimension, 'relation' => $filter->relation],
+                    static fn (mixed $v): bool => $v !== null,
+                ),
                 $measure,
                 $joins,
                 $joinBindings,
@@ -156,7 +182,7 @@ final class Compiler
 
         // ---- Assemble ------------------------------------------------------
         $sql = 'SELECT '.implode(', ', $selects)
-            .' FROM '.$this->dialect->quote($base->table);
+            .' FROM '.$this->dialect->quoteTable($base->table);
 
         foreach ($joins as $join) {
             $sql .= ' '.$join;
@@ -225,7 +251,10 @@ final class Compiler
             throw new GrainMismatch("'{$model->label}' has no field called '{$reference['key']}'.");
         }
 
-        $path = $this->registry->resolve($measure, $dimension);
+        $relationName = isset($reference['relation']) && is_string($reference['relation']) && trim($reference['relation']) !== ''
+            ? trim($reference['relation'])
+            : null;
+        $path = $this->registry->resolve($measure, $dimension, $relationName);
 
         $from = $this->registry->model($measure->model);
         $pathKey = '';
@@ -244,7 +273,7 @@ final class Compiler
                 $targetAlias = $this->allocateAlias($target->table, $relation->name, $usedAliases);
                 $pathAliases[$nextPathKey] = $targetAlias;
 
-                [$clauses, $bindings] = $this->join($relation, $currentAlias, $target->table, $targetAlias, $usedAliases);
+                [$clauses, $bindings] = $this->join($relation, $currentAlias, $target, $targetAlias, $usedAliases);
                 foreach ($clauses as $index => $clause) {
                     $joins[$nextPathKey.':'.$index] = $clause;
                 }
@@ -275,7 +304,8 @@ final class Compiler
             return $table;
         }
 
-        $base = $table.'__'.preg_replace('/[^a-zA-Z0-9_]/', '_', $relationName);
+        $cleanTable = preg_replace('/[^a-zA-Z0-9_]/', '_', $table) ?? $table;
+        $base = $cleanTable.'__'.preg_replace('/[^a-zA-Z0-9_]/', '_', $relationName);
         if (strlen($base) > 55) {
             $base = substr($base, 0, 46).'_'.substr(md5($base), 0, 8);
         }
@@ -304,11 +334,15 @@ final class Compiler
      * @param  array<string, true>  $usedAliases
      * @return array{0: list<string>, 1: list<string>}
      */
-    private function join(Relation $relation, string $baseAlias, string $targetTable, string $targetAlias, array &$usedAliases): array
+    private function join(Relation $relation, string $baseAlias, Model $target, string $targetAlias, array &$usedAliases): array
     {
+        $targetTable = $target->table;
         $targetRef = $targetAlias === $targetTable
-            ? $this->dialect->quote($targetTable)
-            : $this->dialect->quote($targetTable).' AS '.$this->dialect->quote($targetAlias);
+            ? $this->dialect->quoteTable($targetTable)
+            : $this->dialect->quoteTable($targetTable).' AS '.$this->dialect->quote($targetAlias);
+
+        [$scopeClauses, $scopeBindings] = $this->modelScopeClauses($target, $targetAlias);
+        $scopeSql = $scopeClauses !== [] ? ' AND '.implode(' AND ', $scopeClauses) : '';
 
         if ($relation->pivot === null) {
             if ($relation->baseColumn === '' || $relation->targetColumn === '') {
@@ -321,8 +355,9 @@ final class Compiler
             return [[
                 'LEFT JOIN '.$targetRef
                     .' ON '.$this->dialect->qualify($targetAlias, $relation->targetColumn)
-                    .' = '.$this->dialect->qualify($baseAlias, $relation->baseColumn),
-            ], []];
+                    .' = '.$this->dialect->qualify($baseAlias, $relation->baseColumn)
+                    .$scopeSql,
+            ], $scopeBindings];
         }
 
         $pivot = $relation->pivot;
@@ -335,8 +370,8 @@ final class Compiler
 
         $pivotAlias = $this->allocateAlias($pivot->table, $relation->name.'_pivot', $usedAliases);
         $pivotRef = $pivotAlias === $pivot->table
-            ? $this->dialect->quote($pivot->table)
-            : $this->dialect->quote($pivot->table).' AS '.$this->dialect->quote($pivotAlias);
+            ? $this->dialect->quoteTable($pivot->table)
+            : $this->dialect->quoteTable($pivot->table).' AS '.$this->dialect->quote($pivotAlias);
 
         $first = 'LEFT JOIN '.$pivotRef
             .' ON '.$this->dialect->qualify($pivotAlias, $pivot->baseColumn)
@@ -355,8 +390,36 @@ final class Compiler
             $first,
             'LEFT JOIN '.$targetRef
                 .' ON '.$this->dialect->qualify($targetAlias, $relation->targetColumn)
-                .' = '.$this->dialect->qualify($pivotAlias, $pivot->targetColumn),
-        ], $bindings];
+                .' = '.$this->dialect->qualify($pivotAlias, $pivot->targetColumn)
+                .$scopeSql,
+        ], [...$bindings, ...$scopeBindings]];
+    }
+
+    /**
+     * Build SQL clauses and bindings for a model's `softDeleteColumn` and `where` scopes.
+     *
+     * @return array{0: list<string>, 1: list<string|int|float|bool>}
+     */
+    private function modelScopeClauses(Model $model, string $tableAlias): array
+    {
+        $clauses = [];
+        $bindings = [];
+
+        if ($model->softDeleteColumn !== null && $model->softDeleteColumn !== '') {
+            $clauses[] = $this->dialect->qualify($tableAlias, $model->softDeleteColumn).' IS NULL';
+        }
+
+        foreach ($model->where as $column => $value) {
+            $qualified = $this->dialect->qualify($tableAlias, $column);
+            if ($value === null) {
+                $clauses[] = "{$qualified} IS NULL";
+            } else {
+                $clauses[] = "{$qualified} = ?";
+                $bindings[] = $value;
+            }
+        }
+
+        return [$clauses, $bindings];
     }
 
     private function aggregate(Measure $measure): string
@@ -382,8 +445,25 @@ final class Compiler
     /** @return array{0: string, 1: list<string|int|float|bool>} */
     private function condition(Filter $filter, string $column, Dimension $dimension, string $timezone): array
     {
+        if ($filter->operator === 'in' || $filter->operator === 'not_in') {
+            /** @var array<int, string|int|float|bool> $list */
+            $list = is_array($filter->value) ? array_values($filter->value) : [];
+            $values = [];
+            foreach ($list as $item) {
+                $values[] = ($dimension->isTemporal() && is_string($item))
+                    ? $this->dialect->normalizeTimestamp($item, $timezone, false)
+                    : $item;
+            }
+            $placeholders = implode(', ', array_fill(0, count($values), '?'));
+            if ($filter->operator === 'not_in') {
+                return ["({$column} NOT IN ({$placeholders}) OR {$column} IS NULL)", $values];
+            }
+
+            return ["{$column} IN ({$placeholders})", $values];
+        }
+
         $value = $filter->value;
-        $isTemporalCmp = $dimension->isTemporal() && is_string($value) && in_array($filter->operator, ['is', 'is_not', 'gt', 'lt'], true);
+        $isTemporalCmp = $dimension->isTemporal() && is_string($value) && in_array($filter->operator, ['is', 'is_not', 'gt', 'gte', 'lt', 'lte'], true);
         if ($isTemporalCmp) {
             $value = $this->dialect->normalizeTimestamp($value, $timezone, false);
         }
@@ -398,7 +478,9 @@ final class Compiler
             'contains' => [$this->dialect->contains($column), ['%'.$this->escapeLike((string) $value).'%']],
             'starts_with' => [$this->dialect->contains($column), [$this->escapeLike((string) $value).'%']],
             'gt' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '>') : "{$column} > ?", [$value]],
+            'gte' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '>=') : "{$column} >= ?", [$value]],
             'lt' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '<') : "{$column} < ?", [$value]],
+            'lte' => [$isTemporalCmp ? $this->dialect->compareTimestamp($column, '<=') : "{$column} <= ?", [$value]],
             'exists' => ["{$column} IS NOT NULL", []],
             'not_exists' => ["{$column} IS NULL", []],
         };

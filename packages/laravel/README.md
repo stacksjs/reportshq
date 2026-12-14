@@ -92,8 +92,8 @@ Then pick a surface. All three are off until asked for:
 | Query engine only | resolve `ReportsHQ\Laravel\Reports\Runner` and use it directly |
 
 When standalone pages are disabled (`REPORTSHQ_ROUTES=false`) and `REPORTSHQ_API=true`,
-the public share link route (`/reports/s/{token}`) stays registered whenever sharing
-is used; configure `routes.share_middleware` independently of page or API auth.
+the public share link route (`/reports/shared/{token}`) stays registered whenever sharing
+is enabled (`routes.share_enabled`); configure `routes.share_middleware` independently of page or API auth.
 
 For scheduled email delivery, register `reportshq:send` in your Laravel scheduler
 (for example `$schedule->command('reportshq:send')->everyFiveMinutes()`) and run a

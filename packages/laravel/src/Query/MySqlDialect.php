@@ -19,7 +19,7 @@ final class MySqlDialect extends Dialect
         return '`'.str_replace('`', '``', $identifier).'`';
     }
 
-    public function bucket(string $column, string $grain, float $offsetHours): string
+    public function bucket(string $column, string $grain, float $offsetHours, string $timezone = 'UTC'): string
     {
         $this->assertGrain($grain);
 

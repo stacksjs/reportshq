@@ -19,12 +19,31 @@
             <p class="rhq-lede">{{ $report->description }}</p>
         @endif
 
-        @php($rangeQuery = array_filter(['from' => request()->query('from'), 'to' => request()->query('to')], static fn ($v): bool => is_string($v) && $v !== ''))
-        <p class="rhq-downloads">
-            <span>Download</span>
-            <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'csv'], $rangeQuery)) }}">CSV</a>
-            <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'xlsx'], $rangeQuery)) }}">XLSX</a>
-        </p>
+        @php($fromVal = is_string(request()->query('from')) ? trim((string) request()->query('from')) : '')
+        @php($toVal = is_string(request()->query('to')) ? trim((string) request()->query('to')) : '')
+        @php($rangeQuery = array_filter(['from' => $fromVal, 'to' => $toVal], static fn (string $v): bool => $v !== ''))
+        <div class="rhq-toolbar">
+            <form method="get" action="{{ url()->current() }}" class="rhq-range-form">
+                <label>
+                    <span>From</span>
+                    <input type="date" name="from" value="{{ $fromVal }}">
+                </label>
+                <label>
+                    <span>To</span>
+                    <input type="date" name="to" value="{{ $toVal }}">
+                </label>
+                <button type="submit" class="rhq-button rhq-button-primary">Apply</button>
+                @if ($rangeQuery !== [])
+                    <a href="{{ url()->current() }}" class="rhq-button">Clear</a>
+                @endif
+            </form>
+
+            <p class="rhq-downloads">
+                <span>Download</span>
+                <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'csv'], $rangeQuery)) }}">CSV</a>
+                <a href="{{ route('reportshq.download', array_merge(['slug' => $report->slug, 'format' => 'xlsx'], $rangeQuery)) }}">XLSX</a>
+            </p>
+        </div>
 
         @if ($report->isPublished() && $report->published_at)
             <p class="rhq-meta">Published {{ $report->published_at->format('j M Y') }} &middot; {{ $report->timezone }}</p>

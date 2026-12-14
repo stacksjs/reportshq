@@ -62,7 +62,7 @@ jobs:
           if command -v composer >/dev/null 2>&1; then
             composer validate --strict --working-dir=packages/laravel
           fi
-          for suite in run compiler layout license semantic filament; do
+          for suite in run compiler layout license semantic filament runner; do
             echo "--- $suite"
             php "packages/laravel/tests/$suite.php"
           done
@@ -82,6 +82,13 @@ jobs:
             packages/laravel/resources/dist/reportshq-components.css \
             packages/laravel/resources/js/builder.js; do
             test -s "$asset" || { echo "::error::Missing or empty release asset: $asset"; exit 1; }
+          done
+          # Packagist installs directly from git tags without running a JS build step.
+          for tracked in \
+            packages/laravel/resources/dist/reportshq.js \
+            packages/laravel/resources/dist/reportshq-components.css \
+            packages/laravel/resources/js/builder.js; do
+            git ls-files --error-unmatch "$tracked" >/dev/null || { echo "::error::Packagist asset is not tracked in git: $tracked"; exit 1; }
           done
           bun -e "import { Registry, Compiler, Runner, elementHtml, reportRoutes, isReadOnly, isBadRequest } from './packages/stacks/dist/index.js';
           const r = new Registry({ o: { table: 'o', measures: { c: { aggregate: 'count' } }, time: {}, dimensions: {} } });

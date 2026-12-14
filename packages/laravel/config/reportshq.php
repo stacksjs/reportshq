@@ -96,6 +96,7 @@ return [
          * cookie handling, and do not add a guard here unless you mean the link
          * to stop working for the people it was sent to.
          */
+        'share_enabled' => env('REPORTSHQ_SHARE_ROUTES', true),
         'share_middleware' => ['web'],
     ],
 

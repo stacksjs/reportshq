@@ -20,14 +20,23 @@ final class PostgresDialect extends Dialect
         return '"'.str_replace('"', '""', $identifier).'"';
     }
 
-    public function bucket(string $column, string $grain, float $offsetHours): string
+    public function bucket(string $column, string $grain, float $offsetHours, string $timezone = 'UTC'): string
     {
         $this->assertGrain($grain);
 
-        $minutes = (int) round($offsetHours * 60);
-        $shifted = $minutes === 0
-            ? $column
-            : "({$column} + INTERVAL '{$minutes} minutes')";
+        $safeZone = $this->resolveIanaTimezone($timezone);
+        if ($safeZone !== null) {
+            // Double AT TIME ZONE handles Laravel's UTC naive `timestamp` columns
+            // independently of session TimeZone and stays DST-exact per row.
+            $shifted = $safeZone === 'UTC'
+                ? $column
+                : "(({$column} AT TIME ZONE 'UTC') AT TIME ZONE '{$safeZone}')";
+        } else {
+            $minutes = (int) round($offsetHours * 60);
+            $shifted = $minutes === 0
+                ? $column
+                : "({$column} + INTERVAL '{$minutes} minutes')";
+        }
 
         $format = match ($grain) {
             'hour' => 'YYYY-MM-DD"T"HH24:00:00"Z"',
@@ -36,6 +45,24 @@ final class PostgresDialect extends Dialect
         };
 
         return "to_char(date_trunc('{$grain}', {$shifted}), '{$format}')";
+    }
+
+    private function resolveIanaTimezone(string $timezone): ?string
+    {
+        $trimmed = trim($timezone);
+        if ($trimmed === '' || strtoupper($trimmed) === 'UTC' || $trimmed === 'Etc/UTC') {
+            return 'UTC';
+        }
+        if (preg_match('/^[A-Za-z0-9_\/+\-]+\z/', $trimmed) !== 1) {
+            return null;
+        }
+        try {
+            new \DateTimeZone($trimmed);
+
+            return $trimmed;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function contains(string $column): string
@@ -49,9 +76,7 @@ final class PostgresDialect extends Dialect
         string $timezone = 'UTC',
         bool $dateOnlyEndExclusive = false,
     ): string {
-        $parsed = $this->parseTimestamp($value, $timezone, $dateOnlyEndExclusive);
-
-        return $parsed === null ? $value : $parsed->format('Y-m-d\TH:i:s\Z');
+        return $this->parseUtcTimestamp($value, $timezone, $dateOnlyEndExclusive)->format('Y-m-d\TH:i:s\Z');
     }
 
     public function orderByDesc(string $column): string

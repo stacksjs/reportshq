@@ -691,17 +691,28 @@ $run->test('dialects emit ISO-8601 UTC bucket strings', function (Runner $run): 
     $run->contains('YYYY-MM-DD"T"00:00:00"Z"', (new Compiler(registry(), new PostgresDialect))->compile($query)->sql, 'postgres ISO-8601');
 });
 
-$run->test('an unparseable from timestamp falls back to UTC offset cleanly', function (Runner $run): void {
+$run->test('unparseable date bounds are refused and invalid timezones fall back to UTC cleanly', function (Runner $run): void {
+    try {
+        sqlite()->compile(new Query(
+            measureModel: 'order', measure: 'revenue',
+            time: ['model' => 'order', 'key' => 'created_at'], grain: 'day',
+            from: 'not-a-date', timezone: 'America/Los_Angeles',
+        ));
+        $run->assert(false, 'expected invalid date bound to be refused');
+    } catch (InvalidArgumentException $error) {
+        $run->contains('Invalid date/timestamp bound', $error->getMessage(), 'expected clean date validation error');
+    }
+
     $compiled = sqlite()->compile(new Query(
         measureModel: 'order', measure: 'revenue',
         time: ['model' => 'order', 'key' => 'created_at'], grain: 'day',
-        from: 'not-a-date', timezone: 'America/Los_Angeles',
+        from: '2026-08-01', timezone: 'Mars/Olympus',
     ));
 
-    $run->assert(! str_contains($compiled->sql, 'minutes'), 'expected fallback to UTC on bad anchor date');
+    $run->assert(! str_contains($compiled->sql, 'minutes'), 'expected fallback to UTC on bad timezone');
 });
 
-$run->test('Postgres dialect casts ILIKE to TEXT, sorts NULLS LAST, avoids AT TIME ZONE on naive timestamps, and keeps ISO bounds', function (Runner $run): void {
+$run->test('Postgres dialect casts ILIKE to TEXT, sorts NULLS LAST, uses DST-exact AT TIME ZONE, and keeps ISO bounds', function (Runner $run): void {
     $compiled = (new Compiler(registry(), new PostgresDialect))->compile(new Query(
         measureModel: 'order',
         measure: 'revenue',
@@ -724,8 +735,81 @@ $run->test('Postgres dialect casts ILIKE to TEXT, sorts NULLS LAST, avoids AT TI
         timezone: 'America/New_York',
     ));
 
-    $run->assert(! str_contains($bucketed->sql, 'AT TIME ZONE'), 'expected interval shift without AT TIME ZONE');
-    $run->contains("INTERVAL '-240 minutes'", $bucketed->sql, 'expected interval shift in minutes');
+    $run->contains("((\"orders\".\"created_at\" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York')", $bucketed->sql, 'expected DST-exact double AT TIME ZONE on Postgres');
+});
+
+$run->test('supports schema-qualified tables, softDeleteColumn, model where scopes, in/not_in/gte/lte, self-joins, and ambiguity refusal', function (Runner $run): void {
+    $reg = new Registry([
+        new Model(
+            key: 'order',
+            table: 'analytics.orders',
+            label: 'Order',
+            grain: 'one row per order',
+            dimensions: [
+                new Dimension('status', 'Status', 'order', 'status'),
+                new Dimension('amount', 'Amount', 'order', 'amount', 'number'),
+                new Dimension('created_at', 'Placed', 'order', 'created_at', 'date'),
+            ],
+            measures: [new Measure('count', 'Orders', 'count', 'order')],
+            relations: [
+                new Relation('buyer', 'person', Relation::ONE, 'buyer_id', 'id'),
+                new Relation('rep', 'person', Relation::ONE, 'rep_id', 'id'),
+            ],
+            softDeleteColumn: 'deleted_at',
+            where: ['tenant_id' => 42],
+        ),
+        new Model(
+            key: 'person',
+            table: 'people',
+            label: 'Person',
+            grain: 'one row per person',
+            dimensions: [new Dimension('name', 'Name', 'person', 'name')],
+            measures: [new Measure('count', 'People', 'count', 'person')],
+            relations: [new Relation('manager', 'person', Relation::ONE, 'manager_id', 'id')],
+            softDeleteColumn: 'deleted_at',
+        ),
+    ]);
+
+    $compiler = new Compiler($reg, new PostgresDialect);
+    $compiled = $compiler->compile(new Query(
+        measureModel: 'order',
+        measure: 'count',
+        dimension: ['model' => 'person', 'key' => 'name', 'relation' => 'buyer'],
+        filters: [
+            new Filter('order', 'status', 'in', ['paid', 'shipped']),
+            new Filter('order', 'status', 'not_in', ['cancelled']),
+            new Filter('order', 'amount', 'gte', 10),
+            new Filter('order', 'amount', '<=', 500),
+        ],
+    ));
+
+    $run->contains('FROM "analytics"."orders"', $compiled->sql, 'schema-qualified base table');
+    $run->contains('"analytics"."orders"."deleted_at" IS NULL', $compiled->sql, 'base softDeleteColumn');
+    $run->contains('"analytics"."orders"."tenant_id" = ?', $compiled->sql, 'base where scope');
+    $run->contains('LEFT JOIN "people" ON "people"."id" = "analytics"."orders"."buyer_id" AND "people"."deleted_at" IS NULL', $compiled->sql, 'joined softDeleteColumn on ON clause');
+    $run->contains('"analytics"."orders"."status" IN (?, ?)', $compiled->sql, 'in filter');
+    $run->contains('("analytics"."orders"."status" NOT IN (?) OR "analytics"."orders"."status" IS NULL)', $compiled->sql, 'not_in filter preserves NULL');
+    $run->contains('"analytics"."orders"."amount" >= ?', $compiled->sql, 'gte filter');
+    $run->contains('"analytics"."orders"."amount" <= ?', $compiled->sql, 'lte alias filter');
+
+    // Self-join works when relation is explicitly named.
+    $selfJoin = $compiler->compile(new Query(
+        measureModel: 'person',
+        measure: 'count',
+        dimension: ['model' => 'person', 'key' => 'name', 'relation' => 'manager'],
+    ));
+    $run->contains('LEFT JOIN "people" AS "people__manager" ON "people__manager"."id" = "people"."manager_id"', $selfJoin->sql, 'self-join uses alias');
+
+    // Omitting relation when multiple direct clean relations exist throws GrainMismatch.
+    $run->refuses(
+        static fn () => $compiler->compile(new Query(
+            measureModel: 'order',
+            measure: 'count',
+            dimension: ['model' => 'person', 'key' => 'name'],
+        )),
+        'multiple relationships',
+        'ambiguous relation must be refused',
+    );
 });
 
 $run->test('negative Query limit is refused at construction', function (Runner $run): void {

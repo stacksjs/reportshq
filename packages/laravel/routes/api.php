@@ -21,6 +21,7 @@ use ReportsHQ\Laravel\Http\BuilderController;
 Route::get('/reports', [ApiController::class, 'index'])->name('reportshq.api.index');
 Route::get('/reports/{slug}', [ApiController::class, 'show'])->name('reportshq.api.show');
 Route::get('/reports/{slug}/draft', [ApiController::class, 'draft'])->name('reportshq.api.draft');
+Route::get('/reports/{slug}/download/{format}', [ApiController::class, 'download'])->whereIn('format', ['csv', 'xlsx'])->name('reportshq.api.download');
 Route::get('/schema', [ApiController::class, 'schema'])->name('reportshq.api.schema');
 
 Route::post('/reports', [BuilderController::class, 'store'])->name('reportshq.api.store');

@@ -99,6 +99,17 @@
   --rhq-neg: #fb7185;
   --rhq-accent-soft: rgba(143, 162, 255, 0.12);
   --rhq-pos-soft: rgba(74, 222, 128, 0.12);
+  /* Re-declare chart bridge aliases on `.dark .rhq-page` so CSS var() resolves here instead of light `:root`. */
+  --bg: var(--rhq-bg);
+  --panel: var(--rhq-panel);
+  --border: var(--rhq-border);
+  --text: var(--rhq-text);
+  --text-2: var(--rhq-text-2);
+  --text-3: var(--rhq-text-3);
+  --accent: var(--rhq-accent);
+  --accent-ink: var(--rhq-accent-ink);
+  --pos: var(--rhq-pos);
+  --neg: var(--rhq-neg);
   --series-1: oklch(0.74 0.13 265);
   --series-2: oklch(0.73 0.15 355);
   --series-3: oklch(0.78 0.12 175);
@@ -329,5 +340,12 @@ body.rhq-standalone {
 .rhq-downloads { margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--rhq-text-3); display: flex; gap: 0.6rem; align-items: baseline; }
 .rhq-downloads a { color: var(--rhq-accent); text-decoration: none; }
 .rhq-downloads a:hover { text-decoration: underline; }
+.rhq-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.85rem; margin-top: 0.5rem; }
+.rhq-range-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; }
+.rhq-range-form label { display: grid; gap: 0.2rem; font-size: 0.72rem; color: var(--rhq-text-3); }
+.rhq-range-form input[type="date"] {
+  font: inherit; font-size: 0.82rem; padding: 0.35rem 0.5rem; border-radius: 6px;
+  border: 1px solid var(--rhq-border); background: var(--rhq-panel); color: var(--rhq-text);
+}
 
 .rhq-license { margin: 2.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--rhq-border); font-size: 0.78rem; color: var(--rhq-text-3); }

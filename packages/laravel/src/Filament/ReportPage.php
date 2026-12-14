@@ -81,17 +81,76 @@ class ReportPage extends Page
     public function getViewData(): array
     {
         $report = $this->report();
-        $from = is_string(request()->query('from')) && trim((string) request()->query('from')) !== ''
-            ? trim((string) request()->query('from'))
-            : null;
-        $to = is_string(request()->query('to')) && trim((string) request()->query('to')) !== ''
-            ? trim((string) request()->query('to'))
-            : null;
+        $from = $this->validDateParam(request()->query('from'));
+        $to = $this->validDateParam(request()->query('to'));
+        $rangeError = null;
+
+        if ($from === false || $to === false) {
+            $rangeError = 'Invalid date format. Showing the default range instead.';
+            $from = null;
+            $to = null;
+        } elseif ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone)) {
+            $rangeError = 'Start date must be on or before end date. Showing the default range instead.';
+            $from = null;
+            $to = null;
+        }
 
         return [
             'report' => $report,
             'blocks' => app(Runner::class)->report($report->publishedBlocks(), $report->timezone, $from, $to),
+            'from' => $from,
+            'to' => $to,
+            'rangeError' => $rangeError,
         ];
+    }
+
+    private function validDateParam(mixed $raw): string|null|false
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (! is_string($raw)) {
+            return false;
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?\z/', $trimmed, $m) !== 1) {
+            return false;
+        }
+        if (! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return false;
+        }
+        try {
+            new \DateTimeImmutable($trimmed, new \DateTimeZone('UTC'));
+
+            return $trimmed;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function isRangeInverted(string $from, string $to, string $timezone = 'UTC'): bool
+    {
+        try {
+            $utc = new \DateTimeZone('UTC');
+            try {
+                $zone = new \DateTimeZone($timezone !== '' ? $timezone : 'UTC');
+            } catch (\Throwable) {
+                $zone = $utc;
+            }
+            $start = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $from) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone)
+                : new \DateTimeImmutable($from, $utc);
+            $end = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone)?->modify('+1 day')
+                : new \DateTimeImmutable($to, $utc);
+
+            return ! $start instanceof \DateTimeImmutable || ! $end instanceof \DateTimeImmutable || $start->setTimezone($utc) >= $end->setTimezone($utc);
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     private function report(): Report

@@ -202,7 +202,7 @@ jobs:
           if command -v composer >/dev/null 2>&1; then
             composer validate --strict --working-dir=packages/laravel
           fi
-          for suite in run compiler layout license semantic filament; do
+          for suite in run compiler layout license semantic filament runner; do
             echo "--- $suite"
             php "packages/laravel/tests/$suite.php"
           done

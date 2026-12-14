@@ -33,6 +33,7 @@ final class Model
      * @param  list<Dimension>  $dimensions
      * @param  list<Measure>  $measures
      * @param  list<Relation>  $relations
+     * @param  array<string, string|int|float|bool|null>  $where
      */
     public function __construct(
         public readonly string $key,
@@ -43,6 +44,8 @@ final class Model
         array $measures = [],
         array $relations = [],
         public readonly string $primaryKey = 'id',
+        public readonly ?string $softDeleteColumn = null,
+        public readonly array $where = [],
     ) {
         if (trim($key) === '' || trim($table) === '' || trim($label) === '') {
             throw new \InvalidArgumentException('Model key, table, and label must be non-empty strings.');

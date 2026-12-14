@@ -59,7 +59,7 @@ final class License
             return false;
         }
 
-        return (bool) preg_match('/^'.preg_quote(self::PREFIX, '/').'[0-9a-f]{32}\z/', (string) $this->key);
+        return (bool) preg_match('/^'.preg_quote(self::PREFIX, '/').'[0-9a-f]{32}\z/i', (string) $this->key);
     }
 
     /**

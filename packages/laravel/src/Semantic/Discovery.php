@@ -164,6 +164,13 @@ final class Discovery
             model: $key,
         );
 
+        $softDeleteColumn = method_exists($instance, 'getDeletedAtColumn')
+            ? (string) $instance->getDeletedAtColumn()
+            : null;
+        if ($softDeleteColumn === '') {
+            $softDeleteColumn = null;
+        }
+
         return new Model(
             key: $key,
             table: $table,
@@ -173,6 +180,7 @@ final class Discovery
             measures: $measures,
             relations: self::relations($instance, $class),
             primaryKey: $instance->getKeyName(),
+            softDeleteColumn: $softDeleteColumn,
         );
     }
 

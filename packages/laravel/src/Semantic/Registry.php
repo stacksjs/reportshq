@@ -139,7 +139,7 @@ final class Registry
      *
      * @return list<Relation> The join path, when the pairing is allowed.
      */
-    public function resolve(Measure $measure, Dimension $dimension): array
+    public function resolve(Measure $measure, Dimension $dimension, ?string $relationName = null): array
     {
         $base = $this->model($measure->model);
         $target = $this->model($dimension->model);
@@ -148,7 +148,32 @@ final class Registry
             throw new GrainMismatch("Measure '{$measure->key}' or dimension '{$dimension->key}' names a model that is not registered.");
         }
 
-        $path = $this->path($base->key, $target->key);
+        if ($relationName !== null && trim($relationName) !== '') {
+            $relation = $base->relations[trim($relationName)] ?? null;
+            if ($relation === null) {
+                throw new GrainMismatch("'{$base->label}' has no relationship named '{$relationName}'.");
+            }
+            if ($relation->target !== $target->key) {
+                throw new GrainMismatch("Relationship '{$relationName}' on '{$base->label}' points to '{$relation->target}', not '{$target->key}'.");
+            }
+            $path = [$relation];
+        } else {
+            // Detect ambiguous direct non-fan-out relations to the same target model.
+            if ($base->key !== $target->key) {
+                $directClean = array_values(array_filter(
+                    $base->relations,
+                    static fn (Relation $rel): bool => $rel->target === $target->key && ! $rel->fansOut(),
+                ));
+                if (count($directClean) > 1) {
+                    $names = implode(', ', array_map(static fn (Relation $rel): string => $rel->name, $directClean));
+                    throw new GrainMismatch(
+                        "'{$base->label}' has multiple relationships to '{$target->label}' ({$names}). Specify 'relation' explicitly."
+                    );
+                }
+            }
+
+            $path = $this->path($base->key, $target->key);
+        }
 
         if ($path === null) {
             throw new GrainMismatch(

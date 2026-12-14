@@ -20,7 +20,7 @@ final class SqliteDialect extends Dialect
         return '"'.str_replace('"', '""', $identifier).'"';
     }
 
-    public function bucket(string $column, string $grain, float $offsetHours): string
+    public function bucket(string $column, string $grain, float $offsetHours, string $timezone = 'UTC'): string
     {
         $this->assertGrain($grain);
 
@@ -47,8 +47,8 @@ final class SqliteDialect extends Dialect
 
     public function contains(string $column): string
     {
-        // SQLite's LIKE is case insensitive for ASCII only. Folding both sides
-        // is the portable answer and these are short values.
-        return "LOWER({$column}) LIKE LOWER(?) ESCAPE '!'";
+        // SQLite's LIKE is case insensitive for ASCII only; cast to TEXT so
+        // numeric/enum columns also work cleanly.
+        return "LOWER(CAST({$column} AS TEXT)) LIKE LOWER(?) ESCAPE '!'";
     }
 }

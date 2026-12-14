@@ -29,14 +29,30 @@ abstract class Dialect
     abstract public function quote(string $identifier): string;
 
     /** Truncate a timestamp column to the start of its bucket. */
-    abstract public function bucket(string $column, string $grain, float $offsetHours): string;
+    abstract public function bucket(string $column, string $grain, float $offsetHours, string $timezone = 'UTC'): string;
 
     /** Case insensitive containment, which is what a `contains` filter means. */
     abstract public function contains(string $column): string;
 
+    /** Quote a table identifier, optionally schema-qualified (`schema.table`). */
+    public function quoteTable(string $table): string
+    {
+        $parts = explode('.', $table);
+        if (count($parts) > 2) {
+            throw new \InvalidArgumentException("Invalid table identifier '{$table}'.");
+        }
+        foreach ($parts as $part) {
+            if ($part === '') {
+                throw new \InvalidArgumentException("Invalid table identifier '{$table}'.");
+            }
+        }
+
+        return implode('.', array_map(fn (string $part): string => $this->quote($part), $parts));
+    }
+
     public function qualify(string $table, string $column): string
     {
-        return $this->quote($table).'.'.$this->quote($column);
+        return $this->quoteTable($table).'.'.$this->quote($column);
     }
 
     /** Timestamp range comparison expression (`>=`, `<`, etc.). */
@@ -58,8 +74,25 @@ abstract class Dialect
         bool $dateOnlyEndExclusive = false,
     ): string {
         $parsed = $this->parseTimestamp($value, $timezone, $dateOnlyEndExclusive);
+        if ($parsed === null) {
+            throw new \InvalidArgumentException("Invalid date/timestamp bound '{$value}'.");
+        }
 
-        return $parsed === null ? $value : $parsed->format('Y-m-d H:i:s');
+        return $parsed->format('Y-m-d H:i:s');
+    }
+
+    /** Parse a timestamp or date-only bound into UTC epoch seconds, or throw on invalid input. */
+    public function parseUtcTimestamp(
+        string $value,
+        string $timezone = 'UTC',
+        bool $dateOnlyEndExclusive = false,
+    ): \DateTimeImmutable {
+        $parsed = $this->parseTimestamp($value, $timezone, $dateOnlyEndExclusive);
+        if ($parsed === null) {
+            throw new \InvalidArgumentException("Invalid date/timestamp bound '{$value}'.");
+        }
+
+        return $parsed;
     }
 
     protected function parseTimestamp(

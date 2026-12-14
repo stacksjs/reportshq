@@ -6,8 +6,10 @@ namespace ReportsHQ\Laravel\Http;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
 use ReportsHQ\Laravel\Reports\Builder;
+use ReportsHQ\Laravel\Reports\Export;
 use ReportsHQ\Laravel\Reports\Report;
 use ReportsHQ\Laravel\Reports\Runner;
 use ReportsHQ\Laravel\Reports\Share;
@@ -52,7 +54,7 @@ final class ApiController
             return response()->json(['message' => 'Invalid to date parameter.'], 422);
         }
 
-        if ($from !== null && $to !== null && $this->isRangeInverted($from, $to)) {
+        if ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone)) {
             return response()->json(['message' => "'from' must be earlier than 'to'."], 422);
         }
 
@@ -74,13 +76,58 @@ final class ApiController
      * cannot ask for the draft by accident and show somebody's half arranged
      * grid on a shared link.
      */
-    public function draft(Runner $runner, string $slug): JsonResponse
+    public function draft(Request $request, Runner $runner, string $slug): JsonResponse
     {
         $report = $this->find($slug);
 
+        $from = $this->validDateParam($request->query('from'));
+        if ($from === false) {
+            return response()->json(['message' => 'Invalid from date parameter.'], 422);
+        }
+        $to = $this->validDateParam($request->query('to'));
+        if ($to === false) {
+            return response()->json(['message' => 'Invalid to date parameter.'], 422);
+        }
+        if ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone)) {
+            return response()->json(['message' => "'from' must be earlier than 'to'."], 422);
+        }
+
         return response()->json([
             'report' => $this->summary($report),
-            'blocks' => $runner->report($report->blocks->map->toSnapshot()->all(), $report->timezone),
+            'blocks' => $runner->report($report->blocks->map->toSnapshot()->all(), $report->timezone, $from, $to),
+        ]);
+    }
+
+    public function download(Request $request, Runner $runner, string $slug, string $format): Response|JsonResponse
+    {
+        if (! in_array($format, ['csv', 'xlsx'], true)) {
+            throw new NotFoundHttpException("Reports export as csv or xlsx, not '{$format}'.");
+        }
+
+        $report = $this->find($slug);
+        $from = $this->validDateParam($request->query('from'));
+        if ($from === false) {
+            return response()->json(['message' => 'Invalid from date parameter.'], 422);
+        }
+        $to = $this->validDateParam($request->query('to'));
+        if ($to === false) {
+            return response()->json(['message' => 'Invalid to date parameter.'], 422);
+        }
+        if ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone)) {
+            return response()->json(['message' => "'from' must be earlier than 'to'."], 422);
+        }
+
+        $blocks = $runner->report($report->publishedBlocks(), $report->timezone, $from, $to);
+        $bytes = $format === 'csv' ? Export::csv($blocks) : Export::xlsx($blocks);
+
+        return response($bytes, 200, [
+            'Content-Type' => $format === 'csv'
+                ? 'text/csv; charset=utf-8'
+                : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => 'attachment; filename="'.Export::filename($report->name, $format).'"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -223,16 +270,27 @@ final class ApiController
         }
     }
 
-    private function isRangeInverted(string $from, string $to): bool
+    private function isRangeInverted(string $from, string $to, string $timezone = 'UTC'): bool
     {
         try {
             $utc = new \DateTimeZone('UTC');
-            $start = new \DateTimeImmutable($from, $utc);
+            try {
+                $zone = new \DateTimeZone($timezone !== '' ? $timezone : 'UTC');
+            } catch (\Throwable) {
+                $zone = $utc;
+            }
+            $start = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $from) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone)
+                : new \DateTimeImmutable($from, $utc);
             $end = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
-                ? (new \DateTimeImmutable($to, $utc))->modify('+1 day')
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone)?->modify('+1 day')
                 : new \DateTimeImmutable($to, $utc);
 
-            return $start >= $end;
+            if (! $start instanceof \DateTimeImmutable || ! $end instanceof \DateTimeImmutable) {
+                return true;
+            }
+
+            return $start->setTimezone($utc) >= $end->setTimezone($utc);
         } catch (\Throwable) {
             return true;
         }

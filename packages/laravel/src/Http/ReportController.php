@@ -46,7 +46,7 @@ final class ReportController
         // mistyped.
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
-        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to))) {
+        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone))) {
             abort(422, 'Invalid date range parameters.');
         }
 
@@ -79,7 +79,7 @@ final class ReportController
         $report = $this->find($slug);
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
-        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to))) {
+        if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone))) {
             abort(422, 'Invalid date range parameters.');
         }
 
@@ -133,16 +133,27 @@ final class ReportController
         }
     }
 
-    private function isRangeInverted(string $from, string $to): bool
+    private function isRangeInverted(string $from, string $to, string $timezone = 'UTC'): bool
     {
         try {
             $utc = new \DateTimeZone('UTC');
-            $start = new \DateTimeImmutable($from, $utc);
+            try {
+                $zone = new \DateTimeZone($timezone !== '' ? $timezone : 'UTC');
+            } catch (\Throwable) {
+                $zone = $utc;
+            }
+            $start = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $from) === 1
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone)
+                : new \DateTimeImmutable($from, $utc);
             $end = preg_match('/^\d{4}-\d{2}-\d{2}\z/', $to) === 1
-                ? (new \DateTimeImmutable($to, $utc))->modify('+1 day')
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone)?->modify('+1 day')
                 : new \DateTimeImmutable($to, $utc);
 
-            return $start >= $end;
+            if (! $start instanceof \DateTimeImmutable || ! $end instanceof \DateTimeImmutable) {
+                return true;
+            }
+
+            return $start->setTimezone($utc) >= $end->setTimezone($utc);
         } catch (\Throwable) {
             return true;
         }

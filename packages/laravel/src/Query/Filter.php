@@ -13,27 +13,66 @@ namespace ReportsHQ\Laravel\Query;
  */
 final class Filter
 {
-    public const OPERATORS = ['is', 'is_not', 'contains', 'starts_with', 'gt', 'lt', 'exists', 'not_exists'];
+    public const OPERATORS = ['is', 'is_not', 'contains', 'starts_with', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'exists', 'not_exists'];
 
     /** Operators that carry no value, because the test is presence. */
     public const VALUELESS = ['exists', 'not_exists'];
 
+    /** Operators that require a non-empty list of scalar values. */
+    public const LIST_OPERATORS = ['in', 'not_in'];
+
+    /** Alias map so Stacks-style symbolic operators work seamlessly too. */
+    private const ALIASES = [
+        '=' => 'is',
+        '!=' => 'is_not',
+        '>' => 'gt',
+        '>=' => 'gte',
+        '<' => 'lt',
+        '<=' => 'lte',
+    ];
+
+    public readonly string $operator;
+
+    /**
+     * @param  string|int|float|bool|array<int, string|int|float|bool>|null  $value
+     */
     public function __construct(
         public readonly string $model,
         public readonly string $dimension,
-        public readonly string $operator,
-        public readonly string|int|float|bool|null $value = null,
+        string $operator,
+        public readonly string|int|float|bool|array|null $value = null,
+        public readonly ?string $relation = null,
     ) {
-        if (! in_array($operator, self::OPERATORS, true)) {
+        $normalized = self::ALIASES[$operator] ?? $operator;
+        if (! in_array($normalized, self::OPERATORS, true)) {
             throw new \InvalidArgumentException(
                 "Unknown operator '{$operator}'. Known: ".implode(', ', self::OPERATORS).'.'
             );
         }
+        $this->operator = $normalized;
+
+        if (in_array($this->operator, self::LIST_OPERATORS, true)) {
+            if (! is_array($value) || $value === []) {
+                throw new \InvalidArgumentException("Operator '{$this->operator}' needs a non-empty list of values.");
+            }
+            if (count($value) > 500) {
+                throw new \InvalidArgumentException("Operator '{$this->operator}' accepts at most 500 values.");
+            }
+            foreach ($value as $item) {
+                if (! is_scalar($item)) {
+                    throw new \InvalidArgumentException("Operator '{$this->operator}' values must be strings, numbers, or booleans.");
+                }
+            }
+
+            return;
+        }
 
         // A `is` with no value is not "match anything", it is a filter somebody
         // half filled in, and answering it would quietly widen their report.
-        if (! in_array($operator, self::VALUELESS, true) && $value === null) {
-            throw new \InvalidArgumentException("Operator '{$operator}' needs a value.");
+        if (! in_array($this->operator, self::VALUELESS, true)) {
+            if ($value === null || is_array($value)) {
+                throw new \InvalidArgumentException("Operator '{$this->operator}' needs a scalar value.");
+            }
         }
     }
 

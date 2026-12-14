@@ -16,8 +16,8 @@ final class Query
 {
     /**
      * @param  string  $measureModel  The grain everything else is checked against.
-     * @param  array{model: string, key: string}|null  $dimension  What to split by.
-     * @param  array{model: string, key: string}|null  $time  The column a range and a grain apply to.
+     * @param  array{model: string, key: string, relation?: string}|null  $dimension  What to split by.
+     * @param  array{model: string, key: string, relation?: string}|null  $time  The column a range and a grain apply to.
      * @param  list<Filter>  $filters
      */
     public function __construct(
