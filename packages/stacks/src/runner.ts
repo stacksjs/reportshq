@@ -135,6 +135,9 @@ export class Runner {
       const runPromise = this.compiler.run(effectiveQuery, timezone)
       let result
       if (this.timeoutMs !== undefined) {
+        // Attach a no-op rejection handler so an orphaned DB query that rejects
+        // after timeout wins Promise.race never becomes an unhandled rejection.
+        runPromise.catch(() => {})
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
           result = await Promise.race([

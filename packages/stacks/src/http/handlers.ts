@@ -196,9 +196,15 @@ export function createHandlers(
       }
 
       if ('query' in patch && patch.query !== undefined) {
-        if (!patch.query || typeof patch.query !== 'object' || Array.isArray(patch.query))
-          throw new BadRequest('Block query must be an object.')
-        clean.query = readQuery(patch.query as Record<string, unknown>)
+        if (patch.query === null) {
+          // Note blocks carry no query; allow callers to omit or send null cleanly.
+          clean.query = undefined
+        }
+        else {
+          if (typeof patch.query !== 'object' || Array.isArray(patch.query))
+            throw new BadRequest('Block query must be an object.')
+          clean.query = readQuery(patch.query as Record<string, unknown>)
+        }
       }
 
       if (Object.keys(clean).length === 0)

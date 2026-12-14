@@ -374,13 +374,16 @@ export class Compiler {
     const mainParts = buildQueryParts(false, fromBound, toBound)
 
     let limit = ''
+    let appliedLimit: number | undefined
     if (query.dimension && !query.time) {
       const requested = typeof query.limit === 'number' && Number.isFinite(query.limit) ? Math.floor(query.limit) : DEFAULT_DIMENSION_LIMIT
-      limit = ` LIMIT ${Math.max(1, Math.min(MAX_DIMENSION_LIMIT, requested))}`
+      appliedLimit = Math.max(1, Math.min(MAX_DIMENSION_LIMIT, requested))
+      limit = ` LIMIT ${appliedLimit}`
     }
     else if (query.time) {
       const requested = typeof query.limit === 'number' && Number.isFinite(query.limit) ? Math.floor(query.limit) : MAX_TIME_LIMIT
-      limit = ` LIMIT ${Math.max(1, Math.min(MAX_TIME_LIMIT, requested))}`
+      appliedLimit = Math.max(1, Math.min(MAX_TIME_LIMIT, requested))
+      limit = ` LIMIT ${appliedLimit}`
     }
 
     const sql = `SELECT ${selectCols} FROM ${baseTable}${mainParts.join}${mainParts.where}${groupBy}${order}${limit}`
@@ -390,10 +393,15 @@ export class Compiler {
     let exactUngroupedTotal: number | undefined
     let exactUngroupedHasValue: boolean | undefined
 
-    // Distinct counts are not additive across buckets or dimensions: compute the
-    // exact overall total (and exact per-series totals when both time + dimension
-    // are grouped) via SQL COUNT(DISTINCT ...) over the filtered rows.
-    if (measure.aggregate === 'count_distinct' && (query.time || query.dimension)) {
+    const mayBeTruncated = appliedLimit !== undefined
+      && (query.dimension || query.time)
+      && (query.limit !== undefined || (rows?.length ?? 0) >= appliedLimit)
+
+    // Compute the exact ungrouped overall total when:
+    // 1. `count_distinct` is grouped (distinct counts are not additive across buckets), OR
+    // 2. LIMIT may have truncated grouped rows (so headline total and compare deltas
+    //    always reflect the full filtered dataset and stay consistent with each other).
+    if ((measure.aggregate === 'count_distinct' && (query.time || query.dimension)) || mayBeTruncated) {
       const filterParts = buildQueryParts(true, fromBound, toBound)
       const totalSql = `SELECT ${valueExpr} AS value FROM ${baseTable}${filterParts.join}${filterParts.where}`
       const totalRows = await this.db.unsafe(totalSql, filterParts.values)
@@ -402,7 +410,10 @@ export class Compiler {
       exactUngroupedTotal = Number.isFinite(numeric) ? numeric : 0
       exactUngroupedHasValue = rawTotal !== null && rawTotal !== undefined && Number.isFinite(numeric)
       shaped.total = exactUngroupedTotal
+    }
 
+    // Exact per-series totals for grouped count_distinct queries.
+    if (measure.aggregate === 'count_distinct' && (query.time || query.dimension)) {
       if (hasBoth && dimCol) {
         const seriesSql = `SELECT ${dimCol} AS series, ${valueExpr} AS value FROM ${baseTable}${mainParts.join}${mainParts.where} GROUP BY ${dimCol}`
         const seriesRows = await this.db.unsafe(seriesSql, mainParts.values)
@@ -419,7 +430,7 @@ export class Compiler {
             series.total = exactSeriesTotals.get(internalKey)!
         }
       }
-      else if (query.time && !query.dimension && shaped.series[0]) {
+      else if (query.time && !query.dimension && shaped.series[0] && exactUngroupedTotal !== undefined) {
         shaped.series[0].total = exactUngroupedTotal
       }
     }
@@ -546,7 +557,22 @@ export class Compiler {
       const filterTableRef = filterModel !== query.model || filter.relation !== undefined
         ? ensureJoin(filterModel, filter.relation, true)
         : baseTable
-      const col = `${filterTableRef}.${this.q(this.registry.dimension(filterModel, filter.key))}`
+      const modelDesc = this.registry.model(filterModel)
+      const isTimeFilter = !Object.hasOwn(modelDesc.dimensions, filter.key) && Object.hasOwn(modelDesc.time, filter.key)
+      const colName = isTimeFilter
+        ? this.registry.time(filterModel, filter.key)
+        : this.registry.dimension(filterModel, filter.key)
+      const col = `${filterTableRef}.${this.q(colName)}`
+
+      const normalizeFilterVal = (rawVal: string | number | boolean): string | number | boolean => {
+        if (!isTimeFilter || typeof rawVal !== 'string')
+          return rawVal
+        const parsed = Date.parse(rawVal)
+        if (Number.isNaN(parsed))
+          return rawVal
+        const dt = new Date(parsed)
+        return this.dialect === 'mysql' ? formatMysqlUtc(dt) : formatUtcIso(dt)
+      }
 
       if (filter.op === 'in' || filter.op === 'not_in') {
         if (!Array.isArray(filter.value) || filter.value.length === 0)
@@ -557,7 +583,7 @@ export class Compiler {
         for (const item of filter.value) {
           if (!isScalarFilterValue(item))
             throw new SemanticError(`Filter '${filter.key}' values must be strings, numbers, or booleans.`)
-          placeholders.push(pushValue(item))
+          placeholders.push(pushValue(normalizeFilterVal(item)))
         }
         const list = `(${placeholders.join(', ')})`
         if (filter.op === 'not_in')
@@ -588,17 +614,21 @@ export class Compiler {
         const p = pushValue(pattern)
         if (this.dialect === 'postgres')
           wheres.push(`CAST(${col} AS TEXT) ILIKE ${p} ESCAPE '!'`)
+        else if (this.dialect === 'mysql')
+          wheres.push(`LOWER(CAST(${col} AS CHAR)) LIKE LOWER(${p}) ESCAPE '!'`)
         else
-          wheres.push(`${col} LIKE ${p} ESCAPE '!'`)
+          wheres.push(`LOWER(CAST(${col} AS TEXT)) LIKE LOWER(${p}) ESCAPE '!'`)
         continue
       }
 
       const op = OPERATORS[filter.op]!
-      const p = pushValue(filter.value)
+      const p = pushValue(normalizeFilterVal(filter.value))
       if (filter.op === '!=')
         wheres.push(`(${col} ${op} ${p} OR ${col} IS NULL)`)
       else if (filter.op === 'like' && this.dialect === 'postgres')
         wheres.push(`CAST(${col} AS TEXT) LIKE ${p}`)
+      else if (isTimeFilter && this.dialect === 'sqlite' && typeof filter.value === 'string' && !Number.isNaN(Date.parse(filter.value)))
+        wheres.push(`datetime(${col}) ${op} datetime(${p})`)
       else
         wheres.push(`${col} ${op} ${p}`)
     }

@@ -31,14 +31,14 @@ export function toRows(blocks: RenderedBlock[]): Array<Array<string | number>> {
     const title = block.title || fallback
 
     if (block.error) {
-      rows.push([title, 'error', block.error, 0])
+      rows.push([title, 'error', block.error, ''])
       continue
     }
 
-    // A note has no numbers. Its prose stays in the Series column so the Value
-    // column remains strictly numeric for spreadsheet formulas.
+    // A note has no numbers. Leave the Value cell blank so spreadsheet
+    // AVERAGE/MIN formulas are not skewed by artificial zeroes.
     if (block.kind === 'note') {
-      rows.push([title, '', block.body ?? '', 0])
+      rows.push([title, '', block.body ?? '', ''])
       continue
     }
 
@@ -52,7 +52,7 @@ export function toRows(blocks: RenderedBlock[]): Array<Array<string | number>> {
     }
 
     if (emitted === 0)
-      rows.push([title, '', '(no data)', 0])
+      rows.push([title, '', '(no data)', ''])
   }
 
   return rows
@@ -181,7 +181,7 @@ function cell(value: string | number): string {
 
 function sanitizeSheetName(raw: string): string {
   // Strip XML control chars and Excel forbidden sheet-name punctuation, cap to 31 chars,
-  // and trim leading/trailing apostrophes after truncation.
+  // trim leading/trailing apostrophes after truncation, and guard Excel's reserved "History" name.
   const cleaned = String(raw ?? '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/[\\/?*[\]:]/g, '')
@@ -189,7 +189,11 @@ function sanitizeSheetName(raw: string): string {
     .slice(0, 31)
     .replace(/^'+|'+$/g, '')
     .trim()
-  return cleaned || 'Report'
+  if (!cleaned)
+    return 'Report'
+  if (cleaned.toLowerCase() === 'history')
+    return 'History Report'
+  return cleaned
 }
 
 function columnLetters(index: number): string {

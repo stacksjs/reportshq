@@ -25,8 +25,9 @@ describe('exporting', () => {
   })
 
   it('records a refused block rather than leaving a gap', () => {
-    // A silent gap reads as a quiet week to whoever opens the file.
-    expect(csv([block({ title: 'Broken', error: 'nope' })])).toContain('Broken,error,nope,0')
+    // A silent gap reads as a quiet week to whoever opens the file, and a blank
+    // Value cell avoids skewing AVERAGE/MIN formulas with artificial zeroes.
+    expect(csv([block({ title: 'Broken', error: 'nope' })])).toContain('Broken,error,nope,')
   })
 
   it('neutralizes spreadsheet formula triggers on text cells and quotes carriage returns', () => {
@@ -46,11 +47,11 @@ describe('exporting', () => {
     expect(filename('Report', '---', at)).toBe('report-2026-08-17.csv')
   })
 
-  it('keeps every value column numeric, even for a note', () => {
+  it('leaves Value blank for a note so spreadsheet formulas are not skewed by zeroes', () => {
     const out = csv([block({ kind: 'note', title: 'Note', body: 'Revenue counts orders placed.' })])
 
-    for (const line of out.trim().split('\n').slice(1))
-      expect(Number.isNaN(Number(line.split(',').pop()))).toBe(false)
+    const lines = out.trim().split('\n')
+    expect(lines[1]).toBe('Note,,Revenue counts orders placed.,')
   })
 
   it('quotes a value that would otherwise change the shape of the row', () => {

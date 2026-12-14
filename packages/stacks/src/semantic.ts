@@ -283,15 +283,24 @@ export class Registry {
   choices(): {
     models: Array<{
       key: string
+      table: string
       measures: string[]
       measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'] }>
       dimensions: string[]
       time: string[]
-      relations: Array<{ name: string, table: string, fansOut: boolean }>
+      relations: Array<{ name: string, table: string, models: string[], fansOut: boolean }>
     }>
     grains: readonly Grain[]
     operators: readonly string[]
   } {
+    const tableToModels = new Map<string, string[]>()
+    for (const key of this.keys()) {
+      const table = this.model(key).table
+      const list = tableToModels.get(table) ?? []
+      list.push(key)
+      tableToModels.set(table, list)
+    }
+
     return {
       models: this.keys().map((key) => {
         const model = this.model(key)
@@ -305,11 +314,13 @@ export class Registry {
         const relations = Object.entries(model.relations ?? {}).map(([name, rel]) => ({
           name,
           table: rel.table,
+          models: [...(tableToModels.get(rel.table) ?? [])],
           fansOut: Boolean(rel.fansOut),
         }))
 
         return {
           key,
+          table: model.table,
           measures: Object.keys(model.measures),
           measureMeta,
           dimensions: Object.keys(model.dimensions),
