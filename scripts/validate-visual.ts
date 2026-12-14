@@ -311,11 +311,15 @@ async function main(): Promise<void> {
   // pipe buffer and block on its own output, which would look exactly like the
   // startup hang this is here to explain.
   let chromeStderr = ''
+  const stderrReader = (chrome.stderr as ReadableStream<Uint8Array>).getReader()
   const drainingStderr = (async () => {
     try {
       const decoder = new TextDecoder()
-      for await (const chunk of chrome.stderr as ReadableStream<Uint8Array>)
-        chromeStderr += decoder.decode(chunk, { stream: true })
+      while (true) {
+        const { done, value } = await stderrReader.read()
+        if (done) break
+        chromeStderr += decoder.decode(value, { stream: true })
+      }
     }
     catch {
       // The process was killed mid-read; whatever arrived is still worth having.
@@ -395,6 +399,9 @@ async function main(): Promise<void> {
   finally {
     chrome.kill()
     await chrome.exited
+    // Chrome helpers may retain the inherited pipe after the browser exits.
+    // Cancel our reader so cleanup cannot wait forever for their EOF.
+    await stderrReader.cancel().catch(() => {})
     await drainingStderr
     server.stop(true)
     rmSync(profile, { force: true, recursive: true })

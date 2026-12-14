@@ -453,7 +453,7 @@ $run->test('a filter needing a value is refused without one', function (Runner $
         new Filter('order', 'status', 'is');
         $run->assert(false, 'expected a refusal');
     } catch (InvalidArgumentException $error) {
-        $run->contains('needs a value', $error->getMessage(), 'expected the reason');
+        $run->contains('needs a scalar value', $error->getMessage(), 'expected the reason');
     }
 });
 
