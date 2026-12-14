@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="stx-layout-group" content="error">
+    <title>@yield('title')</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="hq-error-page">
+    <div class="error-shell">
+      <header>
+        <StxLink to="/" class="error-brand" aria-label="ReportsHQ home">
+          <img src="/favicon.svg" width="36" height="36" alt="">
+          <span>ReportsHQ</span>
+        </StxLink>
+      </header>
+      <main id="main">
+        @yield('content')
+      </main>
+      <footer>Need a hand? <StxLink to="/docs">Read the documentation</StxLink>.</footer>
+    </div>
+  </body>
+</html>

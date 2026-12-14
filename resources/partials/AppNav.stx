@@ -58,7 +58,10 @@ function toggleTheme(): void {
           to="/account"
           class="inline-flex items-center px-3 min-h-11 text-muted text-sm hover:text-ink rounded-lg"
           :aria-current="appRoute.path === '/account' ? 'page' : null"
-        >Account</StxLink>
+        >
+          <span class="inline-flex items-center justify-center mr-2 h-7 w-7 font-semibold text-xs text-ink bg-panel border border-line rounded-full" aria-hidden="true">{{ (user?.name || user?.email || 'A').trim().slice(0, 1).toUpperCase() }}</span>
+          Account
+        </StxLink>
         <button
           type="button"
           class="inline-flex items-center justify-center ml-1 h-11 w-11 text-muted border border-line rounded-lg theme-btn"

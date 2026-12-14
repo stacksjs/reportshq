@@ -275,12 +275,12 @@ describe('session role preservation and PruneExpiredAuthState job', () => {
     const activeHash = `hash-active-${stamp}`
 
     await db.unsafe(
-      `INSERT INTO hq_connect_codes (code_hash, app, status, failed_attempts, expires_at) VALUES (${sql.param(1)}, ${sql.param(2)}, ${sql.param(3)}, ${sql.param(4)}, ${sql.param(5)})`,
-      [expiredHash, expiredApp, 'pending', 0, now - 60_000],
+      `INSERT INTO hq_connect_codes (code_hash, app, status, expires_at) VALUES (${sql.param(1)}, ${sql.param(2)}, ${sql.param(3)}, ${sql.param(4)})`,
+      [expiredHash, expiredApp, 'pending', now - 60_000],
     )
     await db.unsafe(
-      `INSERT INTO hq_connect_codes (code_hash, app, status, failed_attempts, expires_at) VALUES (${sql.param(1)}, ${sql.param(2)}, ${sql.param(3)}, ${sql.param(4)}, ${sql.param(5)})`,
-      [activeHash, activeApp, 'pending', 0, now + 600_000],
+      `INSERT INTO hq_connect_codes (code_hash, app, status, expires_at) VALUES (${sql.param(1)}, ${sql.param(2)}, ${sql.param(3)}, ${sql.param(4)})`,
+      [activeHash, activeApp, 'pending', now + 600_000],
     )
 
     const expiredReset = `prune-reset-${stamp}-expired@reportshq.test`

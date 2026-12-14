@@ -462,8 +462,43 @@ const SYNTAX = [
   syntaxTokenRules(),
 ].join('\n')
 
+// Shared error layout, scoped to its body class. HTTP fallback HTML is standalone.
+const ERROR_PAGE_CSS = `
+/* Standalone error shell, shared by STX pages and the HTTP error fallback. */
+.hq-error-page { box-sizing: border-box; min-height: 100dvh; margin: 0; padding: 32px 24px; background: #fafbfc; color: #17202e; font: 16px/1.6 ui-sans-serif, system-ui, sans-serif; }
+.hq-error-page * { box-sizing: border-box; }
+.hq-error-page .error-shell { max-width: 1040px; margin: 0 auto; }
+.hq-error-page .error-brand { display: inline-flex; gap: 12px; align-items: center; color: inherit; font-size: 20px; font-weight: 700; text-decoration: none; }
+.hq-error-page .error-brand img { width: 36px; height: 36px; }
+.hq-error-page main { padding: clamp(56px, 12vh, 132px) 0 64px; max-width: 650px; }
+.hq-error-page .error-code { display: inline-block; margin: 0 0 24px; padding: 4px 12px; border: 1px solid #ccd3de; border-radius: 8px; font: 600 14px/1.6 ui-monospace, monospace; }
+.hq-error-page h1 { margin: 0 0 20px; font: 650 clamp(32px, 6vw, 54px)/1.1 ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.035em; text-wrap: balance; }
+.hq-error-page .error-message { max-width: 52ch; margin: 0 0 32px; color: #526074; }
+.hq-error-page .error-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.hq-error-page .error-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px; border: 1px solid #ccd3de; border-radius: 9px; color: inherit; font-size: 14px; font-weight: 600; text-decoration: none; }
+.hq-error-page .error-actions .error-primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+.hq-error-page a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.hq-error-page a:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+.hq-error-page footer { padding-top: 24px; border-top: 1px solid #dce1e8; color: #526074; font-size: 14px; }
+.hq-error-page footer a { color: inherit; text-underline-offset: 4px; }
+@media (prefers-color-scheme: dark) {
+  .hq-error-page { background: #10141c; color: #f1f5f9; }
+  .hq-error-page .error-message, .hq-error-page footer { color: #aebbd0; }
+  .hq-error-page .error-code, .hq-error-page .error-actions a, .hq-error-page footer { border-color: #394455; }
+  .hq-error-page a:focus-visible { outline-color: #cbd5e1; }
+}
+
+:root:is([data-theme="dark"], [data-color-mode="dark"], .dark) .hq-error-page { background: #10141c; color: #f1f5f9; }
+:root:is([data-theme="dark"], [data-color-mode="dark"], .dark) .hq-error-page :is(.error-message, footer) { color: #aebbd0; }
+:root:is([data-theme="dark"], [data-color-mode="dark"], .dark) .hq-error-page :is(.error-code, .error-actions a, footer) { border-color: #394455; }
+:root:is([data-theme="light"], [data-color-mode="light"]) .hq-error-page { background: #fafbfc; color: #17202e; }
+:root:is([data-theme="light"], [data-color-mode="light"]) .hq-error-page :is(.error-message, footer) { color: #526074; }
+:root:is([data-theme="light"], [data-color-mode="light"]) .hq-error-page :is(.error-code, .error-actions a, footer) { border-color: #ccd3de; }
+`
+
 export default {
-  preflights: [{ getCSS: () => TOKENS }, { getCSS: () => SYNTAX }, { getCSS: () => PAGE_CSS }],
+  preflights: [
+    { getCSS: () => ERROR_PAGE_CSS },{ getCSS: () => TOKENS }, { getCSS: () => SYNTAX }, { getCSS: () => PAGE_CSS }],
   shortcuts: {
     // Account action panels keep the page surface and existing 20px inset.
     // Do not clip keyboard focus rings on links or buttons inside a Card.

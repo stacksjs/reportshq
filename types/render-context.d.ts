@@ -35,3 +35,6 @@ declare const shotCaption: string
  * render that did not supply it, so the page guards it with typeof.
  */
 declare const slug: string | undefined
+
+/** AppNav receives the authenticated page's session user through @include. */
+declare const user: { name?: string | null, email?: string | null } | null

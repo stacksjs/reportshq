@@ -1,0 +1,13 @@
+@extends('error')
+
+@section('title', '500 - ReportsHQ')
+
+@section('content')
+<p class="error-code">500 / Server error</p>
+<h1>We could not load this page.</h1>
+<p class="error-message">Something went wrong on our side. Please try again in a moment. You can also return to your workspace to continue.</p>
+<div class="error-actions">
+  <StxLink to="/reports" class="error-primary">Go to reports</StxLink>
+  <StxLink to="/">Back to homepage</StxLink>
+</div>
+@endsection
