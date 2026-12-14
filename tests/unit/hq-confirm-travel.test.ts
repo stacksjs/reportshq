@@ -39,12 +39,13 @@ describe('the confirmation code', () => {
     const approveRoute = routes.slice(routes.indexOf('route.post(\'/connect/{code}/approve\''))
     // The package refuses inside `approveConnect` unless it is handed what the
     // person typed, so passing it is the check.
-    const order = ['sameOrigin(req)', 'requestUser(req)', 'checkConnectLimit(\'approve\'', 'approveConnect(code, { id: user.id }, (await readBody(req)).confirm)', 'confirmation_mismatch']
+    const order = ['requestUser(req)', 'checkConnectLimit(\'approve\'', 'request.get(\'confirm\')', 'approveConnect(code, { id: user.id }, confirm)', 'confirmation_mismatch']
     const positions = order.map(needle => approveAction.indexOf(needle))
     expect(positions.every(position => position > 0)).toBe(true)
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
-    // And the route refuses a request with no session before the handler runs.
+    // And the route enforces both session auth and same-origin before the handler runs.
     expect(approveRoute).toContain('.middleware(\'auth\')')
+    expect(approveRoute).toContain('.middleware(\'same-origin\')')
   })
 
   test('is asked for by the page and never rendered or computed by it', () => {

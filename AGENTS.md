@@ -277,18 +277,15 @@ one.
   and now carries `--seed` and a guarded `--force`): it failed partway and left
   duplicate migrations behind. Re-test before trusting it. The safe reset is
   still `rm database/stacks.sqlite && ./buddy migrate`.
-- **loghq attaches through a preload here, not a config key.** The attachment
-  lives in `app/Support/loghq.ts`, wired through the `resources/plugins/loghq.ts`
-  entry that `bunfig.toml` preloads, and wraps the `log` singleton in place. It
-  must stay a preload: a wrap only captures what is logged after it, so anything
-  later has already let the framework's own startup lines past. This app runs on
-  Stacks `0.75.833+` (where `@stacksjs/logging` exports `registerTransport` and
-  `LoggingConfig` declares `transports`), so moving to declarative transports is
-  an open option if preload ordering is preserved.
+- **loghq attaches declaratively via `config/logging.ts` `transports`.**
+  `app/Support/loghq.ts` builds the `loghqTransport(...)` entry (skipping test,
+  lint, typecheck, and REPL processes). Because this app runs on Stacks
+  `0.75.838+`, `@stacksjs/logging` buffers pre-config boot records and replays
+  them to declared transports after scrubbing, so no preload wrapper is needed.
 
 ## 5. Known upstream state
 
-- This app runs on Stacks `0.75.837+` with `stx` / `@stacksjs/components` `0.2.1034`. The old 0.74
+- This app runs on Stacks `0.75.838+` with `stx` / `@stacksjs/components` `0.2.1035`. The old 0.74
   `overrides` workaround (`stacksjs/stacks#2425`) and the temporary `app/library.d.ts` shim
   (`stacksjs/stacks#2426`) are both resolved upstream and removed.
 - `config/mobile.ts` is deliberately absent. ReportsHQ ships no native application, and there is

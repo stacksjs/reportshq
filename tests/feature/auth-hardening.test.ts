@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Auth, generateTwoFactorToken, passwordResets } from '@stacksjs/auth'
 import { db, getDatabaseDialect, migrateAuthTables, runDatabaseMigration, sqlHelpers } from '@stacksjs/database'
+import { evaluateSameOriginRequest } from '@stacksjs/defaults/app/Middleware/SameOrigin'
 import { resetRateLimiters } from '@stacksjs/router'
 import { featureTest } from '@stacksjs/testing'
 import PruneExpiredAuthState from '../../app/Jobs/PruneExpiredAuthState'
-import { sameOrigin } from '../../app/Support/origin'
 import { requestUser, sessionFrom } from '../../app/Support/session'
 import { ADDRESS_LIMIT, checkResetLimits, checkSigninLimits, IDENTIFIER_LIMIT, resetSigninLimits } from '../../app/Support/signin-limits'
 
@@ -152,13 +152,14 @@ describe('auth hardening (forgot, reset, same-origin)', () => {
       method: 'POST',
       headers: { Cookie: 'auth-token=fake-token' },
     })
-    expect(sameOrigin(bareCookieReq)).toBeFalse()
+    expect(evaluateSameOriginRequest(bareCookieReq).allowed).toBeFalse()
 
-    // Same-origin HQ connect approve rejects cross-origin POSTs.
+    // Same-origin HQ connect approve rejects cross-origin browser cookie POSTs.
     const rows = await db.unsafe(`SELECT id FROM users WHERE email = ${sqlHelpers(getDatabaseDialect()).param(1)}`, [email]) as Array<{ id: number }>
+    const issued = await Auth.createToken({ id: Number(rows[0]!.id), email, name: 'Hardening Tester' } as any, 'hq-cross-origin-test')
+    const rawToken = typeof issued === 'string' ? issued : (issued as { plainTextToken?: string, token?: string }).plainTextToken ?? (issued as { token?: string }).token ?? ''
     const hqCross = await featureTest()
-      .actingAs({ id: Number(rows[0]!.id), email })
-      .withHeaders({ Origin: 'https://evil.example' })
+      .withHeaders({ Cookie: `auth-token=${encodeURIComponent(rawToken)}`, Origin: 'https://evil.example' })
       .post('/api/cli/connect/fake-code/approve', { confirm: 'ABCD-1234' })
     expect(hqCross.status).toBe(403)
   })

@@ -48,7 +48,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Lint
-        run: bun buddy lint
+        run: |
+          bun buddy lint
+          bun buddy lint --stx
 
   typecheck:
     runs-on: ${{ matrix.os }}

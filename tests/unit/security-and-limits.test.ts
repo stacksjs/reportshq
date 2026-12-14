@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { evaluateSameOriginRequest } from '@stacksjs/defaults/app/Middleware/SameOrigin'
 import { createMemoryConnectCodeStore } from '@stacksjs/hq/service'
 import { allowanceFor, can, nextTierFor, planFor, tierWith, usageOf } from '../../app/Billing/limits'
 import { gates } from '../../app/Gates'
 import { ConnectRefusedError, createReportshqAdapter } from '../../app/Hq/adapter'
 import type { AppLicense, LicenseStore } from '../../app/Hq/adapter'
-import { sameOrigin } from '../../app/Support/origin'
 import { canAccessInternalReports } from '../../app/Support/reports-access'
 import {
   ADDRESS_LIMIT,
@@ -18,18 +18,14 @@ import {
 } from '../../app/Support/signin-limits'
 import { param } from '../../app/Support/session'
 
-function fakeRequest(headers: Record<string, string>) {
-  const map = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
-  return {
-    headers: {
-      get: (name: string) => map.get(name.toLowerCase()) ?? null,
-    },
-  }
+function postRequest(headers: Record<string, string>, url = 'https://reportshq.org/api/cli/connect/code/approve') {
+  return new Request(url, { method: 'POST', headers })
 }
 
-describe('origin validation (app/Support/origin.ts)', () => {
+describe('origin validation (framework SameOrigin middleware)', () => {
   const prevUrl = process.env.APP_URL
   const prevDomain = process.env.APP_DOMAIN
+  const prevEnv = process.env.APP_ENV
 
   afterEach(() => {
     if (prevUrl === undefined)
@@ -38,30 +34,38 @@ describe('origin validation (app/Support/origin.ts)', () => {
     if (prevDomain === undefined)
       delete process.env.APP_DOMAIN
     else process.env.APP_DOMAIN = prevDomain
+    if (prevEnv === undefined)
+      delete process.env.APP_ENV
+    else process.env.APP_ENV = prevEnv
   })
 
-  test('rejects scheme downgrade from https to http', () => {
+  test('rejects scheme downgrade from https to http and allows www sibling', () => {
     process.env.APP_URL = 'https://reportshq.org'
     process.env.APP_DOMAIN = 'reportshq.org'
-    expect(sameOrigin(fakeRequest({ origin: 'https://reportshq.org' }))).toBeTrue()
-    expect(sameOrigin(fakeRequest({ origin: 'https://www.reportshq.org' }))).toBeTrue()
-    expect(sameOrigin(fakeRequest({ origin: 'http://reportshq.org' }))).toBeFalse()
+    process.env.APP_ENV = 'production'
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'https://reportshq.org' })).allowed).toBeTrue()
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'https://www.reportshq.org' })).allowed).toBeTrue()
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'http://reportshq.org' })).allowed).toBeFalse()
+    // Behind a TLS-terminating proxy in production, an untrusted Host header cannot widen origins.
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'http://evil.example', host: 'evil.example' }, 'http://127.0.0.1:3000/api/auth/logout')).allowed).toBeFalse()
   })
 
   test('rejects empty, null, and cross-site fetch metadata headers', () => {
     process.env.APP_URL = 'https://reportshq.org'
-    expect(sameOrigin(fakeRequest({ origin: '' }))).toBeFalse()
-    expect(sameOrigin(fakeRequest({ origin: 'null' }))).toBeFalse()
-    expect(sameOrigin(fakeRequest({ 'sec-fetch-site': 'cross-site' }))).toBeFalse()
-    expect(sameOrigin(fakeRequest({ referer: 'https://evil.example/phish' }))).toBeFalse()
-    expect(sameOrigin(fakeRequest({ referer: 'https://reportshq.org/cli/connect' }))).toBeTrue()
+    process.env.APP_ENV = 'production'
+    expect(evaluateSameOriginRequest(postRequest({ origin: '' })).allowed).toBeFalse()
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'null' })).allowed).toBeFalse()
+    expect(evaluateSameOriginRequest(postRequest({ 'sec-fetch-site': 'cross-site' })).allowed).toBeFalse()
+    expect(evaluateSameOriginRequest(postRequest({ referer: 'https://evil.example/phish' })).allowed).toBeFalse()
+    expect(evaluateSameOriginRequest(postRequest({ referer: 'https://reportshq.org/cli/connect' })).allowed).toBeTrue()
   })
 
   test('does not allow www.localhost on loopback origins', () => {
     process.env.APP_URL = 'http://localhost:3000'
     process.env.APP_DOMAIN = ''
-    expect(sameOrigin(fakeRequest({ origin: 'http://localhost:3000' }))).toBeTrue()
-    expect(sameOrigin(fakeRequest({ origin: 'http://www.localhost:3000' }))).toBeFalse()
+    process.env.APP_ENV = 'local'
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'http://localhost:3000' }, 'http://localhost:3000/api/auth/logout')).allowed).toBeTrue()
+    expect(evaluateSameOriginRequest(postRequest({ origin: 'http://www.localhost:3000' }, 'http://localhost:3000/api/auth/logout')).allowed).toBeFalse()
   })
 })
 

@@ -16,8 +16,8 @@ import { resetConnectLimit } from '../../app/Support/connect-limits'
 const stamp = Date.now()
 const password = 'a-long-enough-passphrase'
 const accounts = {
-  alice: { email: `hq-alice-${stamp}@reportshq.test`, id: 0 },
-  bob: { email: `hq-bob-${stamp}@reportshq.test`, id: 0 },
+  alice: { email: `hq-alice-${stamp}@reportshq.test`, id: 0, cookie: '' },
+  bob: { email: `hq-bob-${stamp}@reportshq.test`, id: 0, cookie: '' },
 }
 
 async function cleanup(): Promise<void> {
@@ -40,6 +40,9 @@ beforeAll(async () => {
   for (const [name, account] of Object.entries(accounts)) {
     const res = await featureTest().post('/api/auth/register', { name: `HQ ${name} tester`, email: account.email, password })
     expect(res.status).toBe(200)
+    const setCookie = res.headers.get('set-cookie') ?? ''
+    account.cookie = setCookie.split(';')[0] ?? ''
+    expect(account.cookie).toContain('auth-token=')
     account.id = Number(((await db.unsafe(`SELECT id FROM users WHERE email = $1`, [account.email])) as Array<{ id: number }>)[0]!.id)
   }
 })
@@ -61,9 +64,13 @@ async function poll(code: string): Promise<{ status: number, body: Record<string
   return { status: res.status, body: await res.json() as Record<string, unknown> }
 }
 
-function approve(code: string, user: { id: number } | null, confirm: unknown, headers: Record<string, string> = {}) {
-  const client = user ? featureTest().actingAs(user) : featureTest()
-  return client.withHeaders(headers).post(`/api/cli/connect/${code}/approve`, { confirm })
+function approve(code: string, user: { id: number, cookie: string } | null, confirm: unknown, headers: Record<string, string> = {}) {
+  const reqHeaders: Record<string, string> = {
+    Origin: 'http://localhost',
+    ...(user ? { Cookie: user.cookie } : {}),
+    ...headers,
+  }
+  return featureTest().withHeaders(reqHeaders).post(`/api/cli/connect/${code}/approve`, { confirm })
 }
 
 describe('POST /api/cli/connect', () => {

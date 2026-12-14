@@ -2,13 +2,6 @@ import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
-import { readBody } from '../../Support/http'
-import {
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_TOO_LONG_MESSAGE,
-  PASSWORD_TOO_SHORT_MESSAGE,
-} from '../../Support/password-rule'
 import { checkResetLimits, clientAddress } from '../../Support/signin-limits'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
@@ -20,10 +13,9 @@ export default new Action({
   apiResponse: false,
 
   async handle(request) {
-    const payload = await readBody(request as any)
-    const email = String(payload.email ?? '').trim().toLowerCase()
-    const token = String(payload.token ?? '').trim()
-    const password = String(payload.password ?? '')
+    const email = String(request.get('email') ?? '').trim().toLowerCase()
+    const token = String(request.get('token') ?? '').trim()
+    const password = String(request.get('password') ?? '')
 
     if (!email || !token)
       return response.json({ message: 'That reset link is not valid.' }, { status: 422, headers: NO_STORE_HEADERS })
@@ -35,12 +27,6 @@ export default new Action({
         { status: 429, headers: { ...NO_STORE_HEADERS, 'Retry-After': String(limit.retryAfter) } },
       )
     }
-
-    if (password.trim().length === 0 || password.length < PASSWORD_MIN_LENGTH)
-      return response.json({ message: PASSWORD_TOO_SHORT_MESSAGE }, { status: 422, headers: NO_STORE_HEADERS })
-
-    if (password.length > PASSWORD_MAX_LENGTH)
-      return response.json({ message: PASSWORD_TOO_LONG_MESSAGE }, { status: 422, headers: NO_STORE_HEADERS })
 
     try {
       const result = await passwordResets(email).resetPassword(token, password)

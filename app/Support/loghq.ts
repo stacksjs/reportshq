@@ -1,39 +1,56 @@
-import type { LogHQClient } from '@loghq/stacks'
-import { install, verifyAttached } from '@loghq/stacks'
+import type { LogTransport } from '@stacksjs/types'
+import { loghqTransport, verifyAttached } from '@loghq/stacks'
 import { env } from '@stacksjs/env'
-import * as logging from '@stacksjs/logging'
+import { log } from '@stacksjs/logging'
 
-const { log } = logging
+const LOCAL_ONLY_COMMANDS = [
+  'test',
+  'typecheck',
+  'lint',
+  'format',
+  'version',
+  '--version',
+  '-v',
+  'help',
+  '--help',
+  '-h',
+]
+
+function shouldSkipShipping(): boolean {
+  const nodeEnv = String(process.env.NODE_ENV ?? '').trim().toLowerCase()
+  if (nodeEnv === 'test' || nodeEnv === 'testing')
+    return true
+  // No argv[1] means a REPL or `bun -e`, which has no boot to ship.
+  if (!process.argv[1])
+    return true
+  const firstArg = process.argv[2]
+  if (firstArg && LOCAL_ONLY_COMMANDS.some(cmd => firstArg === cmd || firstArg.startsWith(`${cmd}:`)))
+    return true
+  return false
+}
 
 /**
- * Stream this app's logs to loghq.
+ * Declarative LogHQ transports for `config/logging.ts`.
  *
- * Wired through the `resources/plugins/loghq.ts` preload in `bunfig.toml` so
- * the wrap is in place before the framework logs its own boot lines.
- *
- * Two consequences of the tee worth knowing:
- *
- *   - It owns `log.*`. A second `install()` in the same process is detected and
- *     warned about rather than layered, so the rule is one call per process.
- *   - Passing `logger` explicitly makes attachment synchronous instead of
- *     missing the first tick while dynamically importing the logger.
- *
- * Trace correlation works out of the box: the router stamps an incoming
- * `x-request-id` (or a fresh uuid) into AsyncLocalStorage and `@stacksjs/logging`
- * attaches it to every record as `trace_id`.
+ * Stacks 0.75.838+ buffers pre-config boot log records and replays them to
+ * declared transports after scrubbing, so no preload wrapper is needed.
  *
  * With no `LOGHQ_KEY` the client disables itself on construction and drops
- * everything, so this is safe and silent in local dev and CI.
+ * everything, so this is safe and silent in local dev and CI. Test and local
+ * CLI commands (lint/typecheck/REPL) skip registering the transport entirely.
  */
-export function installLoghq(): LogHQClient {
-  return install({
-    key: text(env.LOGHQ_KEY),
-    host: text(env.LOGHQ_HOST),
-    environment: env.APP_ENV,
-    channel: 'reportshq',
-    captureStruct: false,
-    logger: logging,
-  })
+export function createLoghqTransports(): LogTransport[] {
+  if (shouldSkipShipping())
+    return []
+  return [
+    loghqTransport({
+      key: text(env.LOGHQ_KEY),
+      host: text(env.LOGHQ_HOST),
+      environment: env.APP_ENV,
+      channel: 'reportshq',
+      captureStruct: false,
+    }) as unknown as LogTransport,
+  ]
 }
 
 /**

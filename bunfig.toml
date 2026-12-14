@@ -2,19 +2,16 @@
 #
 # Order matters:
 #   1. env plugin auto-loads `.env` and decrypts dotenvx-style encrypted
-#      values (stacksjs/stacks#1053) so the rest of the boot chain — config
-#      loader, preloader, user routes — reads plaintext from process.env.
+#      values (stacksjs/stacks#1053) so the rest of the boot chain (config
+#      loader, preloader, user routes) reads plaintext from process.env.
 #   2. main preloader wires auto-imports + framework plugins; safe to run
 #      after the env layer because it can now read decrypted secrets too.
-#   3. loghq attaches to the `log` singleton by wrapping it, so it has to be in
-#      place before anything logs — and after the env layer, since it reads
-#      LOGHQ_KEY. It is a separate entry rather than a line in the preloader
-#      above because that preloader is the vendored framework one and is not
-#      ours to edit.
+#
+# Log shipping to loghq is declared in `config/logging.ts` (`transports`), and
+# `@stacksjs/logging` buffers and replays pre-config boot logs automatically.
 preload = [
   "@stacksjs/env/plugin.js",
   "./storage/framework/defaults/resources/plugins/preloader.ts",
-  "./resources/plugins/loghq.ts",
 ]
 
 [test]

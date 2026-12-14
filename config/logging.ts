@@ -1,5 +1,6 @@
 import type { LoggingConfig } from '@stacksjs/types'
 import { storagePath } from '@stacksjs/path'
+import { createLoghqTransports } from '../app/Support/loghq'
 
 /**
  * **Logging Configuration**
@@ -29,7 +30,9 @@ export default {
    */
   deploymentsPath: storagePath('logs/deployments.log'),
 
-  // Log shipping to loghq is attached early via `resources/plugins/loghq.ts`
-  // (preloaded in `bunfig.toml`) -> `app/Support/loghq.ts` so boot-time logs
-  // are captured before application config settles.
+  /**
+   * Declarative log transports. Stacks 0.75.838+ buffers pre-config boot
+   * records and replays them here after scrubbing.
+   */
+  transports: createLoghqTransports(),
 } satisfies LoggingConfig
