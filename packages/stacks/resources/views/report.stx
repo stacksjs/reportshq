@@ -44,10 +44,13 @@ const baseCsv = safeUrl(
   downloadUrl,
   report.slug ? `/reports/${encodeURIComponent(report.slug)}/download/csv` : './download/csv',
 )
+const baseXlsx = baseCsv.replace(/\/download\/csv(\?|$)/, '/download/xlsx$1')
 const qs = new URLSearchParams()
 if (from) qs.set('from', from)
 if (to) qs.set('to', to)
-const csvHref = qs.toString() ? `${baseCsv}${baseCsv.includes('?') ? '&' : '?'}${qs.toString()}` : baseCsv
+const suffix = qs.toString()
+const csvHref = suffix ? `${baseCsv}${baseCsv.includes('?') ? '&' : '?'}${suffix}` : baseCsv
+const xlsxHref = suffix ? `${baseXlsx}${baseXlsx.includes('?') ? '&' : '?'}${suffix}` : baseXlsx
 const zoneLabel = report.timezone || 'UTC'
 </script>
 
@@ -61,10 +64,28 @@ const zoneLabel = report.timezone || 'UTC'
       @if (report.description)
         <p class="rhq-lede">{{ report.description }}</p>
       @endif
-      <p class="rhq-meta">
-        Numbers are for {{ zoneLabel }}.
-        <a href="{{ csvHref }}" data-no-router>Download CSV</a>
-      </p>
+      <div class="rhq-toolbar">
+        <form method="get" class="rhq-range-form">
+          <label>
+            <span>From</span>
+            <input type="date" name="from" value="{{ from ?? '' }}" />
+          </label>
+          <label>
+            <span>To</span>
+            <input type="date" name="to" value="{{ to ?? '' }}" />
+          </label>
+          <button type="submit" class="rhq-publish">Apply</button>
+          @if (from || to)
+            <a href="?" class="rhq-panel-close" data-no-router>Clear</a>
+          @endif
+        </form>
+
+        <p class="rhq-meta">
+          Numbers are for {{ zoneLabel }}.
+          <a href="{{ csvHref }}" data-no-router>Download CSV</a>
+          <a href="{{ xlsxHref }}" data-no-router>Download XLSX</a>
+        </p>
+      </div>
     </header>
 
     @if (tiles.length)

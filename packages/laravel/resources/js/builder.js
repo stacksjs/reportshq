@@ -140,7 +140,13 @@
 
   function readErrorMessage(response, fallback) {
     return response.json()
-      .then((payload) => (payload && typeof payload.message === 'string' && payload.message.trim() ? payload.message : fallback))
+      .then((payload) => {
+        if (payload && typeof payload.message === 'string' && payload.message.trim())
+          return payload.message
+        if (payload && typeof payload.error === 'string' && payload.error.trim())
+          return payload.error
+        return fallback
+      })
       .catch(() => fallback)
   }
 
@@ -214,7 +220,7 @@
   if (!grid) return
 
   const COLUMNS = 12
-  const MAX_H = 100
+  const MAX_H = 12
   const ROW = 56
   const GAP = 12
 
@@ -244,8 +250,9 @@
     tile.style.setProperty('--y', String(y + 1))
     tile.style.setProperty('--w', String(w))
     tile.style.setProperty('--h', String(h))
-    tile.setAttribute('aria-label', (tile.getAttribute('aria-label') || '')
-      .replace(/column \d+, row \d+/, 'column ' + x + ', row ' + y))
+    const baseLabel = (tile.getAttribute('aria-label') || tile.dataset.title || tile.dataset.kind || 'Block')
+      .replace(/,\s*column \d+,\s*row \d+(?:,\s*\d+\s*by\s*\d+)?$/, '')
+    tile.setAttribute('aria-label', baseLabel + ', column ' + x + ', row ' + y + ', ' + w + ' by ' + h)
   }
 
   function layout() {
@@ -585,8 +592,16 @@
       const rels = choices.modelRelations[modelKey]
       if (Array.isArray(rels)) {
         rels.forEach((rel) => {
-          const targets = choices.tableToModels[rel.table] || []
-          targets.forEach(t => allowedModels.add(t))
+          if (Array.isArray(rel.models)) {
+            rel.models.forEach(t => allowedModels.add(t))
+          }
+          if (rel.target) {
+            allowedModels.add(String(rel.target))
+          }
+          if (rel.table) {
+            const targets = choices.tableToModels[rel.table] || []
+            targets.forEach(t => allowedModels.add(t))
+          }
         })
       }
       const filterByModel = Boolean(modelKey && choices.models.length > 1 && Array.isArray(rels))
@@ -624,12 +639,38 @@
     option(grain, value, value.charAt(0).toUpperCase() + value.slice(1))
   })
 
+  // Optional extended block controls (unit, currency, compare, grain field wrapper, explicit save).
+  // stx-strict-ignore-next-line document.getElementById
+  const grainField = document.getElementById('rhq-grain-field')
+  // stx-strict-ignore-next-line document.getElementById
+  const unitSelect = document.getElementById('rhq-unit')
+  // stx-strict-ignore-next-line document.getElementById
+  const currencyInput = document.getElementById('rhq-currency')
+  // stx-strict-ignore-next-line document.getElementById
+  const compareInput = document.getElementById('rhq-compare')
+  // stx-strict-ignore-next-line document.getElementById
+  const saveBtn = document.getElementById('rhq-save')
+
+  function syncGrainField() {
+    if (!grainField) return
+    grainField.hidden = !(time && time.value)
+  }
+
+  function rememberSelection(id) {
+    try {
+      if (id) sessionStorage.setItem('rhq:selectedBlock', String(id))
+      else sessionStorage.removeItem('rhq:selectedBlock')
+    }
+    catch {}
+  }
+
   function openPanel(tile) {
     if (!panel) return
 
     panel.hidden = false
     editingBlockId = tile.dataset.id
     panelDirty = false
+    rememberSelection(editingBlockId)
 
     const isNote = tile.dataset.kind === 'note'
     // stx-strict-ignore-next-line document.getElementById
@@ -667,6 +708,10 @@
 
     populateDimensionsAndTime(activeModel, dimVal, timeVal)
     if (grain) grain.value = stored.grain || 'day'
+    syncGrainField()
+    if (unitSelect) unitSelect.value = tile.dataset.unit || 'number'
+    if (currencyInput) currencyInput.value = tile.dataset.currency || 'USD'
+    if (compareInput) compareInput.checked = Boolean(stored.compare)
   }
 
   function split(value) {
@@ -684,31 +729,50 @@
     const measured = measure ? split(measure.value) : null
     const modelChanged = Boolean(measured && stored.model && measured.model !== stored.model)
 
-    // Preserve existing filters, date range, limit, and compare flags unless the model changed.
-    let nextQuery = null
-    if (!isNote) {
+    const payload = {
+      title: title ? title.value : undefined,
+    }
+
+    if (isNote) {
+      if (body) payload.body = body.value
+    }
+    else {
+      // Preserve existing filters, date range, limit, and relation unless the model changed.
       const baseQuery = Object.assign({}, stored)
       if (modelChanged) {
         delete baseQuery.filters
       }
-      nextQuery = Object.assign(baseQuery, {
+      const nextDim = dimension ? split(dimension.value) : null
+      if (
+        nextDim
+        && stored.dimension
+        && stored.dimension.relation
+        && (stored.dimension.model || stored.model) === nextDim.model
+        && stored.dimension.key === nextDim.key
+      ) {
+        nextDim.relation = stored.dimension.relation
+      }
+      const nextQuery = Object.assign(baseQuery, {
         model: measured ? measured.model : (stored.model || null),
         measure: measured ? measured.key : (stored.measure || null),
-        dimension: dimension ? split(dimension.value) : null,
+        dimension: nextDim,
         time: time ? split(time.value) : null,
         grain: time && time.value && grain ? grain.value : null,
       })
-    }
-
-    const payload = {
-      title: title ? title.value : undefined,
-      query: nextQuery,
-    }
-    if (isNote && body) {
-      payload.body = body.value
+      if (compareInput) {
+        nextQuery.compare = Boolean(compareInput.checked)
+      }
+      payload.query = nextQuery
+      if (unitSelect && (unitSelect.value === 'number' || unitSelect.value === 'currency')) {
+        payload.unit = unitSelect.value
+      }
+      if (currencyInput && /^[A-Za-z]{3}$/.test(currencyInput.value.trim())) {
+        payload.currency = currencyInput.value.trim().toUpperCase()
+      }
     }
 
     say('Saving')
+    rememberSelection(targetTile.dataset.id)
 
     post('/blocks/' + targetTile.dataset.id, payload).then((response) => {
       // stx-strict-ignore-next-line window.location
@@ -731,20 +795,69 @@
       const keepDim = currentDim && currentDim.model === nextModel ? dimension.value : ''
       const keepTime = currentTime && currentTime.model === nextModel ? time.value : ''
       populateDimensionsAndTime(nextModel, keepDim, keepTime)
+      syncGrainField()
       saveBlock()
     })
   }
 
-  ;[title, body].forEach((field) => {
+  ;[title, body, currencyInput].forEach((field) => {
     if (!field) return
     field.addEventListener('input', () => { panelDirty = true })
+    // Save text inputs only when focus leaves the panel (or Enter on single-line input)
+    // so tabbing/clicking from Title to Measure does not reload mid-interaction.
+    field.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && field.tagName !== 'TEXTAREA') {
+        event.preventDefault()
+        saveBlock()
+      }
+    })
+    field.addEventListener('blur', (event) => {
+      if (!panelDirty) return
+      const nextFocus = event.relatedTarget
+      if (panel && nextFocus && panel.contains(nextFocus)) return
+      saveBlock()
+    })
+  })
+
+  if (time) {
+    time.addEventListener('change', () => {
+      syncGrainField()
+      saveBlock()
+    })
+  }
+
+  ;[dimension, grain, unitSelect, compareInput].forEach((field) => {
+    if (!field) return
     field.addEventListener('change', saveBlock)
   })
 
-  ;[dimension, time, grain].forEach((field) => {
-    if (!field) return
-    field.addEventListener('change', saveBlock)
+  if (saveBtn) {
+    saveBtn.addEventListener('click', saveBlock)
+  }
+
+  // Warn before unloading when edits or layout saves are still in flight.
+  window.addEventListener('beforeunload', (event) => {
+    if (panelDirty || pending !== null) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
   })
+
+  // Restore previously selected block after a save reload so the panel stays open.
+  try {
+    const savedId = sessionStorage.getItem('rhq:selectedBlock')
+    if (savedId) {
+      const match = tiles().find(t => t.dataset.id === savedId)
+      if (match) {
+        select(match)
+        openPanel(match)
+      }
+      else {
+        rememberSelection(null)
+      }
+    }
+  }
+  catch {}
 
   function confirmRemove(id) {
     // stx-strict-ignore-next-line window.confirm

@@ -110,8 +110,13 @@
                     <span>Bucket</span>
                     <select id="rhq-grain"></select>
                 </label>
+
+                <label class="rhq-field">
+                    <span><input type="checkbox" id="rhq-compare" style="width: auto; margin-right: 0.4rem;">Compare previous period</span>
+                </label>
             </div>
 
+            <button type="button" class="rhq-button rhq-button-primary" id="rhq-save">Save block</button>
             <button type="button" class="rhq-button rhq-button-danger" id="rhq-remove">Remove this block</button>
         </aside>
     </div>

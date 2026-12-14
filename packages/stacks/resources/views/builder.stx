@@ -114,7 +114,7 @@ const palette = [
       </div>
 
       <div class="rhq-builder-actions">
-        <span id="rhq-drafted" class="rhq-pill" :hidden="!statusLabel">{{ statusLabel }}</span>
+        <span id="rhq-drafted" class="rhq-pill" @if (!statusLabel) hidden @endif>{{ statusLabel }}</span>
         <button id="rhq-publish" type="button" class="rhq-publish">Publish</button>
       </div>
     </header>
@@ -142,6 +142,8 @@ const palette = [
               data-kind="{{ tile.kind }}"
               data-title="{{ tile.title ?? '' }}"
               data-body="{{ tile.body ?? '' }}"
+              data-unit="{{ tile.unit ?? 'number' }}"
+              data-currency="{{ tile.currency ?? 'USD' }}"
               data-query="{{ JSON.stringify(tile.query ?? {}) }}"
               data-x="{{ tile.x }}"
               data-y="{{ tile.y }}"
@@ -203,11 +205,26 @@ const palette = [
             <span>Time column</span>
             <select id="rhq-time"></select>
           </label>
-          <label class="rhq-field">
+          <label id="rhq-grain-field" class="rhq-field">
             <span>Grain</span>
             <select id="rhq-grain"></select>
           </label>
+          <label class="rhq-field">
+            <span>Format</span>
+            <select id="rhq-unit">
+              <option value="number">Number</option>
+              <option value="currency">Currency</option>
+            </select>
+          </label>
+          <label class="rhq-field">
+            <span>Currency (ISO)</span>
+            <input id="rhq-currency" type="text" maxlength="3" placeholder="USD" />
+          </label>
+          <label class="rhq-field">
+            <span><input id="rhq-compare" type="checkbox" style="width: auto; margin-right: 0.4rem;" />Compare previous period</span>
+          </label>
         </div>
+        <button id="rhq-save" type="button" class="rhq-publish">Save block</button>
         <button id="rhq-remove" type="button" class="rhq-button-danger">Remove block</button>
       </aside>
     </div>
