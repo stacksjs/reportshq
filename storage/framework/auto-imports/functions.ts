@@ -5,8 +5,8 @@
 // Skipped "HoneypotTrap" from "../defaults/functions/honeypot.ts"; first registered in "../../../resources/functions/honeypot.ts".
 export { answerMessage } from '../../../resources/functions/auth-answer'
 export type { AuthAnswer } from '../../../resources/functions/auth-answer'
-export { seriesColor, compact, money, delta, plotArea, niceCeiling, ticks, timeLabels, shortDate, longDate, linePath, areaPath, bars, donut, needsLegend, SERIES_SLOTS, DEFAULT_BOX } from '../../../resources/functions/charts'
-export type { Point, Series, EngineResult, Box, PlotArea, BarRect, DonutSlice } from '../../../resources/functions/charts'
+export { seriesColor, compact, money, compactMoney, formatValue, formatAxisValue, delta, alignSeriesByTime, niceCeiling, plotArea, ticks, timeLabels, shortDate, longDate, linePath, areaPath, bars, groupedBars, donut, needsLegend, SERIES_SLOTS, DEFAULT_BOX } from '../../../resources/functions/charts'
+export type { Point, Series, EngineResult, Box, PlotArea, BarRect, GroupedBarRect, DonutSlice } from '../../../resources/functions/charts'
 export { createHoneypot } from '../../../resources/functions/honeypot'
 export type { HoneypotFields, HoneypotTrap } from '../../../resources/functions/honeypot'
 export { fetchWebAnalytics, fetchSalesAnalytics, fetchCampaignAnalytics, fetchEventAnalytics, recordAnalyticsEvent, useAnalytics } from '@stacksjs/defaults/functions/analytics.ts'

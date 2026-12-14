@@ -14,9 +14,13 @@ declare global {
   const seriesColor: typeof autoImports.seriesColor
   const compact: typeof autoImports.compact
   const money: typeof autoImports.money
+  const compactMoney: typeof autoImports.compactMoney
+  const formatValue: typeof autoImports.formatValue
+  const formatAxisValue: typeof autoImports.formatAxisValue
   const delta: typeof autoImports.delta
-  const plotArea: typeof autoImports.plotArea
+  const alignSeriesByTime: typeof autoImports.alignSeriesByTime
   const niceCeiling: typeof autoImports.niceCeiling
+  const plotArea: typeof autoImports.plotArea
   const ticks: typeof autoImports.ticks
   const timeLabels: typeof autoImports.timeLabels
   const shortDate: typeof autoImports.shortDate
@@ -24,6 +28,7 @@ declare global {
   const linePath: typeof autoImports.linePath
   const areaPath: typeof autoImports.areaPath
   const bars: typeof autoImports.bars
+  const groupedBars: typeof autoImports.groupedBars
   const donut: typeof autoImports.donut
   const needsLegend: typeof autoImports.needsLegend
   const SERIES_SLOTS: typeof autoImports.SERIES_SLOTS
