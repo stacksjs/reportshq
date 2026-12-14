@@ -32,6 +32,7 @@
   }
 
   & svg { width: 100%; height: auto; max-height: 100%; display: block; }
+  & .chart-crosshair { stroke: var(--rhq-line); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
 
   /* Layout */
   & .flex { display: flex; }
@@ -132,14 +133,97 @@
   }
 }
 
+stacks-donut-chart svg { width: auto; max-width: 100%; height: auto; max-height: 100%; }
+
+/* Dark-mode fallbacks for standalone consumers that do not define --text/--panel tokens. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+      stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+    --rhq-ink: var(--text, #f2f4f8);
+    --rhq-muted: var(--text-2, #b0b8c7);
+    --rhq-subtle: var(--text-3, #7d8798);
+    --rhq-line: var(--border, rgba(148, 163, 184, 0.16));
+    --rhq-grid: var(--grid, rgba(148, 163, 184, 0.10));
+    --rhq-panel: var(--panel, #12151d);
+    --rhq-accent: var(--accent, #8fa2ff);
+  }
+}
+
+:is([data-theme="dark"], .dark) :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+  --rhq-ink: var(--text, #f2f4f8);
+  --rhq-muted: var(--text-2, #b0b8c7);
+  --rhq-subtle: var(--text-3, #7d8798);
+  --rhq-line: var(--border, rgba(148, 163, 184, 0.16));
+  --rhq-grid: var(--grid, rgba(148, 163, 184, 0.10));
+  --rhq-panel: var(--panel, #12151d);
+  --rhq-accent: var(--accent, #8fa2ff);
+}
+
 stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
 stacks-heatmap-chart .heat-cell:focus-visible { outline-color: var(--rhq-accent); }
 stacks-bar-chart .chart-bar:focus-visible,
 stacks-donut-chart .chart-slice:focus-visible { opacity: 0.82; outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
+stacks-line-chart .chart-hit:focus-visible { outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
+
+#rhq-chart-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--panel, #ffffff);
+  color: var(--text, #14161c);
+  border: 1px solid var(--border, rgba(20, 22, 28, 0.14));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  max-width: 18rem;
+}
+#rhq-chart-tooltip[hidden] { display: none; }
+#rhq-chart-tooltip .rhq-tip-series { font-weight: 600; margin-bottom: 0.1rem; }
+#rhq-chart-tooltip .rhq-tip-row { display: flex; gap: 0.65rem; align-items: baseline; justify-content: space-between; }
+#rhq-chart-tooltip .rhq-tip-label { color: var(--text-3, #6b7180); }
+#rhq-chart-tooltip .rhq-tip-value { font-weight: 600; }
+
+/* Preserve data-encoding fills and legible axes in Windows High Contrast Mode. */
+@media (forced-colors: active) {
+  stacks-heatmap-chart .heat-cell,
+  stacks-funnel-chart .rounded-sm,
+  :is(stacks-bar-chart, stacks-line-chart, stacks-donut-chart) ul span.rounded-sm {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+  :is(stacks-bar-chart, stacks-line-chart, stacks-donut-chart) .chart-tick,
+  stacks-donut-chart .donut-total,
+  stacks-donut-chart .donut-caption {
+    fill: CanvasText;
+  }
+}
 
 @media print {
-  .rhq-palette, .rhq-panel, .rhq-actions, .rhq-downloads, .rhq-resize, .rhq-remove {
+  .rhq-palette, .rhq-panel, .rhq-actions, .rhq-downloads, .rhq-resize, .rhq-remove,
+  .rhq-builder-actions, .rhq-builder-sub, .rhq-range-form, #rhq-chart-tooltip {
     display: none !important;
   }
-  .rhq-cell { break-inside: avoid; page-break-inside: avoid; }
+  :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+      stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+    --rhq-ink: var(--print-text, #14161c);
+    --rhq-muted: var(--print-text-2, #4a4f5c);
+    --rhq-subtle: var(--print-text-3, #555b68);
+    --rhq-line: var(--print-border, rgba(20, 22, 28, 0.18));
+    --rhq-grid: var(--print-grid, rgba(20, 22, 28, 0.12));
+    --rhq-panel: var(--print-panel, #ffffff);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .rhq-cell {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    overflow: visible !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #14161c !important;
+  }
 }

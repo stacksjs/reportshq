@@ -26,6 +26,8 @@ node_modules
 test-results
 tests/unit/coverage
 dist*
+!packages/laravel/resources/dist/
+!packages/laravel/resources/dist/**
 
 # IDE files
 .fleet

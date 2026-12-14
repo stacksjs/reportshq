@@ -1,6 +1,6 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { DEFAULT_BOX, formatValue, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
+import { DEFAULT_BOX, alignSeriesByTime, formatAxisValue, formatValue, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
 
 /**
  * Counts per bucket.
@@ -24,12 +24,15 @@ const { result, title, height, unit, currency } = withDefaults(
 )
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
-const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
+const safeResult = alignSeriesByTime({ series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain })
 const effectiveHeight = Number(height) > 0 ? Number(height) : 260
-const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
+const effectiveUnit = unit === 'currency' ? 'currency' : 'number'
+const effectiveCurrency = currency || 'USD'
+const fmt = (v: number) => formatValue(v, effectiveUnit, effectiveCurrency)
+const fmtAxis = (v: number) => formatAxisValue(v, effectiveUnit, effectiveCurrency)
 const box = { ...DEFAULT_BOX, height: effectiveHeight }
 const plot = plotArea(safeResult, box)
-const gridlines = ticks(safeResult, plot, 4, fmt)
+const gridlines = ticks(safeResult, plot, 4, fmtAxis)
 const showZeroLine = plot.yMin < 0 && plot.yMax > 0
 const zeroY = plot.y(0)
 const grouped = groupedBars(safeResult, plot)
@@ -103,6 +106,9 @@ const emptyMessage = 'No data in this range'
             tabindex="{{ rect.tabIndex }}"
             role="img"
             aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
+            data-series="{{ rect.seriesKey }}"
+            data-label="{{ rect.when }}"
+            data-value="{{ rect.display }}"
             class="chart-bar"
           >
             <title>{{ rect.seriesKey }} ({{ rect.when }}): {{ rect.display }}</title>

@@ -1,0 +1,373 @@
+@scope (stacks-bar-chart){.chart-bar{transition:opacity 0.12s ease}.chart-bar:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-bar{transition:none}}}@scope (stacks-donut-chart){.donut-total{font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:20px;font-weight:600;fill:var(--text,#14161c)}.donut-caption{font-size:11px;fill:var(--text-3,#6b7180)}.chart-slice{transition:opacity 0.12s ease}.chart-slice:hover{opacity:0.82}@media (prefers-reduced-motion:reduce){.chart-slice{transition:none}}}@scope (stacks-heatmap-chart){.heat-cell{transition:outline-color 0.12s ease;outline:2px solid transparent}.heat-cell:hover,.heat-cell:focus-visible{outline-color:var(--accent,#3a4fd0)}@media (prefers-reduced-motion:reduce){.heat-cell{transition:none}}}@scope (stacks-line-chart){.chart-dot{opacity:0;transition:opacity 0.12s ease;pointer-events:none}.chart-dot-visible,.chart-hit:hover + .chart-dot,.chart-hit:focus + .chart-dot,.chart-hit:focus-visible + .chart-dot{opacity:1}@media (prefers-reduced-motion:reduce){.chart-dot{transition:none}}}
+
+/*
+ * The chart components' own styles.
+ *
+ * Scoped to the custom elements so nothing leaks into a host page's layout.
+ * Colours read host design tokens through `var(--..., fallback)` so themed
+ * pages override them seamlessly and standalone consumers without Crosswind
+ * still render crisp, readable charts.
+ */
+
+:is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+  --rhq-ink: var(--text, #14161c);
+  --rhq-muted: var(--text-2, #4a4f5c);
+  --rhq-subtle: var(--text-3, #6b7180);
+  --rhq-line: var(--border, rgba(20, 22, 28, .12));
+  --rhq-grid: var(--grid, rgba(20, 22, 28, .08));
+  --rhq-panel: var(--panel, #ffffff);
+  --rhq-accent: var(--accent, #3a4fd0);
+  --rhq-mono: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+
+  display: block;
+  height: 100%;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
+
+  & > figure, & > div {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+  }
+
+  & svg { width: 100%; height: auto; max-height: 100%; display: block; }
+  & .chart-crosshair { stroke: var(--rhq-line); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+
+  /* Layout */
+  & .flex { display: flex; }
+  & .flex-col { flex-direction: column; }
+  & .flex-1 { flex: 1 1 0%; min-width: 0; min-height: 0; }
+  & .flex-wrap { flex-wrap: wrap; }
+  & .items-center { align-items: center; }
+  & .items-baseline { align-items: baseline; }
+  & .justify-center { justify-content: center; }
+  & .justify-between { justify-content: space-between; }
+  & .justify-end { justify-content: flex-end; }
+  & .shrink-0 { flex-shrink: 0; }
+  & .min-h-0 { min-height: 0; }
+  & .w-full { width: 100%; }
+  & .h-full { height: 100%; }
+  & .max-h-full { max-height: 100%; }
+  & .max-w-\[65ch\] { max-width: 65ch; }
+  & .overflow-hidden { overflow: hidden; }
+  & .overflow-auto { overflow: auto; }
+  & .overflow-x-auto { overflow-x: auto; }
+  & .sticky { position: sticky; }
+  & .top-0 { top: 0; }
+  & .min-w-3 { min-width: .75rem; }
+  & .whitespace-pre-line { white-space: pre-line; }
+  & .list-none { list-style: none; margin: 0; padding: 0; }
+
+  /* Spacing & sizing */
+  & .gap-0\.5 { gap: .125rem; }
+  & .gap-1 { gap: .25rem; }
+  & .gap-1\.5 { gap: .375rem; }
+  & .gap-2 { gap: .5rem; }
+  & .gap-3 { gap: .75rem; }
+  & .gap-x-4 { column-gap: 1rem; }
+  & .gap-y-1 { row-gap: .25rem; }
+  & .pr-3 { padding-right: .75rem; }
+  & .pl-3 { padding-left: .75rem; }
+  & .px-3 { padding-left: .75rem; padding-right: .75rem; }
+  & .py-1 { padding-top: .25rem; padding-bottom: .25rem; }
+  & .py-2 { padding-top: .5rem; padding-bottom: .5rem; }
+  & .pt-3 { padding-top: .75rem; }
+  & .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+  & .mt-1 { margin-top: .25rem; }
+  & .mt-2 { margin-top: .5rem; }
+  & .mt-3 { margin-top: .75rem; }
+  & .mb-1 { margin-bottom: .25rem; }
+  & .mb-3 { margin-bottom: .75rem; }
+  & .m-0 { margin: 0; }
+  & .h-2\.5 { height: .625rem; }
+  & .h-4 { height: 1rem; }
+  & .h-5 { height: 1.25rem; }
+  & .h-6 { height: 1.5rem; }
+  & .w-2\.5 { width: .625rem; }
+  & .w-4 { width: 1rem; }
+  & .w-5 { width: 1.25rem; }
+  & .w-6 { width: 1.5rem; }
+  & .w-24 { width: 6rem; }
+
+  /* Typography */
+  & .text-2xl, & .rhq-big-value { font-size: 1.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
+  & .text-sm { font-size: .875rem; line-height: 1.45; }
+  & .text-xs { font-size: .75rem; line-height: 1.4; }
+  & .font-semibold { font-weight: 600; }
+  & .font-medium { font-weight: 500; }
+  & .tracking-tight { letter-spacing: -.015em; }
+  & .leading-relaxed { line-height: 1.65; }
+  & .text-ink { color: var(--rhq-ink); }
+  & .text-muted { color: var(--rhq-muted); }
+  & .text-subtle { color: var(--rhq-subtle); }
+  & .text-pos { color: var(--pos, #15803d); }
+  & .text-neg { color: var(--neg, #be123c); }
+  & .text-right { text-align: right; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Borders, surfaces & tables */
+  & table { width: 100%; border-collapse: collapse; }
+  & .border-collapse { border-collapse: collapse; }
+  & .border { border: 1px solid var(--rhq-line); }
+  & .border-b { border-bottom: 1px solid var(--rhq-line); }
+  & .border-t { border-top: 1px solid var(--rhq-line); }
+  & .border-line { border-color: var(--rhq-line); }
+  & .last\:border-0:last-child { border: 0; }
+  & .rounded-sm { border-radius: .25rem; }
+  & .rounded-full { border-radius: 9999px; }
+  & .bg-canvas { background: var(--bg, #f6f5f3); }
+  & .bg-panel { background: var(--rhq-panel); }
+
+  /* Axis ticks, zero baseline & inline SVG icons */
+  & .chart-tick { fill: var(--rhq-subtle); font-size: 11px; font-family: inherit; }
+  & .chart-zero-line { stroke: var(--rhq-line); stroke-width: 1.25; }
+  & svg.rhq-icon, & .rhq-icon { width: 1rem; height: 1rem; flex-shrink: 0; display: inline-block; }
+  & svg.rhq-icon-lg, & .rhq-icon-lg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; display: inline-block; }
+  & .icon, & [class*='i-hugeicons-'] { display: inline-block; }
+
+  @media (min-width: 640px) {
+    & .sm\:text-3xl, & .rhq-big-value { font-size: 1.875rem; line-height: 1.1; }
+  }
+}
+
+stacks-donut-chart svg { width: auto; max-width: 100%; height: auto; max-height: 100%; }
+
+/* Dark-mode fallbacks for standalone consumers that do not define --text/--panel tokens. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+      stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+    --rhq-ink: var(--text, #f2f4f8);
+    --rhq-muted: var(--text-2, #b0b8c7);
+    --rhq-subtle: var(--text-3, #7d8798);
+    --rhq-line: var(--border, rgba(148, 163, 184, 0.16));
+    --rhq-grid: var(--grid, rgba(148, 163, 184, 0.10));
+    --rhq-panel: var(--panel, #12151d);
+    --rhq-accent: var(--accent, #8fa2ff);
+  }
+}
+
+:is([data-theme="dark"], .dark) :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+    stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+  --rhq-ink: var(--text, #f2f4f8);
+  --rhq-muted: var(--text-2, #b0b8c7);
+  --rhq-subtle: var(--text-3, #7d8798);
+  --rhq-line: var(--border, rgba(148, 163, 184, 0.16));
+  --rhq-grid: var(--grid, rgba(148, 163, 184, 0.10));
+  --rhq-panel: var(--panel, #12151d);
+  --rhq-accent: var(--accent, #8fa2ff);
+}
+
+stacks-heatmap-chart .heat-cell { min-height: 1.25rem; }
+stacks-heatmap-chart .heat-cell:focus-visible { outline-color: var(--rhq-accent); }
+stacks-bar-chart .chart-bar:focus-visible,
+stacks-donut-chart .chart-slice:focus-visible { opacity: 0.82; outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
+stacks-line-chart .chart-hit:focus-visible { outline: 2px solid var(--rhq-accent); outline-offset: 2px; }
+
+#rhq-chart-tooltip {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--panel, #ffffff);
+  color: var(--text, #14161c);
+  border: 1px solid var(--border, rgba(20, 22, 28, 0.14));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  max-width: 18rem;
+}
+#rhq-chart-tooltip[hidden] { display: none; }
+#rhq-chart-tooltip .rhq-tip-series { font-weight: 600; margin-bottom: 0.1rem; }
+#rhq-chart-tooltip .rhq-tip-row { display: flex; gap: 0.65rem; align-items: baseline; justify-content: space-between; }
+#rhq-chart-tooltip .rhq-tip-label { color: var(--text-3, #6b7180); }
+#rhq-chart-tooltip .rhq-tip-value { font-weight: 600; }
+
+/* Preserve data-encoding fills and legible axes in Windows High Contrast Mode. */
+@media (forced-colors: active) {
+  stacks-heatmap-chart .heat-cell,
+  stacks-funnel-chart .rounded-sm,
+  :is(stacks-bar-chart, stacks-line-chart, stacks-donut-chart) ul span.rounded-sm {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+  :is(stacks-bar-chart, stacks-line-chart, stacks-donut-chart) .chart-tick,
+  stacks-donut-chart .donut-total,
+  stacks-donut-chart .donut-caption {
+    fill: CanvasText;
+  }
+}
+
+@media print {
+  .rhq-palette, .rhq-panel, .rhq-actions, .rhq-downloads, .rhq-resize, .rhq-remove,
+  .rhq-builder-actions, .rhq-builder-sub, .rhq-range-form, #rhq-chart-tooltip {
+    display: none !important;
+  }
+  :is(stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+      stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block) {
+    --rhq-ink: var(--print-text, #14161c);
+    --rhq-muted: var(--print-text-2, #4a4f5c);
+    --rhq-subtle: var(--print-text-3, #555b68);
+    --rhq-line: var(--print-border, rgba(20, 22, 28, 0.18));
+    --rhq-grid: var(--print-grid, rgba(20, 22, 28, 0.12));
+    --rhq-panel: var(--print-panel, #ffffff);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .rhq-cell {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    overflow: visible !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #14161c !important;
+  }
+}
+
+/*
+ * The report grid.
+ *
+ * The host page's concern rather than the components': a component draws a
+ * chart, the page decides where it sits. Kept beside them so the two ship
+ * together and a consumer gets a working layout out of the box.
+ */
+/* The grid, and the sizing a custom element does not have on its own.
+   An element is inline with no intrinsic size, and an SVG that sizes itself to
+   its container resolves to zero without a width: correct paths, nothing
+   visible. Both are stated here rather than discovered again. */
+.rhq-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; grid-auto-rows: 56px; margin-top: 2rem; }
+.rhq-cell { grid-column: var(--x) / span var(--w); grid-row: var(--y, auto) / span var(--h);
+  background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12));
+  border-radius: 12px; padding: 1rem; min-height: 6rem; }
+stacks-big-number, stacks-bar-chart, stacks-line-chart, stacks-donut-chart,
+stacks-table-chart, stacks-funnel-chart, stacks-heatmap-chart, stacks-text-block { display: block; height: 100%; }
+
+/* The components lay themselves out with utility classes the host page may not
+   generate: Crosswind extracts utilities from rendered HTML, and these elements
+   render after that pass. So the few the charts depend on are stated here
+   rather than hoped for. Without this the title and the number sit on one line
+   and read as "Total accounts8". */
+stacks-big-number > div, stacks-text-block > div { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+stacks-big-number p, stacks-text-block p { margin: 0; }
+stacks-big-number p + p { margin-top: 0.35rem; }
+stacks-big-number .text-muted, stacks-text-block .text-muted { font-size: 0.8rem; color: var(--text-3, #6b7180); }
+stacks-bar-chart svg, stacks-line-chart svg, stacks-donut-chart svg,
+stacks-funnel-chart svg, stacks-heatmap-chart svg { width: 100%; height: auto; max-height: 100%; display: block; }
+
+/* The chain that makes `height: 100%` mean anything. A percentage height
+   resolves against a parent with a definite height, so without these the
+   component's own wrapper is auto-height, the SVG falls back to its natural
+   size, and a wide cell renders a donut taller than the card holding it. */
+stacks-bar-chart > div, stacks-line-chart > div, stacks-donut-chart > div,
+stacks-funnel-chart > div, stacks-table-chart > div, stacks-heatmap-chart > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.rhq-cell { overflow: hidden; min-width: 0; }
+@media (max-width: 720px) { .rhq-cell { grid-column: 1 / -1; grid-row: auto / span var(--h); } }
+
+/*
+ * The builder.
+ *
+ * Shipped beside the grid because arranging a report is the same surface as
+ * reading one with handles on it, and a package that draws the grid should draw
+ * the handles too rather than leaving every application to invent them.
+ */
+.rhq-builder-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+.rhq-builder-title { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; color: var(--text, #14161c); }
+.rhq-builder-sub { margin: .35rem 0 0; font-size: .85rem; color: var(--text-3, #6b7180); }
+.rhq-builder-state { margin-left: .5rem; color: var(--accent, #3a4fd0); }
+.rhq-builder-actions { display: flex; gap: .6rem; align-items: center; }
+
+.rhq-pill { padding: .2rem .55rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+  border-radius: 999px; background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12)); color: var(--text-3, #6b7180); }
+
+.rhq-publish { padding: .5rem .9rem; font-size: .85rem; font-weight: 500; border-radius: .55rem;
+  background: var(--accent, #3a4fd0); color: var(--accent-ink, #fff); border: 0; cursor: pointer; }
+.rhq-publish:active { transform: translateY(1px); }
+
+.rhq-palette { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
+.rhq-add { display: inline-flex; gap: .45rem; align-items: center; padding: .45rem .7rem; font-size: .82rem;
+  border-radius: .55rem; background: var(--panel, #fff); border: 1px solid var(--border, rgba(20,22,28,.12));
+  color: var(--text-2, #4a4f5c); cursor: pointer; }
+.rhq-add:hover { color: var(--text, #14161c); border-color: var(--accent, #3a4fd0); }
+.rhq-add i { width: 1rem; height: 1rem; }
+
+/* A tile being arranged. The cursor says the whole tile is the handle, which is
+   what the drag actually binds, and the corner says where resize lives. */
+.rhq-grid-edit .rhq-tile { position: relative; cursor: grab; }
+.rhq-grid-edit.is-arranging { user-select: none; -webkit-user-select: none; }
+.rhq-grid-edit .rhq-tile:focus-visible,
+.rhq-grid-edit .rhq-tile.is-selected { outline: 2px solid var(--accent, #3a4fd0); outline-offset: 2px; }
+.rhq-grid-edit .rhq-tile[data-dragging],
+.rhq-grid-edit .rhq-tile.is-dragging { cursor: grabbing; z-index: 2; box-shadow: 0 12px 32px rgba(20,22,28,.14); }
+@media (min-width: 1024px) { .rhq-grid-edit .rhq-tile { touch-action: none; } }
+
+.rhq-resize { position: absolute; right: .3rem; bottom: .3rem; width: 1rem; height: 1rem; padding: 0;
+  border: 0; background: transparent; cursor: nwse-resize; opacity: .45; }
+.rhq-resize::after { content: ""; position: absolute; right: .15rem; bottom: .15rem; width: .55rem; height: .55rem;
+  border-right: 2px solid var(--text-3, #6b7180); border-bottom: 2px solid var(--text-3, #6b7180); }
+.rhq-tile:hover .rhq-resize, .rhq-tile:focus-within .rhq-resize { opacity: 1; }
+
+.rhq-remove { position: absolute; top: .3rem; right: .3rem; display: grid; place-items: center;
+  width: 1.4rem; height: 1.4rem; padding: 0; border: 0; border-radius: .35rem; background: transparent;
+  color: var(--text-3, #6b7180); cursor: pointer; opacity: 0; }
+.rhq-tile:hover .rhq-remove, .rhq-tile:focus-within .rhq-remove { opacity: 1; }
+.rhq-remove:hover { background: var(--bg, #f6f5f3); color: var(--neg, #b8336a); }
+
+.rhq-tile-title { margin: 0; font-size: .85rem; font-weight: 500; color: var(--text, #14161c); }
+.rhq-tile-error { margin: .35rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--text-3, #6b7180); }
+
+.rhq-empty,
+.rhq-empty-page { padding: 3rem 1rem; text-align: center; border: 1px dashed var(--border, rgba(20,22,28,.12));
+  border-radius: 12px; margin-top: 1.25rem; color: var(--text-3, #6b7180); font-size: .875rem; }
+.rhq-empty h2, .rhq-empty-page h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-empty p, .rhq-empty-page p { margin: .35rem 0 0; font-size: .875rem; color: var(--text-3, #6b7180); }
+.rhq-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .85rem; margin-top: .75rem; }
+.rhq-range-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.rhq-range-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .75rem; color: var(--text-3, #6b7180); }
+.rhq-range-form input[type="date"] { padding: .35rem .55rem; font-size: .82rem; border-radius: .45rem;
+  border: 1px solid var(--border, rgba(20,22,28,.12)); background: var(--panel, #fff); color: var(--text, #14161c); }
+
+/* Standalone package views (reports index, single report, and builder panel). */
+.rhq { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem; color: var(--text, #14161c); }
+.rhq-header h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; }
+.rhq-lede { margin: .45rem 0 0; font-size: .95rem; color: var(--text-2, #4a4f5c); }
+.rhq-meta { margin: .65rem 0 0; font-size: .82rem; color: var(--text-3, #6b7180); display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.rhq-meta a { color: var(--accent, #3a4fd0); text-decoration: none; }
+.rhq-meta a:hover { text-decoration: underline; }
+.rhq-license { margin-top: 2rem; font-size: .8rem; color: var(--text-3, #6b7180); }
+
+.rhq-list { list-style: none; margin: 1.75rem 0 0; padding: 0; border-top: 1px solid var(--border, rgba(20,22,28,.12)); }
+.rhq-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--border, rgba(20,22,28,.12)); }
+.rhq-list a { display: flex; flex-direction: column; gap: .2rem; text-decoration: none; color: inherit; min-width: 0; }
+.rhq-list-name { font-size: .95rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-list a:hover .rhq-list-name { color: var(--accent, #3a4fd0); }
+.rhq-list-desc { font-size: .85rem; color: var(--text-3, #6b7180); }
+
+.rhq-refusal, .rhq-error { margin: 0; display: flex; flex-direction: column; justify-content: center; height: 100%; }
+.rhq-refusal-title { margin: 0; font-size: .85rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-refusal-body { margin: .35rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--text-3, #6b7180); }
+
+.rhq-builder-workspace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.25rem; align-items: start; }
+.rhq-panel { width: 19rem; padding: 1rem; margin-top: 2rem; border-radius: 12px; background: var(--panel, #fff);
+  border: 1px solid var(--border, rgba(20,22,28,.12)); display: flex; flex-direction: column; gap: .85rem; }
+.rhq-panel[hidden] { display: none; }
+.rhq-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.rhq-panel-title { margin: 0; font-size: .95rem; font-weight: 600; color: var(--text, #14161c); }
+.rhq-panel-close { padding: .2rem .5rem; font-size: .78rem; border-radius: .4rem; border: 1px solid var(--border, rgba(20,22,28,.12));
+  background: transparent; color: var(--text-2, #4a4f5c); cursor: pointer; }
+.rhq-panel-close:hover { color: var(--text, #14161c); }
+.rhq-query { display: flex; flex-direction: column; gap: .75rem; }
+.rhq-query[hidden] { display: none; }
+.rhq-field { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--text-2, #4a4f5c); }
+.rhq-field[hidden] { display: none; }
+.rhq-field input, .rhq-field textarea, .rhq-field select { width: 100%; padding: .45rem .6rem; font-size: .85rem;
+  border-radius: .45rem; border: 1px solid var(--border, rgba(20,22,28,.12)); background: var(--bg, #f6f5f3); color: var(--text, #14161c); }
+.rhq-button-danger { margin-top: .25rem; padding: .5rem .75rem; font-size: .82rem; font-weight: 500; border-radius: .5rem;
+  border: 1px solid var(--neg, #b8336a); background: transparent; color: var(--neg, #b8336a); cursor: pointer; }
+.rhq-button-danger:hover { background: var(--neg, #b8336a); color: #fff; }
+@media (max-width: 900px) { .rhq-builder-workspace { grid-template-columns: 1fr; } .rhq-panel { width: auto; margin-top: 0; } }

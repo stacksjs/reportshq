@@ -324,7 +324,7 @@ body {
 }
 
 @media print {
-  header, footer, nav, .skip-link, .theme-btn {
+  body > div > header, footer, nav, .skip-link, .theme-btn, .print\\:hidden {
     display: none !important;
   }
 }

@@ -71,9 +71,9 @@ const emptyMessage = hasNegativeOnly ? 'Donut charts require positive values' : 
     @else
       <div class="flex-1 min-h-0">
     <div class="flex items-center justify-center h-full">
-      <svg viewBox="-{{ side / 2 }} -{{ side / 2 }} {{ side }} {{ side }}" class="max-h-full" width="{{ side }}" height="{{ side }}" role="graphics-document" aria-label="{{ title ?? 'Share of total' }}">
+      <svg viewBox="-{{ side / 2 }} -{{ side / 2 }} {{ side }} {{ side }}" class="max-h-full" width="{{ side }}" height="{{ side }}" style="max-width: {{ side }}px" role="graphics-document" aria-label="{{ title ?? 'Share of total' }}">
         @foreach (slices as slice)
-          <path d="{{ slice.path }}" fill="{{ slice.color }}" tabindex="{{ slice.tabIndex }}" role="img" aria-label="{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})" class="chart-slice">
+          <path d="{{ slice.path }}" fill="{{ slice.color }}" tabindex="{{ slice.tabIndex }}" role="img" aria-label="{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})" data-series="{{ slice.key }}" data-label="{{ slice.percentLabel }}" data-value="{{ slice.display }}" class="chart-slice">
             <title>{{ slice.key }}: {{ slice.display }} ({{ slice.percentLabel }})</title>
           </path>
         @endforeach

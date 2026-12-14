@@ -1,28 +1,12 @@
 /**
  * Turning engine results into the geometry a chart draws.
  *
- * Server-side on purpose. A share page has to render a real chart with no
- * JavaScript at all, a scheduled email has to render one with no browser, and
- * the app should paint a report before it hydrates. So the SVG is built here
- * from the same `EngineResult` every surface already has, and the client only
- * adds hover.
- *
- * Geometry comes from `@ts-charts/*`, our own D3 rewrite. Colour does not: it
- * comes from the CSS custom properties, so a chart follows the theme without
- * being re-rendered, and the legend swatch and the mark can never disagree.
- *
- * The umbrella `ts-charts` package is documented as the install but is not on
- * npm (the subpackages are), so the imports below are per-package. Worth fixing
- * upstream; it is also the better import either way.
+ * Self-contained with zero external runtime dependencies so the compiled
+ * web-component bundle stays lean across Stacks, Laravel, and Filament surfaces.
+ * Colour comes from CSS custom properties so every chart follows light, dark,
+ * high-contrast, and print themes automatically.
  */
-/*
- * The shapes a chart draws, declared here rather than imported.
- *
- * They used to come from the hosted engine, which is gone. Owning them makes
- * this file self-contained, which it has to be: it ships inside the component
- * bundle to applications that have never heard of that engine and describe
- * their own data. The JSON API answers in exactly this shape.
- */
+
 export interface Point { t: string, value: number }
 /** A series always carries its own total: every consumer needs it and the
  * alternative is each of them re-summing the points. */
@@ -33,9 +17,6 @@ export interface EngineResult {
   grain?: string
   comparison?: { change: number | null } | null
 }
-import { format } from '@ts-charts/format'
-import { scaleLinear } from '@ts-charts/scale'
-import { area, curveMonotoneX, line } from '@ts-charts/shape'
 
 /** How many categorical slots exist before the tail folds into Other. */
 export const SERIES_SLOTS = 5
@@ -52,40 +33,39 @@ export interface Box {
 /**
  * Room for the axes, and no more.
  *
- * Left is wider than it looks because a y-axis label is right-aligned against
- * the plot; bottom fits one line of tick text. These are the only two places a
- * chart is allowed to spend space on chrome.
+ * Left is sized for compact signed currency labels (e.g. -$12.4k); bottom fits
+ * one line of tick text.
  */
-export const DEFAULT_BOX: Box = { width: 720, height: 260, top: 12, right: 24, bottom: 26, left: 52 }
+export const DEFAULT_BOX: Box = { width: 720, height: 260, top: 12, right: 24, bottom: 26, left: 56 }
 
 export interface PlotArea {
   x: (value: number) => number
   y: (value: number) => number
   /** The bottom of the y domain (0 for non-negative series, negative floor when data goes below zero). */
   yMin: number
-  /**
-   * The top of the y domain, carried explicitly.
-   *
-   * `@ts-charts/scale` types its scales loosely (a scale is a callable whose
-   * `.domain()` is not on the type), so reading it back would need a cast at
-   * every use. Passing it forward is one field and no casts.
-   */
+  /** The top of the y domain. */
   yMax: number
+  /** Nice tick step used to construct yMin..yMax so 0 is always an exact tick on mixed-sign ranges. */
+  yStep: number
   innerWidth: number
   innerHeight: number
   box: Box
 }
 
+const SERIES_FALLBACKS = ['#6860f2', '#128c7e', '#d97706', '#b8336a', '#0284c7'] as const
+const INT_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+
+function makeLinearScale(d0: number, d1: number, r0: number, r1: number): (v: number) => number {
+  const span = d1 - d0
+  if (span === 0)
+    return () => (r0 + r1) / 2
+  const factor = (r1 - r0) / span
+  return (value: number) => r0 + (value - d0) * factor
+}
+
 /**
  * The series colour for a slot, as a CSS variable reference.
- *
- * Never a hex literal: the value has to change with the theme, and a chart that
- * baked one would be wrong the moment someone switched. `Other` is neutral,
- * because a folded tail is not an identity and colouring it makes it compete
- * with the categories it is hiding.
  */
-const SERIES_FALLBACKS = ['#6860f2', '#128c7e', '#d97706', '#b8336a', '#0284c7'] as const
-
 export function seriesColor(index: number, key?: string): string {
   if (key === 'Other')
     return 'var(--series-other, #8a8f9c)'
@@ -101,17 +81,17 @@ export function compact(value: number): string {
 
   const abs = Math.abs(value)
   if (abs >= 1_000_000_000)
-    return `${format('.1f')(value / 1_000_000_000)}B`
+    return `${(value / 1_000_000_000).toFixed(1)}B`
   if (abs >= 1_000_000)
-    return `${format('.1f')(value / 1_000_000)}M`
+    return `${(value / 1_000_000).toFixed(1)}M`
   if (abs >= 10_000)
-    return `${format('.1f')(value / 1000)}k`
+    return `${(value / 1000).toFixed(1)}k`
   if (abs >= 1000)
-    return format(',')(Math.round(value))
+    return INT_FORMAT.format(Math.round(value))
   if (Number.isInteger(value))
     return String(value)
 
-  return format('.2f')(value)
+  return value.toFixed(2)
 }
 
 /** Currency, in the report's own currency, without inventing precision. */
@@ -130,9 +110,33 @@ export function money(value: number, currency = 'USD'): string {
   }
 }
 
-/** Format a chart value as either a compact number or currency. */
+/** Compact currency for narrow Y-axis ticks (e.g. $1.5M, -$12.4k) so labels never clip. */
+export function compactMoney(value: number, currency = 'USD'): string {
+  const safeValue = Number.isFinite(value) ? value : 0
+  const code = typeof currency === 'string' && /^[A-Z]{3}$/i.test(currency.trim()) ? currency.trim().toUpperCase() : 'USD'
+  if (Math.abs(safeValue) < 10_000)
+    return money(safeValue, code)
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(safeValue)
+  }
+  catch {
+    return `${compact(safeValue)} ${code}`
+  }
+}
+
+/** Format a chart value as either a compact number or full currency (headlines, tooltips). */
 export function formatValue(value: number, unit: 'number' | 'currency' = 'number', currency = 'USD'): string {
   return unit === 'currency' ? money(value, currency) : compact(value)
+}
+
+/** Format a Y-axis tick label concisely so large currency values never clip the SVG left margin. */
+export function formatAxisValue(value: number, unit: 'number' | 'currency' = 'number', currency = 'USD'): string {
+  return unit === 'currency' ? compactMoney(value, currency) : compact(value)
 }
 
 /** A percentage change, signed, or a dash when there is nothing to compare to. */
@@ -147,7 +151,69 @@ export function delta(change: number | null): string {
   return `${rounded > 0 ? '+' : ''}${rounded}%`
 }
 
-export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX): PlotArea {
+/**
+ * Align sparse multi-series time data onto the sorted union of `point.t` labels
+ * so points are never misplotted onto the wrong date by positional array index.
+ */
+export function alignSeriesByTime(result: EngineResult): EngineResult {
+  const list = Array.isArray(result?.series) ? result.series : []
+  if (list.length <= 1)
+    return result
+
+  const allSingle = list.every(s => Array.isArray(s?.points) && s.points.length <= 1)
+  if (allSingle)
+    return result
+
+  const bucketSet = new Set<string>()
+  let needsAlignment = false
+  let firstKeys: string[] | null = null
+
+  for (const s of list) {
+    const pts = Array.isArray(s?.points) ? s.points : []
+    const keys = pts.map(p => String(p?.t ?? ''))
+    if (firstKeys === null)
+      firstKeys = keys
+    else if (keys.length !== firstKeys.length || keys.some((k, idx) => k !== firstKeys![idx]))
+      needsAlignment = true
+    for (const k of keys) {
+      if (k !== '')
+        bucketSet.add(k)
+    }
+  }
+
+  if (!needsAlignment || bucketSet.size === 0)
+    return result
+
+  const sorted = [...bucketSet].sort()
+  const aligned: Series[] = list.map((s) => {
+    const byT = new Map<string, number>()
+    for (const p of Array.isArray(s?.points) ? s.points : []) {
+      const t = String(p?.t ?? '')
+      if (t !== '')
+        byT.set(t, p.value)
+    }
+    return {
+      ...s,
+      points: sorted.map(t => ({ t, value: byT.has(t) ? byT.get(t)! : Number.NaN })),
+    }
+  })
+
+  return { ...result, series: aligned }
+}
+
+/** The next 1, 2 or 5 times a power of ten, so axis labels read cleanly. */
+export function niceCeiling(value: number): number {
+  if (!Number.isFinite(value) || value <= 0)
+    return 1
+
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  const normalized = value / magnitude
+
+  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10
+  return step * magnitude
+}
+
+export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX, tickCount = 4): PlotArea {
   const innerWidth = box.width - box.left - box.right
   const innerHeight = box.height - box.top - box.bottom
   const list = Array.isArray(result?.series) ? result.series : []
@@ -167,46 +233,54 @@ export function plotArea(result: EngineResult, box: Box = DEFAULT_BOX): PlotArea
     }
   }
 
-  const yMin = minVal < 0 ? -niceCeiling(Math.abs(minVal)) : 0
-  const yMax = maxVal > 0 ? niceCeiling(maxVal) : (yMin < 0 ? 0 : 1)
+  let yMin: number
+  let yMax: number
+  let yStep: number
+  if (minVal < 0 && maxVal > 0) {
+    // Anchor a single nice step on 0 so mixed-sign ranges always include 0 cleanly.
+    const rawSpan = maxVal - minVal
+    yStep = niceCeiling(rawSpan / Math.max(1, tickCount))
+    yMin = -Math.ceil(Math.abs(minVal) / yStep) * yStep
+    yMax = Math.ceil(maxVal / yStep) * yStep
+  }
+  else {
+    yMin = minVal < 0 ? -niceCeiling(Math.abs(minVal)) : 0
+    yMax = maxVal > 0 ? niceCeiling(maxVal) : (yMin < 0 ? 0 : 1)
+    yStep = (yMax - yMin) / Math.max(1, tickCount)
+  }
 
-  const linearX = scaleLinear()
-    .domain([0, Math.max(1, points - 1)])
-    .range([box.left, box.left + innerWidth])
+  const linearX = makeLinearScale(0, Math.max(1, points - 1), box.left, box.left + innerWidth)
   const x = points === 1
     ? () => box.left + innerWidth / 2
     : (value: number) => linearX(value)
 
-  const y = scaleLinear()
-    .domain([yMin, yMax])
-    .range([box.top + innerHeight, box.top])
+  const y = makeLinearScale(yMin, yMax, box.top + innerHeight, box.top)
 
-  return { x, y, yMin, yMax, innerWidth, innerHeight, box }
+  return { x, y, yMin, yMax, yStep, innerWidth, innerHeight, box }
 }
 
-/** The next 1, 2 or 5 times a power of ten, so axis labels read cleanly. */
-export function niceCeiling(value: number): number {
-  if (!Number.isFinite(value) || value <= 0)
-    return 1
-
-  const magnitude = 10 ** Math.floor(Math.log10(value))
-  const normalized = value / magnitude
-
-  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10
-  return step * magnitude
-}
-
-/** Four gridlines and their labels, spanning yMin to yMax. */
+/** Gridlines and their labels, spanning yMin to yMax (guaranteed to include 0 on mixed-sign ranges). */
 export function ticks(
   _result: EngineResult,
   plot: PlotArea,
   count = 4,
   formatter: (value: number) => string = compact,
 ): Array<{ value: number, y: number, label: string }> {
-  const step = (plot.yMax - plot.yMin) / count
+  if (plot.yMin < 0 && plot.yMax > 0 && plot.yStep > 0) {
+    const out: Array<{ value: number, y: number, label: string }> = []
+    const steps = Math.round((plot.yMax - plot.yMin) / plot.yStep)
+    for (let i = 0; i <= steps; i++) {
+      const raw = plot.yMin + plot.yStep * i
+      const value = Math.abs(raw) < plot.yStep * 1e-9 ? 0 : Number(raw.toPrecision(10))
+      out.push({ value, y: plot.y(value), label: formatter(value) })
+    }
+    return out
+  }
 
+  const step = (plot.yMax - plot.yMin) / count
   return Array.from({ length: count + 1 }, (_, i) => {
-    const value = plot.yMin + step * i
+    const raw = plot.yMin + step * i
+    const value = Math.abs(raw) < step * 1e-9 ? 0 : raw
     return { value, y: plot.y(value), label: formatter(value) }
   })
 }
@@ -277,33 +351,93 @@ export function longDate(iso: string, grain?: string): string {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
 
+/**
+ * Fritsch-Carlson monotone cubic spline segments (matches D3 `curveMonotoneX`
+ * without pulling in 60 KB of D3 color/locale machinery).
+ */
+function monotoneSegments(coords: Array<[number, number]>): string {
+  const n = coords.length
+  if (n === 0)
+    return ''
+  const f = (v: number) => Number(v.toFixed(2))
+  if (n === 1)
+    return `M${f(coords[0]![0])},${f(coords[0]![1])}`
+  if (n === 2)
+    return `M${f(coords[0]![0])},${f(coords[0]![1])}L${f(coords[1]![0])},${f(coords[1]![1])}`
+
+  const dx: number[] = []
+  const m: number[] = []
+  for (let i = 0; i < n - 1; i++) {
+    const h = coords[i + 1]![0] - coords[i]![0]
+    dx.push(h)
+    m.push(h === 0 ? 0 : (coords[i + 1]![1] - coords[i]![1]) / h)
+  }
+
+  const t: number[] = new Array(n).fill(0)
+  t[0] = m[0]!
+  t[n - 1] = m[n - 2]!
+  for (let i = 1; i < n - 1; i++) {
+    const m0 = m[i - 1]!
+    const m1 = m[i]!
+    if (m0 * m1 <= 0) {
+      t[i] = 0
+    }
+    else {
+      const h0 = dx[i - 1]!
+      const h1 = dx[i]!
+      const w0 = 2 * h1 + h0
+      const w1 = h1 + 2 * h0
+      t[i] = (w0 + w1) / (w0 / m0 + w1 / m1)
+    }
+  }
+
+  const parts = [`M${f(coords[0]![0])},${f(coords[0]![1])}`]
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = coords[i]!
+    const [x1, y1] = coords[i + 1]!
+    const h = (x1 - x0) / 3
+    parts.push(`C${f(x0 + h)},${f(y0 + h * t[i]!)},${f(x1 - h)},${f(y1 - h * t[i + 1]!)},${f(x1)},${f(y1)}`)
+  }
+  return parts.join('')
+}
+
+function splitDefinedRuns(points: Point[], plot: PlotArea): Array<Array<[number, number]>> {
+  const runs: Array<Array<[number, number]>> = []
+  let current: Array<[number, number]> = []
+  for (let i = 0; i < points.length; i++) {
+    const pt = points[i]
+    if (pt !== null && pt !== undefined && typeof pt.value === 'number' && Number.isFinite(pt.value)) {
+      current.push([plot.x(i), plot.y(pt.value)])
+    }
+    else if (current.length > 0) {
+      runs.push(current)
+      current = []
+    }
+  }
+  if (current.length > 0)
+    runs.push(current)
+  return runs
+}
+
 /** The `d` for a series line. Monotone so it never overshoots into nonsense. */
 export function linePath(series: Series, plot: PlotArea): string {
   const pts = Array.isArray(series?.points) ? series.points : []
-  const generator = line()
-    .defined((point: Point) => point !== null && point !== undefined && typeof point.value === 'number' && Number.isFinite(point.value))
-    .x((_: Point, index: number) => plot.x(index))
-    .y((point: Point) => plot.y(point.value))
-    .curve(curveMonotoneX)
-
-  return String(generator(pts) ?? '')
+  return splitDefinedRuns(pts, plot).map(monotoneSegments).join('')
 }
 
 /** The `d` for a filled area under a series, anchored to the y = 0 baseline. */
 export function areaPath(series: Series, plot: PlotArea): string {
   const pts = Array.isArray(series?.points) ? series.points : []
-  const finiteCount = pts.filter(p => p !== null && p !== undefined && typeof p.value === 'number' && Number.isFinite(p.value)).length
-  if (finiteCount < 2)
+  const runs = splitDefinedRuns(pts, plot).filter(run => run.length >= 2)
+  if (runs.length === 0)
     return ''
-  const baseline = plot.y(0)
-  const generator = area()
-    .defined((point: Point) => point !== null && point !== undefined && typeof point.value === 'number' && Number.isFinite(point.value))
-    .x((_: Point, index: number) => plot.x(index))
-    .y0(baseline)
-    .y1((point: Point) => plot.y(point.value))
-    .curve(curveMonotoneX)
-
-  return String(generator(pts) ?? '')
+  const baseline = Number(plot.y(0).toFixed(2))
+  return runs.map((run) => {
+    const top = monotoneSegments(run)
+    const firstX = Number(run[0]![0].toFixed(2))
+    const lastX = Number(run[run.length - 1]![0].toFixed(2))
+    return `${top}L${lastX},${baseline}L${firstX},${baseline}Z`
+  }).join('')
 }
 
 export interface BarRect {
@@ -317,10 +451,6 @@ export interface BarRect {
 
 /**
  * Bar geometry, with a 2px gap between neighbours.
- *
- * The gap is not decoration. Adjacent fills of similar colour read as one shape
- * without it, and the palette's tightest pair sits in the band where separation
- * has to come from something other than hue.
  */
 export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): BarRect[] {
   const list = Array.isArray(result?.series) ? result.series : []
@@ -343,11 +473,9 @@ export function bars(result: EngineResult, plot: PlotArea, seriesIndex = 0): Bar
       x: plot.box.left + index * slot + pad / 2,
       y: top,
       width,
-      // Never negative, and never zero-height for a non-zero value: a bar that
-      // rounds away is a value the reader cannot see.
       height: val === 0 ? 0 : Math.max(1, rawHeight),
       value: val,
-      label: point.t,
+      label: point.t || series.key,
     }
   })
 }
@@ -373,7 +501,8 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
   xLabels: Array<{ x: number, label: string }>
   categorical: boolean
 } {
-  const list = Array.isArray(result?.series) ? result.series : []
+  const aligned = alignSeriesByTime(result)
+  const list = Array.isArray(aligned?.series) ? aligned.series : []
   if (list.length === 0)
     return { rects: [], xLabels: [], categorical: false }
 
@@ -411,7 +540,7 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
 
   if (list.length === 1) {
     const color = seriesColor(0, list[0]!.key)
-    const rects: GroupedBarRect[] = bars(result, plot, 0).map(rect => ({
+    const rects: GroupedBarRect[] = bars(aligned, plot, 0).map(rect => ({
       ...rect,
       seriesKey: list[0]!.key,
       color,
@@ -419,7 +548,6 @@ export function groupedBars(result: EngineResult, plot: PlotArea): {
     return { rects, xLabels: [], categorical: false }
   }
 
-  // Multi-series time bars: cluster one sub-bar per series inside each time slot.
   const bucketCount = Math.max(1, ...list.map(s => (Array.isArray(s.points) ? s.points.length : 0)))
   const slot = plot.innerWidth / bucketCount
   const groupPad = Math.min(6, slot * 0.12)
@@ -465,9 +593,6 @@ export interface DonutSlice {
 
 /**
  * Donut slices, largest first, with a 2px gap between them.
- *
- * A donut rather than a pie: the hole gives the total somewhere to live, and a
- * reader compares arc lengths rather than trying to judge angles at the centre.
  */
 export function donut(result: EngineResult, radius = 90, thickness = 28): DonutSlice[] {
   const list = (Array.isArray(result?.series) ? result.series : []).filter(
@@ -484,7 +609,6 @@ export function donut(result: EngineResult, radius = 90, thickness = 28): DonutS
   return ordered.map((series, index) => {
     const fraction = series.total / total
     const span = fraction * Math.PI * 2
-    // Full-circle SVG arc from start to start is degenerate; clamp just under 2*PI.
     const clampedSpan = ordered.length === 1 ? Math.PI * 1.9999 : span
     const end = start + clampedSpan
     const sliceGap = Math.min(gap, clampedSpan * 0.25)
@@ -522,16 +646,7 @@ function arcPath(start: number, end: number, outer: number, inner: number): stri
   ].join(' ')
 }
 
-/**
- * Whether a chart should carry a legend.
- *
- * Always, for two or more series: identity must never rest on colour alone, and
- * one adjacent pair in this palette is inside the band where that is not merely
- * good practice but the condition under which the palette is usable at all.
- *
- * A single series needs none. Its title already names it, and a legend of one
- * is a box that says the same thing twice.
- */
+/** Whether a chart should carry a legend (always for 2+ series). */
 export function needsLegend(result: EngineResult): boolean {
   return Array.isArray(result?.series) && result.series.length > 1
 }

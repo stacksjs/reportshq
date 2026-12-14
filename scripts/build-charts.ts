@@ -12,6 +12,7 @@ const BUNDLE_JS = resolve(BUNDLE_DIR, 'bundle.js')
 const BUNDLE_CSS = resolve(BUNDLE_DIR, 'bundle.css')
 const CHARTS_CSS = resolve(ROOT, 'resources/components/charts/charts.css')
 const GRID_CSS = resolve(ROOT, 'resources/components/charts/grid.css')
+const CHARTS_INTERACT_JS = resolve(ROOT, 'resources/js/charts-interact.js')
 const BUILDER_JS = resolve(ROOT, 'resources/js/reportshq-builder.js')
 
 const EXPECTED_ELEMENTS = [
@@ -51,7 +52,7 @@ if (proc.exitCode !== 0) {
   process.exit(proc.exitCode ?? 1)
 }
 
-for (const required of [BUNDLE_JS, BUNDLE_CSS, CHARTS_CSS, GRID_CSS, BUILDER_JS]) {
+for (const required of [BUNDLE_JS, BUNDLE_CSS, CHARTS_CSS, GRID_CSS, CHARTS_INTERACT_JS, BUILDER_JS]) {
   if (!existsSync(required)) {
     console.error(`[build-charts] Expected build input is missing: ${required}`)
     process.exit(1)
@@ -73,8 +74,10 @@ const combinedCss = [
   readFileSync(GRID_CSS, 'utf8'),
 ].join('\n')
 
-const jsBytes = readFileSync(BUNDLE_JS)
-const jsText = jsBytes.toString('utf8')
+const rawBundleJs = readFileSync(BUNDLE_JS, 'utf8')
+const interactJs = readFileSync(CHARTS_INTERACT_JS, 'utf8')
+const jsText = `${rawBundleJs}\n${interactJs}`
+const jsBytes = Buffer.from(jsText, 'utf8')
 const builderBytes = readFileSync(BUILDER_JS)
 
 if (jsBytes.byteLength === 0 || combinedCss.trim().length === 0 || builderBytes.byteLength === 0) {

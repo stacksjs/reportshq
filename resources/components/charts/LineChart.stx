@@ -2,7 +2,9 @@
 import { defineProps, withDefaults } from 'stx'
 import {
   DEFAULT_BOX,
+  alignSeriesByTime,
   areaPath,
+  formatAxisValue,
   formatValue,
   linePath,
   longDate,
@@ -37,12 +39,15 @@ const { result, title, variant, height, unit, currency } = withDefaults(
 )
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
-const safeResult = { series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain }
+const safeResult = alignSeriesByTime({ series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain })
 const effectiveHeight = Number(height) > 0 ? Number(height) : 260
-const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
+const effectiveUnit = unit === 'currency' ? 'currency' : 'number'
+const effectiveCurrency = currency || 'USD'
+const fmt = (v: number) => formatValue(v, effectiveUnit, effectiveCurrency)
+const fmtAxis = (v: number) => formatAxisValue(v, effectiveUnit, effectiveCurrency)
 const box = { ...DEFAULT_BOX, height: effectiveHeight }
 const plot = plotArea(safeResult, box)
-const gridlines = ticks(safeResult, plot, 4, fmt)
+const gridlines = ticks(safeResult, plot, 4, fmtAxis)
 const showZeroLine = plot.yMin < 0 && plot.yMax > 0
 const zeroY = plot.y(0)
 const xLabels = timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain))
@@ -52,6 +57,7 @@ const empty = safeResult.series.length === 0 || safeResult.series.every(
   ),
 )
 
+let firstFocusableFound = false
 const series = safeResult.series.map((entry: any, index: number) => {
   const rawPoints = Array.isArray(entry?.points) ? entry.points : []
   const finitePoints: Array<{ cx: number, cy: number, value: string, label: string, first: boolean }> = []
@@ -59,12 +65,14 @@ const series = safeResult.series.map((entry: any, index: number) => {
     const point = rawPoints[i]
     if (point === null || point === undefined || typeof point.value !== 'number' || !Number.isFinite(point.value))
       continue
+    const isFirst = !firstFocusableFound
+    if (isFirst) firstFocusableFound = true
     finitePoints.push({
       cx: plot.x(i),
       cy: plot.y(point.value),
       value: fmt(point.value),
       label: longDate(point.t, safeResult.grain),
-      first: index === 0 && finitePoints.length === 0,
+      first: isFirst,
     })
   }
   return {
@@ -127,6 +135,8 @@ const emptyMessage = 'No data in this range'
       @if (showZeroLine)
         <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
       @endif
+
+      <line x1="0" x2="0" y1="{{ box.top }}" y2="{{ box.height - box.bottom }}" class="chart-crosshair" hidden />
 
       @foreach (xLabels as label)
         <text x="{{ label.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ label.label }}</text>
