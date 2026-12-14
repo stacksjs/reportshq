@@ -247,6 +247,22 @@ jobs:
       - name: Build application
         run: bun run build
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Require Lighthouse scores of at least 95 on mobile and desktop
+        timeout-minutes: 12
+        run: bun run lighthouse:validate
+
+      - name: Retain Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: storage/logs/lighthouse
+          retention-days: 30
+
       - name: Build documentation
         run: bun buddy build docs
 
