@@ -91,7 +91,7 @@
     "@ts-charts/scale": "^0.2.9",
     "@ts-charts/shape": "^0.2.9",
     "bun-plugin-stx": "0.2.1034",
-    "stacks": "^0.75.837",
+    "stacks": "^0.75.838",
     "ts-pantry": "^0.11.231",
     "ts-rate-limiter": "^0.4.12",
     "ts-spreadsheets": "^0.2.6"
