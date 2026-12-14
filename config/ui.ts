@@ -6,6 +6,10 @@ import type { StxOptions } from '@stacksjs/stx'
  */
 
 export default {
+  // Keep SSR paint independent of hydration and small generated sheets.
+  deferScripts: true,
+  inlineGeneratedCssBytes: 128 * 1024,
+
   // Pin template topology to the application resources directory. This keeps
   // component, layout and partial resolution stable for CLI, dev and build
   // processes instead of asking each process to infer the same root.
@@ -122,14 +126,10 @@ export default {
         { name: 'theme-color', content: '#0b0d12', media: '(prefers-color-scheme: dark)' },
       ],
       link: [
+        { rel: 'preload', href: '/fonts/geist-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: '' },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
         { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
         { rel: 'manifest', href: '/site.webmanifest' },
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        // Geist for text, Geist Mono for every figure. display=swap so a slow
-        // font never blocks the first paint of a report.
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap' },
       ],
     },
   },
