@@ -250,7 +250,7 @@ jobs:
       - name: Build application
         run: bun run build
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '26.15.1'
 
