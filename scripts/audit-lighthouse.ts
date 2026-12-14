@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, resolve } from 'node:path'
 
 // bunfig's run.bun=true puts a Bun-backed `node` shim on PATH for package
@@ -57,14 +57,24 @@ async function waitForHomepage() {
 const results: Array<{ profile: string, run: number, scores: Record<string, number> }> = []
 const failures: string[] = []
 
-async function audit(auditUrl: string, path: string, profile: string) {
+async function audit(auditUrl: string, path: string, profile: string, retryTrace = true): Promise<{ categories: Record<string, { score: number }> }> {
   const command = ['npx', '--yes', 'lighthouse@13.0.3', auditUrl,
     '--chrome-flags=--headless --no-sandbox', '--save-assets', '--output=json', '--output=html',
     `--output-path=${path}`, '--quiet']
   if (profile === 'desktop') command.push('--preset=desktop')
+  const file = `${path}.report.json`
+  rmSync(file, { force: true })
   const child = Bun.spawn(command, { env: lighthouseEnv, stdout: 'inherit', stderr: 'inherit' })
-  if (await child.exited !== 0) throw new Error(`Lighthouse failed: ${path}`)
-  const report = JSON.parse(readFileSync(`${path}.report.json`, 'utf8'))
+  const code = await child.exited
+  if (!existsSync(file)) throw new Error(`Lighthouse produced no report: ${path}`)
+  const report = JSON.parse(readFileSync(file, 'utf8'))
+  // Chrome occasionally omits navigationStart entirely. Keep that failed
+  // trace and allow one replacement only when no performance score exists.
+  if (retryTrace && report.runtimeError?.code === 'NO_NAVSTART' && report.categories?.performance?.score == null) {
+    console.warn(`Missing navigation timing in ${file}. Recording one new trace.`)
+    return audit(auditUrl, `${path}-new-trace`, profile, false)
+  }
+  if (code !== 0) throw new Error(`Lighthouse failed: ${path}`)
   if (report.runtimeError) throw new Error(JSON.stringify(report.runtimeError))
   if (report.finalDisplayedUrl !== new URL(auditUrl).href)
     throw new Error(`Homepage redirected to ${report.finalDisplayedUrl}`)
@@ -73,6 +83,25 @@ async function audit(auditUrl: string, path: string, profile: string) {
 
 try {
   await waitForHomepage()
+  // Exercise Lighthouse's browser instrumentation on an unrelated document.
+  // This loads no application code, fonts or assets. The readiness report is
+  // retained separately; every scored application run still gets a fresh
+  // Chrome profile and must pass. This also exposes slow audit-host startup.
+  const readiness = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Audit readiness</title></head><body><main><h1>Browser readiness</h1><p>This document loads no application resources.</p></main></body></html>', {
+      headers: { 'Content-Type': 'text/html' },
+    }),
+  })
+  try {
+    const report = await audit(`http://127.0.0.1:${readiness.port}/`, resolve(output, 'harness-readiness'), 'mobile')
+    console.log(`Unrelated readiness page performance: ${Math.round(report.categories.performance!.score * 100)}`)
+  }
+  finally {
+    readiness.stop(true)
+  }
+
   for (const profile of ['mobile', 'desktop']) {
     for (let run = 1; run <= runs; run++) {
       const path = resolve(output, `${profile}-${run}`)
