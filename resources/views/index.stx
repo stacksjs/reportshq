@@ -276,7 +276,7 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
-    <main id="main">
+    <main id="main" class="report-home">
       {{-- Inside <main> so SPA navigation from other marketing pages loads
            the compiled chart bundle and styles alongside the hero charts. --}}
       <link rel="stylesheet" href="/reportshq/charts.css">

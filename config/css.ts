@@ -373,6 +373,18 @@ body {
  * has said so since before this file did.
  */
 const PAGE_CSS = `
+/* Skip initial layout of offscreen examples, especially highlighted code.
+   Keep the hero and its live chart dimensions in the normal layout. */
+.report-home > section ~ section {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 60rem;
+}
+.report-home > section:last-child { contain-intrinsic-block-size: auto 26rem; }
+@media (max-width: 639px) {
+  .report-home > section:nth-of-type(2) { contain-intrinsic-block-size: auto 124rem; }
+  .report-home > section:nth-of-type(3) { contain-intrinsic-block-size: auto 108rem; }
+}
+
 /*
  * views/index.stx. A custom element is inline with no intrinsic size, so a
  * chart that sizes itself to its container collapses to nothing and renders
