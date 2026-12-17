@@ -58,17 +58,15 @@ The Stacks and Laravel reporting rewrites are available in source only. They run
 
 ## All guides
 
-| You want to | Read |
-|---|---|
-| Check release status and preview the current source | [Quickstart](/quickstart) |
-| Understand measures, dimensions and refusals | [Reporting concepts](/concepts) |
-| Integrate the Stacks source after release | [Stacks package](/stacks) |
-| Integrate the Laravel source after release | [Laravel package](/laravel) |
-| Review every integration setting | [Configuration](/configuration) |
-| Read the JSON the charts consume | [Query API](/api) |
-| Build a report of your own | [Report builder](/builder) |
-| Send a report to somebody outside | [Sharing](/sharing) |
-| Get the numbers as a file or an email | [Schedules and exports](/schedules-exports) |
-| Know what a licence covers | [Limits](/limits) |
-| Run it on your own machines | [Self-hosting](/self-hosting) |
-| Diagnose a report or deployment | [Troubleshooting](/troubleshooting) |
+- [Quickstart](/quickstart) · Check release status and preview the current source
+- [Reporting concepts](/concepts) · Understand measures, dimensions and refusals
+- [Stacks package](/stacks) · Integrate the Stacks source after release
+- [Laravel package](/laravel) · Integrate the Laravel source after release
+- [Configuration](/configuration) · Review every integration setting
+- [Query API](/api) · Read the JSON the charts consume
+- [Report builder](/builder) · Build a report of your own
+- [Sharing](/sharing) · Send a report to somebody outside
+- [Schedules and exports](/schedules-exports) · Get the numbers as a file or an email
+- [Limits](/limits) · Know what a licence covers
+- [Self-hosting](/self-hosting) · Run it on your own machines
+- [Troubleshooting](/troubleshooting) · Diagnose a report or deployment

@@ -266,37 +266,37 @@ body {
  * with explicit data-theme taking highest precedence so cold loads never
  * flash an empty button before hydration. */
 .theme-btn .ic-sun {
-  display: block;
+  display: block !important;
 }
 
 .theme-btn .ic-moon {
-  display: none;
+  display: none !important;
 }
 
 @media (prefers-color-scheme: dark) {
   .theme-btn .ic-sun {
-    display: none;
+    display: none !important;
   }
 
   .theme-btn .ic-moon {
-    display: block;
+    display: block !important;
   }
 }
 
 :root[data-theme='light'] .theme-btn .ic-sun {
-  display: block;
+  display: block !important;
 }
 
 :root[data-theme='light'] .theme-btn .ic-moon {
-  display: none;
+  display: none !important;
 }
 
 :root[data-theme='dark'] .theme-btn .ic-sun {
-  display: none;
+  display: none !important;
 }
 
 :root[data-theme='dark'] .theme-btn .ic-moon {
-  display: block;
+  display: block !important;
 }
 
 /* Keyboard accessibility: visible focus ring everywhere and skip link. */
@@ -373,6 +373,18 @@ body {
  * has said so since before this file did.
  */
 const PAGE_CSS = `
+/* Skip initial layout of offscreen examples, especially highlighted code.
+   Keep the hero and its live chart dimensions in the normal layout. */
+.report-home > section ~ section {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 60rem;
+}
+.report-home > section:last-child { contain-intrinsic-block-size: auto 26rem; }
+@media (max-width: 639px) {
+  .report-home > section:nth-of-type(2) { contain-intrinsic-block-size: auto 124rem; }
+  .report-home > section:nth-of-type(3) { contain-intrinsic-block-size: auto 108rem; }
+}
+
 /*
  * views/index.stx. A custom element is inline with no intrinsic size, so a
  * chart that sizes itself to its container collapses to nothing and renders

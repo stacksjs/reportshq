@@ -4,9 +4,9 @@ ReportsHQ runs reporting queries inside the application that owns the data. The 
 
 ## Check the release before installing
 
-As of September 2026, npm serves `@reportshq/stacks` 0.1.0 and Packagist serves `reportshq/laravel` v0.1.0. Those published artifacts predate the reporting rewrite. Installing either version does **not** give you the reporting API described below. The TypeScript reporting source is versioned 0.2.0 in this checkout, but it has not been published. The Laravel reporting source also differs from its published artifact.
+> **Use a source checkout.** The published 0.1.0 packages predate the reporting API shown here. Neither `bun add @reportshq/stacks` nor `composer require reportshq/laravel` installs this implementation.
 
-Do not use `bun add @reportshq/stacks` or `composer require reportshq/laravel` as a reporting setup step until releases containing the current source are available. You can inspect and test the current implementations in a working checkout of this repository:
+Test the Stacks and Laravel sources from the repository root.
 
 ```bash
 cd packages/stacks

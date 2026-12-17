@@ -103,3 +103,15 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--bp-c-brand-1); 
   .BPHome .BPButton { padding-inline: 14px; font-size: 14px; }
   .guides { grid-template-columns: 1fr; }
 }
+
+/* Wrap examples without inserting line breaks into copied source. */
+.bp-doc pre[data-lang] code,
+.bp-doc pre[data-lang] .line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.BPHome .bp-doc ul { padding: 0; list-style: none; }
+.BPHome .bp-doc li { padding: 10px 0; border-bottom: 1px solid var(--bp-c-divider); }
+.BPHome .bp-doc li a { font-weight: 600; }

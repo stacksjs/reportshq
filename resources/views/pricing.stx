@@ -140,10 +140,7 @@ const faqs = [
       <div class="max-w-[52ch]">
         <h1 class="font-semibold text-4xl tracking-tighter md:text-5xl">Pricing that reads like the product</h1>
         <p class="mt-4 leading-relaxed text-base text-muted">
-          There is one plan table in the codebase and this page is rendered from it, so what
-          you read here is what a licence covers. None of it gates a report: the software keeps
-          working past every number below, because a reporting tool that goes dark over a
-          billing state is one nobody can rely on.
+          Choose a licence for each installed application. Your reports keep running even if you exceed a plan limit.
         </p>
       </div>
 
