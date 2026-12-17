@@ -50,7 +50,6 @@ const shotAlt = 'A terminal showing three install commands, and a config file na
 const shotCaption = 'The whole installation, and the config the compiler reads. Copied from a working application rather than written for the page.'
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -83,4 +82,3 @@ const shotCaption = 'The whole installation, and the config the compiler reads. 
 
     @include('SiteFooter')
   </div>
-</template>
