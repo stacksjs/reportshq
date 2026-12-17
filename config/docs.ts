@@ -1,4 +1,5 @@
 import type { BunPressOptions } from '@stacksjs/bunpress'
+import { readFileSync } from 'node:fs'
 
 /**
  * The documentation site.
@@ -26,8 +27,12 @@ const config: BunPressOptions = {
   ],
 
   markdown: {
-    title: 'ReportsHQ Documentation',
+    css: readFileSync('config/docs-theme.css', 'utf8'),
+    title: 'ReportsHQ Docs',
     meta: {
+      ogImage: 'https://reportshq.org/images/og-image.png',
+      twitterImage: 'https://reportshq.org/images/og-image.png',
+      twitterCard: 'summary_large_image',
       description: 'Reports that run inside your own Stacks or Laravel application, against your own database. Installing the packages, describing your models, the query API and the report builder.',
       author: 'ReportsHQ',
     },

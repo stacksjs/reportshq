@@ -48,9 +48,9 @@ const CONTRACTS: Record<string, AppContract> = {
     domain: 'reportshq.org',
     minPages: 20,
     routes: {
-      '/': ['Reports that build themselves', 'Three steps, and you write none of the reporting'],
+      '/': ['Reports that build themselves', 'Three steps, and you write none of the reporting', 'Store performance', '1,284'],
       '/login': ['ReportsHQ'],
-      '/pricing': ['ReportsHQ'],
+      '/pricing': ['ReportsHQ', 'Store performance'],
     },
   },
   status: {

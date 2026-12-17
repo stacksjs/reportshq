@@ -129,6 +129,11 @@ try {
     const res = await fetch(`http://127.0.0.1:${port}${route}`, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(45_000) })
     const html = await res.text()
     if (!res.ok) { unreachable.push(`${route} responded ${res.status}`); continue }
+    if (route === '/' || route === '/pricing') {
+      const previews = html.match(/<a\b[^>]*href="\/dashboard-preview\.webp"[^>]*>/gi)
+      if (!previews?.length || previews.some(link => !/\bdata-no-router\b/.test(link)))
+        throw new Error(`${route} must link directly to the full-size dashboard image outside the page router`)
+    }
     checked += 1
     for (const leftover of unresolvedAttributes(html))
       unresolved.push(`${route}  ${leftover}`)

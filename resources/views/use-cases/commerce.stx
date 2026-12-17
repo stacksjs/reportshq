@@ -51,7 +51,6 @@ const sections = [
 ]
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -86,8 +85,8 @@ const sections = [
           Read the docs
         </a>
       </Card>
+      @include('ProductPreview')
     </main>
 
     @include('SiteFooter')
   </div>
-</template>

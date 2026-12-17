@@ -50,7 +50,6 @@ const shotAlt = 'A shared report showing revenue, revenue per day as a line char
 const shotCaption = 'A published report as somebody with no account sees it. Sample numbers; the page, the charts and the link behaviour are the real thing.'
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -83,4 +82,3 @@ const shotCaption = 'A published report as somebody with no account sees it. Sam
 
     @include('SiteFooter')
   </div>
-</template>

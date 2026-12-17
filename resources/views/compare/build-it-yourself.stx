@@ -102,7 +102,6 @@ const compare = [
 ]
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -131,8 +130,8 @@ const compare = [
           Start free
         </a>
       </div>
+      @include('ProductPreview')
     </main>
 
     @include('SiteFooter')
   </div>
-</template>

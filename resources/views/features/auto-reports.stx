@@ -50,7 +50,6 @@ const shotAlt = 'A Commerce report showing revenue, order count, revenue by stat
 const shotCaption = 'A Commerce report, drawn by the components that ship. The numbers come from a sample dataset; the charts, the totals and the layout are the real thing.'
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -83,4 +82,3 @@ const shotCaption = 'A Commerce report, drawn by the components that ship. The n
 
     @include('SiteFooter')
   </div>
-</template>
