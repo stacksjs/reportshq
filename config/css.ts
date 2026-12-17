@@ -266,37 +266,37 @@ body {
  * with explicit data-theme taking highest precedence so cold loads never
  * flash an empty button before hydration. */
 .theme-btn .ic-sun {
-  display: block;
+  display: block !important;
 }
 
 .theme-btn .ic-moon {
-  display: none;
+  display: none !important;
 }
 
 @media (prefers-color-scheme: dark) {
   .theme-btn .ic-sun {
-    display: none;
+    display: none !important;
   }
 
   .theme-btn .ic-moon {
-    display: block;
+    display: block !important;
   }
 }
 
 :root[data-theme='light'] .theme-btn .ic-sun {
-  display: block;
+  display: block !important;
 }
 
 :root[data-theme='light'] .theme-btn .ic-moon {
-  display: none;
+  display: none !important;
 }
 
 :root[data-theme='dark'] .theme-btn .ic-sun {
-  display: none;
+  display: none !important;
 }
 
 :root[data-theme='dark'] .theme-btn .ic-moon {
-  display: block;
+  display: block !important;
 }
 
 /* Keyboard accessibility: visible focus ring everywhere and skip link. */
