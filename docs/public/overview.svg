@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 330" role="img" aria-label="ReportsHQ example, revenue by month">
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #f7f8ff; font-size: 15px; }
+    .label { fill: #bcc5da; font-size: 14px; }
+    .mono { font-family: ui-monospace, monospace; font-size: 14px; fill: #c6cfe1; }
+    .accent { fill: #a8b2ff; }
+    .title { font-weight: 650; font-size: 18px; }
+    .metric { font-weight: 650; font-size: 32px; }
+  </style>
+  <defs>
+    <linearGradient id="surface" x2="1" y2="1">
+      <stop stop-color="#191b2f"/>
+      <stop offset="1" stop-color="#0f1020"/>
+    </linearGradient>
+    <linearGradient id="series" x2="0" y2="1">
+      <stop stop-color="#a8b2ff"/>
+      <stop offset="1" stop-color="#a8b2ff" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="539" height="329" rx="18" fill="url(#surface)" stroke="#ffffff" stroke-opacity=".2"/>
+  <svg x="22" y="17" width="28" height="28" viewBox="0 0 32 32">
+  <!-- The same three ascending bars as resources/components/Wordmark.stx, on a
+       filled tile so the mark still reads at 16px in a browser tab.
+       The tile is the light-mode accent; a tab strip has no theme of its own to
+       follow, so this one is fixed rather than themed. -->
+  <rect width="32" height="32" rx="7" fill="#3a4fd0" />
+  <rect x="6" y="18" width="5" height="9" rx="1.5" fill="#ffffff" opacity="0.5" />
+  <rect x="13.5" y="12" width="5" height="15" rx="1.5" fill="#ffffff" opacity="0.75" />
+  <rect x="21" y="5" width="5" height="22" rx="1.5" fill="#ffffff" />
+</svg>
+  <text x="60" y="37" class="title">Revenue by month</text>
+  <text x="514" y="36" text-anchor="end" class="label">Orders  /  Sum</text>
+  <path d="M0 62H540" stroke="#ffffff" stroke-opacity=".14"/>
+  <text x="26" y="113" class="metric">$54,000</text>
+  <text x="184" y="112" class="label">in June</text>
+  <path d="M26 141H514M26 186H514M26 231H514M26 276H514" stroke="#fff" stroke-opacity=".13" stroke-dasharray="4 4"/>
+  <text x="67" y="304" text-anchor="middle" class="label">Jan</text>
+  <rect x="42" y="221" width="50" height="55" rx="5" fill="url(#series)"/>
+  <text x="148" y="304" text-anchor="middle" class="label">Feb</text>
+  <rect x="123" y="201" width="50" height="75" rx="5" fill="url(#series)"/>
+  <text x="229" y="304" text-anchor="middle" class="label">Mar</text>
+  <rect x="204" y="216" width="50" height="60" rx="5" fill="url(#series)"/>
+  <text x="311" y="304" text-anchor="middle" class="label">Apr</text>
+  <rect x="286" y="198" width="50" height="78" rx="5" fill="url(#series)"/>
+  <text x="392" y="304" text-anchor="middle" class="label">May</text>
+  <rect x="367" y="168" width="50" height="108" rx="5" fill="url(#series)"/>
+  <text x="473" y="304" text-anchor="middle" class="label">Jun</text>
+  <rect x="448" y="141" width="50" height="135" rx="5" fill="url(#series)"/>
+</svg>
