@@ -54,7 +54,6 @@ const shotAlt = 'The report builder: a palette of block kinds above a twelve col
 const shotCaption = 'The builder, with a block palette and resize corners on every tile. Sample numbers; the grid, the packing and the drag behaviour are the real thing.'
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -87,4 +86,3 @@ const shotCaption = 'The builder, with a block palette and resize corners on eve
 
     @include('SiteFooter')
   </div>
-</template>
