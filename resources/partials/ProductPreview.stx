@@ -1,6 +1,7 @@
 <figure class="mx-auto my-12 px-5 max-w-5xl">
   <a
     href="/dashboard-preview.webp"
+    data-no-router
     aria-label="Open the full-size ReportsHQ screenshot"
     class="block p-2 sm:p-4 bg-indigo-500/10 rounded-2xl"
   >
@@ -16,6 +17,6 @@
   </a>
   <figcaption class="flex flex-wrap gap-2 items-center justify-between mt-4 text-sm">
     <span><strong>Store performance</strong> · Sample data</span>
-    <a href="/dashboard-preview.webp" class="py-2 underline underline-offset-4">View full size</a>
+    <a href="/dashboard-preview.webp" data-no-router class="py-2 underline underline-offset-4">View full size</a>
   </figcaption>
 </figure>
