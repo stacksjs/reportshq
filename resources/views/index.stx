@@ -278,7 +278,6 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
 }
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -345,6 +344,8 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
           </div>
         </div>
       </section>
+
+      @include('ProductPreview')
 
       {{-- The narrative, as three steps rather than three equal boxes of
            adjectives. --}}
@@ -442,4 +443,3 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
 
     @include('SiteFooter')
   </div>
-</template>

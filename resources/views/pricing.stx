@@ -128,7 +128,6 @@ const faqs = [
 ]
 </script>
 
-<template>
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('SiteNav')
 
@@ -245,9 +244,9 @@ const faqs = [
           Create an account
         </a>
       </section>
+      @include('ProductPreview')
     </main>
 
     @include('SiteFooter')
   </div>
-</template>
 
