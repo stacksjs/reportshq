@@ -142,6 +142,7 @@ const faqs = [
         <p class="mt-4 leading-relaxed text-base text-muted">
           Choose a licence for each installed application. Your reports keep running even if you exceed a plan limit.
         </p>
+        <p class="mt-4 text-sm">Using Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?reportshq=hobby#bundle">Bundle two or more paid HQ apps and request 20% off monthly licence fees for 12 months.</a></p>
       </div>
 
       {{-- The billing toggle carries no JavaScript.
