@@ -70,10 +70,12 @@ import { withConnectReturn } from '@stacksjs/hq/connect-return'
 // data on top of the markup that already holds it.
 const error = state('')
 const loading = state(false)
+const bundle = state(useRoute().hash === '#bundle')
+const bundleMessage = state('')
 const connected = state('')
 
 /** What the approve action answers with. */
-interface ApproveResponse { error?: string, project?: { name?: string } }
+interface ApproveResponse { bundleSent?: boolean, error?: string, project?: { name?: string } }
 
 async function approve(event: SubmitEvent): Promise<void> {
   event.preventDefault()
@@ -98,7 +100,7 @@ async function approve(event: SubmitEvent): Promise<void> {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ confirm: typed }),
+      body: JSON.stringify({ ...(bundle() ? { bundle: true } : {}), confirm: typed }),
     })
     const data = await res.json().catch(() => ({})) as ApproveResponse
     if (res.status === 401) {
@@ -109,6 +111,8 @@ async function approve(event: SubmitEvent): Promise<void> {
       error.set(data.error || 'Could not approve the connection.')
       return
     }
+    if (bundle())
+      bundleMessage.set(data.bundleSent ? 'Check your inbox for a 15-minute confirmation link.' : 'Could not send the bundle link. Run Buddy again to retry.')
     connected.set(data.project?.name || 'Your application')
   }
   catch {
@@ -152,6 +156,7 @@ async function approve(event: SubmitEvent): Promise<void> {
         @if (approvable)
           <div :hidden="!connected()" hidden role="status">
             <h1 class="font-semibold text-2xl tracking-tight">Connected</h1>
+            <p role="status" class="mt-2 text-sm">{{ bundleMessage() }}</p>
             <p class="mt-1 text-muted text-sm"><span class="font-medium text-ink">{{ connected() }}</span> has its licence. You can close this tab and return to your terminal.</p>
           </div>
 
@@ -167,6 +172,7 @@ async function approve(event: SubmitEvent): Promise<void> {
 
             <input type="hidden" name="code" value="{{ connectCode }}" />
 
+            <label class="block mb-4 text-sm"><input type="checkbox" :model="bundle" /> Email me a private link to check all my HQ monthly subscriptions for the 20% Stacks bundle.</label>
             <label class="block">
               <span class="block mb-1 text-muted text-sm">Confirmation code from your terminal</span>
               <input

@@ -1,3 +1,4 @@
+import { inviteBundle } from '../../Hq/bundle'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
@@ -48,7 +49,8 @@ export default new Action({
           reason: result.reason,
         }, result.reason === 'already_approved' ? 409 : 410)
       }
-      return json({ ok: true, project: result.project })
+      const bundleSent = await inviteBundle(request.get('bundle'), Number(user.id), String(result.project.id))
+      return json({ ok: true, project: result.project, bundleSent })
     }
     catch (error) {
       if (error instanceof ConnectRefusedError)

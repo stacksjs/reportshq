@@ -50,7 +50,7 @@ describe('the confirmation code', () => {
 
   test('is asked for by the page and never rendered or computed by it', () => {
     expect(page).toContain('name="confirm"')
-    expect(page).toContain('body: JSON.stringify({ confirm: typed })')
+    expect(page).toContain('body: JSON.stringify({ ...(bundle() ? { bundle: true } : {}), confirm: typed })')
     // If the page could compute or print the code, a person sent the link
     // could approve with no terminal at all.
     expect(page).not.toContain('confirmationCode')
@@ -72,7 +72,7 @@ describe('the approve page', () => {
   test('never holds a licence: it goes to the terminal, not the browser', () => {
     expect(page).not.toContain('licenseKey')
     expect(page).not.toContain('license.key')
-    expect(approveAction).toContain('return json({ ok: true, project: result.project })')
+    expect(approveAction).toContain('return json({ ok: true, project: result.project, bundleSent })')
   })
 })
 
