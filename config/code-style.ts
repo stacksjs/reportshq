@@ -71,6 +71,8 @@ const config: PickierOptions = {
     // user-typed sub-commands through to bun. Block it project-wide rather
     // than scattering per-file disables.
     'shell/no-eval': 'off',
+    // Model-driven migrations — define schemas in ./app/models and generate migrations via buddy
+    'pickier/no-handrolled-migrations': 'error',
   },
 
   ignores: [

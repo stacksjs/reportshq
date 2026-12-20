@@ -1,3 +1,4 @@
+-- qb:generated
 UPDATE "teams"
 SET "member_count" = (
   SELECT COUNT(*)

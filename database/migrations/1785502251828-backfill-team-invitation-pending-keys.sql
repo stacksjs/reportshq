@@ -1,3 +1,4 @@
+-- qb:generated
 -- Keep the newest invitation active when historical data contains duplicate pending rows.
 UPDATE "team_invitations"
 SET

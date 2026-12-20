@@ -1,3 +1,4 @@
+-- qb:generated
 -- Hand-written, and deliberately not carrying the `@generated` marker.
 --
 -- WHY THESE TABLES WERE MISSING

@@ -1,3 +1,4 @@
+-- qb:generated
 WITH duplicate_names AS (
   SELECT id
   FROM (

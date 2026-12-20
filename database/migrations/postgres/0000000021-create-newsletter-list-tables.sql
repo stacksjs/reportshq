@@ -1,3 +1,4 @@
+-- qb:generated
 -- Hand-written, like 0000000018, and deliberately not carrying the
 -- `@generated` marker.
 --

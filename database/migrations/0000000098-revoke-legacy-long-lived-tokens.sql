@@ -1,3 +1,4 @@
+-- qb:generated
 -- #1839 — Auth: bearer tokens never expire — add expiry + rotation
 --
 -- Revoke every existing access + refresh token at the moment we ship

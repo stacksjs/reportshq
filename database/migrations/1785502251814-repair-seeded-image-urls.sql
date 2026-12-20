@@ -1,3 +1,4 @@
+-- qb:generated
 UPDATE "products"
 SET "image_url" = 'https://picsum.photos/seed/product-' || CAST("id" AS TEXT) || '/640/480'
 WHERE "image_url" LIKE 'https://via.placeholder.com/%';
