@@ -249,7 +249,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: '24'
+          node-version: '26.15.1'
 
       - name: Require Lighthouse scores of at least 95 on mobile and desktop
         timeout-minutes: 12
