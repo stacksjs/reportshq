@@ -63,6 +63,26 @@ defineClientPayload({ twoFactorEnabled })
 </script>
 
 <script client>
+import {
+  applyReportshqTheme,
+  selectedTheme,
+  themeOptions,
+} from '../functions/desktop-appearance'
+
+const lightThemes = themeOptions('light')
+const darkThemes = themeOptions('dark')
+const lightThemeId = state(selectedTheme('light'))
+const darkThemeId = state(selectedTheme('dark'))
+
+function handleThemeChange(mode: 'light' | 'dark', event: Event): void {
+  const target = event.target as HTMLSelectElement | null
+  if (!target?.value)
+    return
+  const next = applyReportshqTheme(mode, target.value)
+  lightThemeId.set(next.light)
+  darkThemeId.set(next.dark)
+}
+
 // Signing out, as stx client code rather than the DOM-walking script this used
 // to be (stx-standards rule 8). It replaced a bare script that held the button
 // by id and wrote its label and `disabled` by hand; `signingOut` owns both now.
@@ -434,6 +454,39 @@ async function handleSignOut(): Promise<void> {
                 <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="mt-3 px-4 py-2 font-medium text-sm text-warn border border-line rounded-lg hover:border-warn disabled:opacity-60">{{ twoFaBusy() ? 'Turning off' : 'Turn off two-factor' }}</button>
               </form>
             @endif
+          </Card>
+        </div>
+
+        <div class="mt-6">
+          <Card padding="none" className="report-action-panel">
+            <h2 class="font-medium text-sm">Appearance</h2>
+            <p class="mt-1 max-w-[60ch] text-muted text-sm">
+              Choose from all 41 Rex light and dark themes. Defaults to Sunlit Parchment in light mode and Saffron Nightfall in dark mode.
+            </p>
+            <div class="grid gap-4 mt-4 sm:grid-cols-2">
+              <label class="block">
+                <span class="block mb-1 text-muted text-xs">Light theme</span>
+                <select
+                  name="light-theme"
+                  :value="lightThemeId()"
+                  @change="handleThemeChange('light', $event)"
+                  class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
+                >
+                  <option :for="opt in lightThemes" :key="opt.value" :value="opt.value" :selected="opt.value === lightThemeId()">{{ opt.label }}</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="block mb-1 text-muted text-xs">Dark theme</span>
+                <select
+                  name="dark-theme"
+                  :value="darkThemeId()"
+                  @change="handleThemeChange('dark', $event)"
+                  class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
+                >
+                  <option :for="opt in darkThemes" :key="opt.value" :value="opt.value" :selected="opt.value === darkThemeId()">{{ opt.label }}</option>
+                </select>
+              </label>
+            </div>
           </Card>
         </div>
 
