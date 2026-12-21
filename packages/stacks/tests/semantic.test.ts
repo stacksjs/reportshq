@@ -47,8 +47,9 @@ describe('semantic registry', () => {
   })
 
   it('accepts only the grains the compiler implements', () => {
-    expect(['hour', 'day', 'week', 'month'].map(Registry.grain)).toEqual(['hour', 'day', 'week', 'month'])
-    expect(() => Registry.grain('quarter')).toThrow(SemanticError)
+    expect(['hour', 'day', 'week', 'month', 'quarter', 'year', 'day_of_week', 'hour_of_day'].map(Registry.grain))
+      .toEqual(['hour', 'day', 'week', 'month', 'quarter', 'year', 'day_of_week', 'hour_of_day'])
+    expect(() => Registry.grain('decade')).toThrow(SemanticError)
     expect(() => Registry.grain(null)).toThrow(/not a grain/)
   })
 
@@ -67,7 +68,7 @@ describe('semantic registry', () => {
       time: ['placed'],
       relations: [{ name: 'customer', table: 'customers', models: [], fansOut: false }],
     }])
-    expect(choices.grains).toEqual(['hour', 'day', 'week', 'month'])
+    expect(choices.grains).toEqual(['hour', 'day', 'week', 'month', 'quarter', 'year', 'day_of_week', 'hour_of_day'])
     expect(choices.operators).toContain('contains')
     expect(choices.operators).toContain('starts_with')
   })

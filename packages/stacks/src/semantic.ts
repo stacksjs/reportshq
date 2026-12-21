@@ -1,5 +1,13 @@
-import type { Grain, MeasureDescription, ModelDescription, RelationDescription, ScopeValue, TimeColumnDescription } from './types'
-import { AGGREGATES, FILTER_OPERATORS, GRAINS } from './types'
+import type {
+  DatePreset,
+  Grain,
+  MeasureDescription,
+  ModelDescription,
+  RelationDescription,
+  ScopeValue,
+  TimeColumnDescription,
+} from './types'
+import { AGGREGATES, DATE_PRESETS, FILTER_OPERATORS, FORMULA_OPS, GRAINS } from './types'
 
 const IDENTIFIER_RE = /^[A-Za-z_][\w$]*$/
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -71,14 +79,55 @@ export class Registry {
     const measures: Record<string, MeasureDescription> = Object.create(null)
     for (const [measureKey, measure] of Object.entries(description.measures ?? {})) {
       assertSafeKey(measureKey, `Measure key on '${key}'`)
-      if (!(AGGREGATES as readonly string[]).includes(measure.aggregate)) {
-        throw new SemanticError(
-          `Measure '${measureKey}' on '${key}' has unknown aggregate '${String(measure.aggregate)}'. Use one of: ${AGGREGATES.join(', ')}.`,
-        )
+      if (measure.formula) {
+        if (!(FORMULA_OPS as readonly string[]).includes(measure.formula.op)) {
+          throw new SemanticError(
+            `Formula measure '${measureKey}' on '${key}' has unknown operator '${String(measure.formula.op)}'. Use one of: ${FORMULA_OPS.join(', ')}.`,
+          )
+        }
+        assertSafeKey(measure.formula.left, `Formula left operand on '${key}.${measureKey}'`)
+        assertSafeKey(measure.formula.right, `Formula right operand on '${key}.${measureKey}'`)
+        measures[measureKey] = {
+          ...measure,
+          aggregate: 'formula',
+          formula: { ...measure.formula },
+        }
       }
-      if (measure.column !== undefined)
-        assertColumnIdentifier(measure.column, `Column for measure '${measureKey}' on '${key}'`)
-      measures[measureKey] = { ...measure }
+      else {
+        if (!measure.aggregate || !(AGGREGATES as readonly string[]).includes(measure.aggregate)) {
+          throw new SemanticError(
+            `Measure '${measureKey}' on '${key}' has unknown aggregate '${String(measure.aggregate)}'. Use one of: ${AGGREGATES.join(', ')}.`,
+          )
+        }
+        if (measure.column !== undefined)
+          assertColumnIdentifier(measure.column, `Column for measure '${measureKey}' on '${key}'`)
+        measures[measureKey] = {
+          ...measure,
+          ...(measure.filter ? { filter: measure.filter.map(f => ({ ...f })) } : {}),
+        }
+      }
+    }
+
+    // Verify every formula operand refers to an existing measure on this model without cycles.
+    for (const [measureKey, measure] of Object.entries(measures)) {
+      if (!measure.formula)
+        continue
+      const visit = (currentKey: string, stack: Set<string>): void => {
+        if (stack.has(currentKey))
+          throw new SemanticError(`Formula measure '${measureKey}' on '${key}' contains a circular reference via '${currentKey}'.`)
+        const target = Object.hasOwn(measures, currentKey) ? measures[currentKey] : undefined
+        if (!target)
+          throw new SemanticError(`Formula measure '${measureKey}' on '${key}' references unknown measure '${currentKey}'.`)
+        if (target.formula) {
+          const next = new Set(stack)
+          next.add(currentKey)
+          visit(target.formula.left, next)
+          visit(target.formula.right, next)
+        }
+      }
+      const rootStack = new Set([measureKey])
+      visit(measure.formula.left, rootStack)
+      visit(measure.formula.right, rootStack)
     }
 
     const dimensions: Record<string, string> = Object.create(null)
@@ -131,6 +180,21 @@ export class Registry {
     if (description.softDeleteColumn !== undefined)
       softDeleteColumn = assertColumnIdentifier(description.softDeleteColumn, `softDeleteColumn on '${key}'`)
 
+    let drillThroughColumns: string[] | undefined
+    if (description.drillThroughColumns !== undefined) {
+      drillThroughColumns = []
+      const seenCols = new Set<string>()
+      for (const col of description.drillThroughColumns) {
+        const valid = assertColumnIdentifier(col, `drillThroughColumns entry on '${key}'`)
+        if (!seenCols.has(valid)) {
+          seenCols.add(valid)
+          drillThroughColumns.push(valid)
+        }
+      }
+    }
+
+    const scopeFn = typeof description.scope === 'function' ? description.scope : undefined
+
     this.models.set(key, {
       table: description.table,
       measures,
@@ -139,6 +203,8 @@ export class Registry {
       ...(relations ? { relations } : {}),
       ...(where ? { where } : {}),
       ...(softDeleteColumn ? { softDeleteColumn } : {}),
+      ...(drillThroughColumns ? { drillThroughColumns } : {}),
+      ...(scopeFn ? { scope: scopeFn } : {}),
     })
     return this
   }
@@ -176,7 +242,10 @@ export class Registry {
       )
     }
 
-    if (!(AGGREGATES as readonly string[]).includes(measure.aggregate)) {
+    if (measure.formula)
+      return measure
+
+    if (!measure.aggregate || !(AGGREGATES as readonly string[]).includes(measure.aggregate)) {
       throw new SemanticError(
         `Measure '${measureKey}' on '${modelKey}' has unknown aggregate '${String(measure.aggregate)}'.`,
       )
@@ -186,6 +255,31 @@ export class Registry {
       throw new SemanticError(`Measure '${measureKey}' is a ${measure.aggregate} and needs a column.`)
 
     return measure
+  }
+
+  /** Allowlisted columns safe to project in drill-through row previews. */
+  drillThroughColumns(modelKey: string): string[] {
+    const model = this.model(modelKey)
+    if (model.drillThroughColumns && model.drillThroughColumns.length > 0)
+      return [...model.drillThroughColumns]
+
+    const cols: string[] = []
+    const seen = new Set<string>()
+    const add = (col: string | undefined) => {
+      if (col && !seen.has(col)) {
+        seen.add(col)
+        cols.push(col)
+      }
+    }
+
+    for (const col of Object.values(model.dimensions))
+      add(col)
+    for (const entry of Object.values(model.time))
+      add(typeof entry === 'string' ? entry : entry.column)
+    for (const m of Object.values(model.measures))
+      add(m.column)
+
+    return cols
   }
 
   /** The column a dimension names, checked against the allowlist. */
@@ -285,13 +379,14 @@ export class Registry {
       key: string
       table: string
       measures: string[]
-      measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'] }>
+      measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'], formula?: boolean, filtered?: boolean }>
       dimensions: string[]
       time: string[]
       relations: Array<{ name: string, table: string, models: string[], fansOut: boolean }>
     }>
     grains: readonly Grain[]
     operators: readonly string[]
+    presets: readonly DatePreset[]
   } {
     const tableToModels = new Map<string, string[]>()
     for (const key of this.keys()) {
@@ -304,11 +399,13 @@ export class Registry {
     return {
       models: this.keys().map((key) => {
         const model = this.model(key)
-        const measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'] }> = {}
+        const measureMeta: Record<string, { aggregate: MeasureDescription['aggregate'], unit?: MeasureDescription['unit'], formula?: boolean, filtered?: boolean }> = {}
         for (const [mKey, measure] of Object.entries(model.measures)) {
           measureMeta[mKey] = {
-            aggregate: measure.aggregate,
+            aggregate: measure.formula ? 'formula' : measure.aggregate,
             ...(measure.unit ? { unit: measure.unit } : {}),
+            ...(measure.formula ? { formula: true } : {}),
+            ...(measure.filter && measure.filter.length > 0 ? { filtered: true } : {}),
           }
         }
         const relations = Object.entries(model.relations ?? {}).map(([name, rel]) => ({
@@ -330,6 +427,7 @@ export class Registry {
       }),
       grains: GRAINS,
       operators: FILTER_OPERATORS,
+      presets: DATE_PRESETS,
     }
   }
 }

@@ -239,7 +239,7 @@ describe('@reportshq/stacks Wave 3 hardening', () => {
       to: '2026-07-14',
       compare: true,
     })
-    expect(emptyAvg.comparison).toEqual({ change: null })
+    expect(emptyAvg.comparison?.change).toBeNull()
 
     // Compare with limit:1 must still compare ungrouped current vs ungrouped prior.
     const limitedCompare = await compiler.run({
