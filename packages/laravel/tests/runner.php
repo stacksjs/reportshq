@@ -21,6 +21,18 @@ namespace Illuminate\Database {
     }
 }
 
+namespace Illuminate\Database\Eloquent {
+    if (! class_exists(Model::class)) {
+        abstract class Model {}
+    }
+}
+
+namespace Illuminate\Database\Eloquent\Relations {
+    if (! class_exists(BelongsTo::class)) {
+        class BelongsTo {}
+    }
+}
+
 namespace {
     require __DIR__.'/../src/License.php';
     require __DIR__.'/../src/Semantic/GrainMismatch.php';
@@ -31,6 +43,7 @@ namespace {
     require __DIR__.'/../src/Semantic/Model.php';
     require __DIR__.'/../src/Semantic/Registry.php';
     require __DIR__.'/../src/Query/Dialect.php';
+    require __DIR__.'/../src/Query/DatePreset.php';
     require __DIR__.'/../src/Query/PostgresDialect.php';
     require __DIR__.'/../src/Query/MySqlDialect.php';
     require __DIR__.'/../src/Query/SqliteDialect.php';
@@ -38,12 +51,18 @@ namespace {
     require __DIR__.'/../src/Query/Query.php';
     require __DIR__.'/../src/Query/Compiled.php';
     require __DIR__.'/../src/Query/Compiler.php';
+    require __DIR__.'/../src/Reports/Alert.php';
+    require __DIR__.'/../src/Reports/Block.php';
+    require __DIR__.'/../src/Reports/AiQuery.php';
     require __DIR__.'/../src/Reports/Runner.php';
     require __DIR__.'/../src/Charts/Elements.php';
 
     use Illuminate\Database\ConnectionInterface;
     use ReportsHQ\Laravel\Charts\Elements;
     use ReportsHQ\Laravel\License;
+    use ReportsHQ\Laravel\Query\DatePreset;
+    use ReportsHQ\Laravel\Reports\AiQuery;
+    use ReportsHQ\Laravel\Reports\Alert;
     use ReportsHQ\Laravel\Reports\Runner as ReportRunner;
     use ReportsHQ\Laravel\Semantic\Dimension;
     use ReportsHQ\Laravel\Semantic\Measure;
@@ -367,6 +386,79 @@ namespace {
         $json = json_encode(['command' => serialize($encoded)], JSON_THROW_ON_ERROR);
         $t->assert(is_string($json) && $json !== '', 'base64-encoded binary attachment must JSON-encode cleanly');
         $t->same($rawZip, base64_decode($encoded, true), 'decoded bytes must round-trip identically');
+    });
+
+    $t->test('supports quarter/year/day_of_week/hour_of_day grains, cumulative, rollingWindow, reportFilters, presets, alerts, and AI validation', function (TestHarness $t) use ($makeFixture): void {
+        [, $registry, $runner] = $makeFixture();
+
+        // Quarter grain
+        $q = $runner->block([
+            'kind' => 'bar',
+            'title' => 'Quarterly revenue',
+            'query' => [
+                'model' => 'order',
+                'measure' => 'revenue',
+                'time' => ['model' => 'order', 'key' => 'created_at'],
+                'grain' => 'quarter',
+                'from' => '2026-07-01',
+                'to' => '2026-09-30',
+            ],
+        ]);
+        $t->same(null, $q['error'], 'quarter grain expected no error');
+        $t->same('2026-Q3', $q['series'][0]['points'][0]['t'] ?? null, 'quarter bucket format');
+
+        // Cumulative & reportFilters fan-out (ignores unknown key)
+        $cum = $runner->block([
+            'kind' => 'line',
+            'title' => 'Cumulative US revenue',
+            'query' => [
+                'model' => 'order',
+                'measure' => 'revenue',
+                'time' => ['model' => 'order', 'key' => 'created_at'],
+                'grain' => 'day',
+                'from' => '2026-08-01',
+                'to' => '2026-08-02',
+                'cumulative' => true,
+            ],
+        ], 'UTC', null, null, ['region' => 'us', 'unknown_dim' => 'ignored']);
+        $t->same(null, $cum['error'], 'cumulative expected no error');
+        $t->same([100.0, 150.0], array_column($cum['series'][0]['points'], 'value'), 'running cumulative total');
+
+        // DatePreset resolution
+        $now = new \DateTimeImmutable('2026-05-15 12:00:00', new \DateTimeZone('UTC'));
+        $t->same(['from' => '2026-05-09', 'to' => '2026-05-15'], DatePreset::resolve('7d', 'UTC', $now), '7d preset');
+        $t->same(['from' => '2026-04-01', 'to' => '2026-05-15'], DatePreset::resolve('qtd', 'UTC', $now), 'qtd preset');
+        $t->same(['from' => '2025-01-01', 'to' => '2025-12-31'], DatePreset::resolve('last_year', 'UTC', $now), 'last_year preset');
+
+        // Alert evaluation
+        $alerts = Alert::evaluate([$cum], [
+            ['block_title' => 'Cumulative US revenue', 'op' => 'gte', 'threshold' => 150, 'label' => 'US target'],
+            ['block_title' => 'Cumulative US revenue', 'op' => 'lt', 'threshold' => 100, 'label' => 'US floor'],
+        ]);
+        $t->same(true, $alerts[0]['triggered'], 'gte alert triggers');
+        $t->same(false, $alerts[1]['triggered'], 'lt alert stays quiet');
+
+        // Safe AI query validation
+        $prompt = AiQuery::describeForPrompt($registry);
+        $t->assert(str_contains($prompt, 'revenue(sum)'), 'AI prompt lists allowlisted measures');
+        $validAi = AiQuery::parseAndValidate('{"kind":"pivot","title":"Orders","query":{"model":"order","measure":"revenue","dimension":{"key":"region"}}}', $registry);
+        $t->same('pivot', $validAi['kind'], 'AI validated pivot kind');
+
+        $rejected = false;
+        try {
+            AiQuery::parseAndValidate('{"kind":"bar","query":{"model":"order","measure":"revenue","dimension":{"key":"password"}}}', $registry);
+        } catch (\InvalidArgumentException) {
+            $rejected = true;
+        }
+        $t->assert($rejected, 'AI validator must reject unallowlisted dimension');
+
+        // Elements render new block kinds
+        $pivotHtml = Elements::render(['kind' => 'pivot', 'title' => 'Matrix', 'series' => [], 'total' => 0, 'error' => null]);
+        $comboHtml = Elements::render(['kind' => 'combo', 'title' => 'Combo', 'series' => [], 'total' => 0, 'error' => null]);
+        $stackedHtml = Elements::render(['kind' => 'bar_stacked', 'title' => 'Stacked', 'series' => [], 'total' => 0, 'error' => null]);
+        $t->assert(str_contains($pivotHtml, '<stacks-pivot-table'), 'pivot tag');
+        $t->assert(str_contains($comboHtml, '<stacks-combo-chart'), 'combo tag');
+        $t->assert(str_contains($stackedHtml, 'variant="stacked"'), 'stacked bar variant');
     });
 
     echo "\n";

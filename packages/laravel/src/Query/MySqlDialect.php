@@ -34,6 +34,10 @@ final class MySqlDialect extends Dialect
             // Back up to the Monday, then truncate to the day.
             'week' => "DATE_FORMAT(DATE_SUB({$shifted}, INTERVAL WEEKDAY({$shifted}) DAY), '%Y-%m-%dT00:00:00Z')",
             'month' => "DATE_FORMAT({$shifted}, '%Y-%m-01T00:00:00Z')",
+            'quarter' => "CONCAT(YEAR({$shifted}), '-Q', QUARTER({$shifted}))",
+            'year' => "DATE_FORMAT({$shifted}, '%Y')",
+            'day_of_week' => "(WEEKDAY({$shifted}) + 1)",
+            'hour_of_day' => "DATE_FORMAT({$shifted}, '%H:00')",
         };
     }
 

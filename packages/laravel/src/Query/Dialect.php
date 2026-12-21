@@ -24,7 +24,7 @@ namespace ReportsHQ\Laravel\Query;
  */
 abstract class Dialect
 {
-    public const GRAINS = ['hour', 'day', 'week', 'month'];
+    public const GRAINS = ['hour', 'day', 'week', 'month', 'quarter', 'year', 'day_of_week', 'hour_of_day'];
 
     abstract public function quote(string $identifier): string;
 

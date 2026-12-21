@@ -6,6 +6,7 @@ namespace ReportsHQ\Laravel\Reports;
 
 use Illuminate\Database\ConnectionInterface;
 use ReportsHQ\Laravel\Query\Compiler;
+use ReportsHQ\Laravel\Query\DatePreset;
 use ReportsHQ\Laravel\Query\Dialect;
 use ReportsHQ\Laravel\Query\Filter;
 use ReportsHQ\Laravel\Query\Query;
@@ -39,14 +40,27 @@ final class Runner
      * Run every block of a report.
      *
      * @param  list<array<string, mixed>>  $blocks
+     * @param  array<string, mixed>  $reportFilters
      * @return list<array<string, mixed>>
      */
-    public function report(array $blocks, string $timezone = 'UTC', ?string $from = null, ?string $to = null): array
-    {
+    public function report(
+        array $blocks,
+        string $timezone = 'UTC',
+        ?string $from = null,
+        ?string $to = null,
+        array $reportFilters = [],
+        ?string $preset = null,
+    ): array {
+        if ($from === null && $to === null && $preset !== null && DatePreset::isValid($preset)) {
+            $resolved = DatePreset::resolve($preset, $timezone);
+            $from = $resolved['from'];
+            $to = $resolved['to'];
+        }
+
         $results = [];
 
         foreach ($blocks as $block) {
-            $results[] = $this->block($block, $timezone, $from, $to);
+            $results[] = $this->block($block, $timezone, $from, $to, $reportFilters);
         }
 
         return $results;
@@ -56,10 +70,16 @@ final class Runner
      * Run one block, or explain why it did not run.
      *
      * @param  array<string, mixed>  $block
+     * @param  array<string, mixed>  $reportFilters
      * @return array<string, mixed>
      */
-    public function block(array $block, string $timezone = 'UTC', ?string $from = null, ?string $to = null): array
-    {
+    public function block(
+        array $block,
+        string $timezone = 'UTC',
+        ?string $from = null,
+        ?string $to = null,
+        array $reportFilters = [],
+    ): array {
         $rendered = $block + ['error' => null, 'series' => [], 'total' => null];
 
         if (($block['kind'] ?? null) === 'note') {
@@ -71,6 +91,34 @@ final class Runner
         $measureKey = is_string($config['measure'] ?? null) ? trim($config['measure']) : '';
         if ($modelKey === '' || $measureKey === '') {
             return $rendered;
+        }
+
+        // Fan out dashboard-level reportFilters only for dimensions declared on this model.
+        $modelDef = $this->registry->model($modelKey);
+        if ($reportFilters !== [] && $modelDef !== null) {
+            $existingFilters = is_array($config['filters'] ?? null) ? $config['filters'] : [];
+            foreach ($reportFilters as $fKey => $fVal) {
+                if (! is_string($fKey) || $fVal === null || $fVal === '' || $modelDef->dimension($fKey) === null) {
+                    continue;
+                }
+                if (is_array($fVal)) {
+                    $clean = array_values(array_filter($fVal, static fn (mixed $v): bool => $v !== null && $v !== ''));
+                    if ($clean !== []) {
+                        $existingFilters[] = ['model' => $modelKey, 'field' => $fKey, 'operator' => 'in', 'value' => $clean];
+                    }
+                } else {
+                    $existingFilters[] = ['model' => $modelKey, 'field' => $fKey, 'operator' => 'is', 'value' => $fVal];
+                }
+            }
+            $config['filters'] = $existingFilters;
+            $block['query'] = $config;
+        }
+
+        if ($from === null && $to === null && is_string($config['preset'] ?? null) && DatePreset::isValid($config['preset']) && empty($config['from']) && empty($config['to'])) {
+            $resolved = DatePreset::resolve($config['preset'], $timezone);
+            $config['from'] = $resolved['from'];
+            $config['to'] = $resolved['to'];
+            $block['query'] = $config;
         }
 
         try {
@@ -118,6 +166,47 @@ final class Runner
 
             foreach ($series as $idx => $entry) {
                 unset($series[$idx]['__internalKey']);
+            }
+
+            if ($query->grain === 'day_of_week') {
+                $days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                foreach ($series as $idx => $entry) {
+                    foreach ($entry['points'] as $pIdx => $pt) {
+                        $num = is_numeric($pt['t']) ? (int) $pt['t'] : 0;
+                        if ($num >= 1 && $num <= 7) {
+                            $series[$idx]['points'][$pIdx]['t'] = $days[$num - 1];
+                        }
+                    }
+                }
+            }
+
+            if (($config['cumulative'] ?? false) === true) {
+                foreach ($series as $idx => $entry) {
+                    $running = 0.0;
+                    foreach ($entry['points'] as $pIdx => $pt) {
+                        $running += (float) $pt['value'];
+                        $series[$idx]['points'][$pIdx]['value'] = $cast === 'int' ? (int) round($running) : $running;
+                    }
+                    $series[$idx]['total'] = $cast === 'int' ? (int) round($running) : $running;
+                }
+                if (count($series) === 1) {
+                    $rendered['total'] = $series[0]['total'];
+                }
+            }
+
+            if (isset($config['rollingWindow']) && is_numeric($config['rollingWindow']) && (int) $config['rollingWindow'] >= 2) {
+                $win = max(2, min(90, (int) $config['rollingWindow']));
+                foreach ($series as $idx => $entry) {
+                    $vals = array_map(static fn (array $pt): float => (float) $pt['value'], $entry['points']);
+                    foreach ($entry['points'] as $pIdx => $pt) {
+                        $start = max(0, $pIdx - $win + 1);
+                        $sum = 0.0;
+                        for ($k = $start; $k <= $pIdx; $k++) {
+                            $sum += $vals[$k];
+                        }
+                        $series[$idx]['points'][$pIdx]['value'] = $sum / ($pIdx - $start + 1);
+                    }
+                }
             }
 
             $rendered['series'] = $series;

@@ -24,9 +24,14 @@ final class Elements
         'big_number' => 'stacks-big-number',
         'line' => 'stacks-line-chart',
         'area' => 'stacks-line-chart',
+        'area_stacked' => 'stacks-line-chart',
         'bar' => 'stacks-bar-chart',
+        'bar_stacked' => 'stacks-bar-chart',
+        'bar_stacked_100' => 'stacks-bar-chart',
         'donut' => 'stacks-donut-chart',
         'table' => 'stacks-table-chart',
+        'pivot' => 'stacks-pivot-table',
+        'combo' => 'stacks-combo-chart',
         'funnel' => 'stacks-funnel-chart',
         'heatmap' => 'stacks-heatmap-chart',
         'note' => 'stacks-text-block',
@@ -65,6 +70,10 @@ final class Elements
         $kind = is_string($block['kind'] ?? null) ? $block['kind'] : 'note';
         $attributes = [];
 
+        if (is_scalar($block['id'] ?? null) && (string) $block['id'] !== '') {
+            $attributes['data-block-id'] = (string) $block['id'];
+        }
+
         if ($kind !== 'note') {
             $payload = [
                 'kind' => $kind,
@@ -77,19 +86,31 @@ final class Elements
                 'error' => null,
             ];
 
+            foreach (['goal', 'mode', 'thresholds', 'columns', 'tableRows', 'pivot', 'queryMeta'] as $extraKey) {
+                if (array_key_exists($extraKey, $block) && $block[$extraKey] !== null) {
+                    $payload[$extraKey] = $block[$extraKey];
+                }
+            }
+
             $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
             $attributes['result'] = is_string($json) ? $json : '{}';
         }
 
         if ($kind === 'area') {
             $attributes['variant'] = 'area';
+        } elseif ($kind === 'area_stacked') {
+            $attributes['variant'] = 'area_stacked';
+        } elseif ($kind === 'bar_stacked') {
+            $attributes['variant'] = 'stacked';
+        } elseif ($kind === 'bar_stacked_100') {
+            $attributes['variant'] = 'stacked_100';
         }
 
         if (is_scalar($block['title'] ?? null) && (string) $block['title'] !== '') {
             $attributes['title'] = (string) $block['title'];
         }
 
-        foreach (['unit', 'currency', 'body'] as $name) {
+        foreach (['unit', 'currency', 'body', 'mode'] as $name) {
             if (is_scalar($block[$name] ?? null)) {
                 $attributes[$name] = (string) $block[$name];
             }

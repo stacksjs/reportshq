@@ -16,7 +16,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Block extends Model
 {
-    public const KINDS = ['big_number', 'line', 'area', 'bar', 'donut', 'table', 'funnel', 'heatmap', 'note'];
+    public const KINDS = [
+        'big_number',
+        'line',
+        'area',
+        'area_stacked',
+        'bar',
+        'bar_stacked',
+        'bar_stacked_100',
+        'donut',
+        'table',
+        'pivot',
+        'combo',
+        'funnel',
+        'heatmap',
+        'note',
+    ];
 
     protected $table = 'reportshq_blocks';
 
@@ -78,7 +93,7 @@ class Block extends Model
         ];
 
         $query = is_array($this->query) ? $this->query : [];
-        if (isset($query['unit']) && is_string($query['unit']) && in_array($query['unit'], ['number', 'currency'], true)) {
+        if (isset($query['unit']) && is_string($query['unit']) && in_array($query['unit'], ['number', 'currency', 'percent'], true)) {
             $snapshot['unit'] = $query['unit'];
         }
         if (isset($query['currency']) && is_string($query['currency']) && preg_match('/^[A-Za-z]{3}\z/', trim($query['currency'])) === 1) {
@@ -86,6 +101,15 @@ class Block extends Model
         }
         if (array_key_exists('invert', $query) && is_bool($query['invert'])) {
             $snapshot['invert'] = $query['invert'];
+        }
+        if (isset($query['goal']) && is_array($query['goal']) && isset($query['goal']['value']) && is_numeric($query['goal']['value'])) {
+            $snapshot['goal'] = $query['goal'];
+        }
+        if (isset($query['tab']) && is_string($query['tab']) && trim($query['tab']) !== '') {
+            $snapshot['tab'] = trim($query['tab']);
+        }
+        if (isset($query['mode']) && is_string($query['mode']) && in_array($query['mode'], ['default', 'cohort'], true)) {
+            $snapshot['mode'] = $query['mode'];
         }
 
         return $snapshot;

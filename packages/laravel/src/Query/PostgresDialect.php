@@ -38,10 +38,20 @@ final class PostgresDialect extends Dialect
                 : "({$column} + INTERVAL '{$minutes} minutes')";
         }
 
+        if ($grain === 'day_of_week') {
+            return "CAST(EXTRACT(ISODOW FROM {$shifted}) AS INTEGER)";
+        }
+
+        if ($grain === 'hour_of_day') {
+            return "to_char({$shifted}, 'HH24\":00\"')";
+        }
+
         $format = match ($grain) {
             'hour' => 'YYYY-MM-DD"T"HH24:00:00"Z"',
             'day', 'week' => 'YYYY-MM-DD"T"00:00:00"Z"',
             'month' => 'YYYY-MM-01"T"00:00:00"Z"',
+            'quarter' => 'YYYY-"Q"Q',
+            'year' => 'YYYY',
         };
 
         return "to_char(date_trunc('{$grain}', {$shifted}), '{$format}')";

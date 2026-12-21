@@ -35,6 +35,10 @@ final class SqliteDialect extends Dialect
             'week' => "strftime('%Y-%m-%dT00:00:00Z', {$column}{$shift}, "
                 ."'-' || ((strftime('%w', {$column}{$shift}) + 6) % 7) || ' days')",
             'month' => "strftime('%Y-%m-01T00:00:00Z', {$column}{$shift})",
+            'quarter' => "strftime('%Y', {$column}{$shift}) || '-Q' || ((CAST(strftime('%m', {$column}{$shift}) AS INTEGER) - 1) / 3 + 1)",
+            'year' => "strftime('%Y', {$column}{$shift})",
+            'day_of_week' => "(((CAST(strftime('%w', {$column}{$shift}) AS INTEGER) + 6) % 7) + 1)",
+            'hour_of_day' => "strftime('%H:00', {$column}{$shift})",
         };
     }
 

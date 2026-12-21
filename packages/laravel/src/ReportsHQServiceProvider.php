@@ -14,6 +14,7 @@ use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use ReportsHQ\Laravel\Console\CheckReports;
 use ReportsHQ\Laravel\Console\SendScheduledReports;
 use ReportsHQ\Laravel\Http\ShareController;
 use ReportsHQ\Laravel\Reports\Runner;
@@ -107,7 +108,7 @@ final class ReportsHQServiceProvider extends ServiceProvider
             // Registered, never scheduled. An application knows whether it has
             // a scheduler running at all, and a package that adds itself to one
             // is a package that sends email nobody asked for.
-            $this->commands([SendScheduledReports::class]);
+            $this->commands([SendScheduledReports::class, CheckReports::class]);
         }
 
         $config = $this->app->make(Config::class);
