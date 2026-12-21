@@ -146,7 +146,13 @@ const reportFilterControls = Array.isArray(report?.filters)
       key: String(def.key),
       label: String(def.label || def.key),
       value: activeFilters[String(def.key)] ?? '',
-      options: Array.isArray(def.options) ? def.options.map(String) : [],
+      options: Array.isArray(def.options)
+        ? def.options.map((opt: any) => (
+            typeof opt === 'string'
+              ? { value: opt, label: opt }
+              : { value: String(opt?.value ?? ''), label: String(opt?.label ?? opt?.value ?? '') }
+          ))
+        : [],
     }))
   : []
 
@@ -232,7 +238,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
               @if (item.active)
                 <a href="{{ item.href }}" class="px-2.5 py-1 font-medium text-accent-ink text-xs bg-accent rounded-md" aria-current="true">{{ item.label }}</a>
               @else
-                <a href="{{ item.href }}" class="px-2.5 py-1 text-muted hover:text-ink text-xs bg-surface border border-line rounded-md transition">{{ item.label }}</a>
+                <a href="{{ item.href }}" class="px-2.5 py-1 text-muted text-xs hover:text-ink bg-surface border border-line rounded-md transition">{{ item.label }}</a>
               @endif
             @endforeach
           </div>
@@ -266,7 +272,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
                   >
                     <option value="">All</option>
                     @foreach (filter.options as opt)
-                      <option value="{{ opt }}" @if (filter.value === opt) selected @endif>{{ opt }}</option>
+                      <option value="{{ opt.value }}" @if (filter.value === opt.value) selected @endif>{{ opt.label }}</option>
                     @endforeach
                   </select>
                 </label>
@@ -300,9 +306,9 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
             <nav class="flex print:hidden gap-2 mt-4 border-b border-line" aria-label="Report tabs">
               @foreach (tabLinks as tabItem)
                 @if (tabItem.active)
-                  <a href="{{ tabItem.href }}" class="px-3 py-2 font-medium text-ink text-sm border-b-2 border-accent" aria-current="page">{{ tabItem.name }}</a>
+                  <a href="{{ tabItem.href }}" class="px-3 py-2 font-medium text-ink text-sm border-accent border-b-2" aria-current="page">{{ tabItem.name }}</a>
                 @else
-                  <a href="{{ tabItem.href }}" class="px-3 py-2 text-muted hover:text-ink text-sm transition">{{ tabItem.name }}</a>
+                  <a href="{{ tabItem.href }}" class="px-3 py-2 text-muted text-sm hover:text-ink transition">{{ tabItem.name }}</a>
                 @endif
               @endforeach
             </nav>

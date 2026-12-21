@@ -996,7 +996,7 @@ var je=globalThis.HTMLElement||class{},De=(t)=>String(t??"").replaceAll("&","&am
                         <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">Group</th>
                         `;for(let M of l(v))g+=`
                           <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">`,g+=e(M),g+=`</th>
-                        `;g+=`<th scope="col" class="pl-3 py-2 font-semibold text-right text-ink text-xs">Total</th>
+                        `;g+=`<th scope="col" class="pl-3 py-2 font-semibold text-ink text-right text-xs">Total</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1009,7 +1009,7 @@ var je=globalThis.HTMLElement||class{},De=(t)=>String(t??"").replaceAll("&","&am
                         </tr>
                       `}g+=`</tbody>
                     <tfoot>
-                      <tr class="border-t border-line bg-panel">
+                      <tr class="bg-panel border-line border-t">
                         <th scope="row" class="pr-3 py-2 font-semibold text-ink text-left text-xs">Total</th>
                         `;for(let M of l(b))g+=`
                           <td class="px-3 py-2 font-semibold text-ink text-right num">`,g+=e(M.text),g+=`</td>
@@ -1043,7 +1043,7 @@ var je=globalThis.HTMLElement||class{},De=(t)=>String(t??"").replaceAll("&","&am
                 @foreach (columns as col)
                   <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">{{ col }}</th>
                 @endforeach
-                <th scope="col" class="pl-3 py-2 font-semibold text-right text-ink text-xs">Total</th>
+                <th scope="col" class="pl-3 py-2 font-semibold text-ink text-right text-xs">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -1058,7 +1058,7 @@ var je=globalThis.HTMLElement||class{},De=(t)=>String(t??"").replaceAll("&","&am
               @endforeach
             </tbody>
             <tfoot>
-              <tr class="border-t border-line bg-panel">
+              <tr class="bg-panel border-line border-t">
                 <th scope="row" class="pr-3 py-2 font-semibold text-ink text-left text-xs">Total</th>
                 @foreach (colTotals as colTotal)
                   <td class="px-3 py-2 font-semibold text-ink text-right num">{{ colTotal.text }}</td>

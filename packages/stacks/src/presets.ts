@@ -1,4 +1,4 @@
-import type { DatePreset, RunRange } from './types'
+import type { DatePreset } from './types'
 import { DATE_PRESETS } from './types'
 
 export const DATE_PRESET_LABELS: Record<DatePreset, string> = {

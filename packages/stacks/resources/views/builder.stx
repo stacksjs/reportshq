@@ -245,7 +245,7 @@ const palette = [
             <span>Top-N limit</span>
             <input id="rhq-limit" type="number" min="1" max="500" placeholder="All" />
           </label>
-          <label class="rhq-field rhq-check-field">
+          <label class="rhq-check-field rhq-field">
             <input id="rhq-other" type="checkbox" />
             <span>Group tail as Other</span>
           </label>
@@ -270,7 +270,7 @@ const palette = [
               <option value="yoy">Year over year</option>
             </select>
           </label>
-          <label class="rhq-field rhq-check-field">
+          <label class="rhq-check-field rhq-field">
             <input id="rhq-cumulative" type="checkbox" />
             <span>Cumulative total</span>
           </label>

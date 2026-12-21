@@ -55,7 +55,15 @@ export const reports = [
     description: 'Who has signed up, and when.',
     status: 'published',
     filters: [
-      { key: 'plan', label: 'Plan', options: ['free', 'hobby', 'pro'] },
+      {
+        key: 'plan',
+        label: 'Plan',
+        options: [
+          { value: 'free', label: 'Free' },
+          { value: 'hobby', label: 'Hobby' },
+          { value: 'pro', label: 'Pro' },
+        ],
+      },
     ],
     blocks: [
       {

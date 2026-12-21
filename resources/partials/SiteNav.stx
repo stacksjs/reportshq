@@ -34,7 +34,7 @@ useEventListener('click', (event: MouseEvent) => {
   <a href="#main" class="skip-link">Skip to content</a>
 
   <header class="bg-canvas border-b border-line">
-    <div class="flex gap-1 sm:gap-4 items-center justify-between mx-auto px-3 sm:px-6 py-4 max-w-6xl">
+    <div class="flex gap-1 items-center justify-between sm:gap-4 mx-auto px-3 py-4 sm:px-6 max-w-6xl">
       <StxLink to="/" class="flex gap-2 items-center no-underline">
         <Wordmark />
       </StxLink>
@@ -47,7 +47,7 @@ useEventListener('click', (event: MouseEvent) => {
         >Pricing</StxLink>
         <a href="/docs" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Docs</a>
         <a href="/login" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
-        <a href="/register" data-no-router class="whitespace-nowrap ml-1 px-2 sm:px-3 py-1.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/register" data-no-router class="ml-1 px-2 py-1.5 sm:px-3 font-medium no-underline text-accent-ink text-sm whitespace-nowrap bg-accent rounded-lg">
           Start free
         </a>
         <button

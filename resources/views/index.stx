@@ -377,7 +377,7 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
                 <span :text="copiedSnippet() === 'stacks' ? 'Copied' : 'Copy'">Copy</span>
               </button>
             </div>
-            <pre ref="stacksSnippet" class="whitespace-pre-wrap break-words overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
+            <pre ref="stacksSnippet" class="overflow-x-auto p-4 break-words font-mono leading-relaxed text-ink text-xs whitespace-pre-wrap bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
           </div>
           <div class="min-w-0">
             <div class="flex items-center justify-between mb-2">
@@ -386,7 +386,7 @@ async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
                 <span :text="copiedSnippet() === 'laravel' ? 'Copied' : 'Copy'">Copy</span>
               </button>
             </div>
-            <pre ref="laravelSnippet" class="whitespace-pre-wrap break-words overflow-x-auto p-4 font-mono leading-relaxed text-ink text-xs bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
+            <pre ref="laravelSnippet" class="overflow-x-auto p-4 break-words font-mono leading-relaxed text-ink text-xs whitespace-pre-wrap bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
           </div>
         </div>
       </section>

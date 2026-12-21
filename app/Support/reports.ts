@@ -15,7 +15,7 @@ export type ReportDialect = Dialect
  * resolved lazily on first use so production PostgreSQL never runs SQLite SQL.
  */
 const registry = new Registry(models)
-const queryCache = new MemoryCacheStore({ maxEntries: 256, ttlMs: 60_000 })
+const queryCache = new MemoryCacheStore({ maxEntries: 256 })
 
 function resolveDialect(): ReportDialect {
   const configured = String(getDatabaseDialect() || config.database?.default || '').toLowerCase()
