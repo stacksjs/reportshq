@@ -46,11 +46,11 @@ const sections = [
   },
   {
     "heading": "Where this wins",
-    "body": "Reports that ship with the feature they describe. The set of things a report can ask is an allowlist in your repository, so a column nobody meant to expose is not one click away, and a question the description cannot answer correctly is refused rather than answered approximately."
+    "body": "Reports that ship with the feature they describe. The set of things a report can ask is an allowlist in your repository, so a column nobody meant to expose is not one click away, a question the description cannot answer correctly is refused rather than answered approximately, and CI checks every block against your migrated database schema before deploy."
   },
   {
     "heading": "And for the people who are not staff",
-    "body": "A share link serves one published report to somebody with no account and no database access, from your own domain. In Metabase that is a public link from a service you also have to keep running."
+    "body": "A revocable, expiring share link serves one published report with optional locked tenant scope from your own domain, or you drop a single <reportshq-report> element directly into an existing customer page with no iframe and no second login. In Metabase that is a separate service and an embedded iframe you also have to keep running."
   }
 ]
 const compareWith = "Metabase"
@@ -70,38 +70,53 @@ const compare = [
   },
   {
     "about": "Your database connection",
-    "ours": "Queried in process through your own ORM. No new credential.",
+    "ours": "Queried in process through your own connection, with optional read-replica routing and TTL caching.",
     "theirs": "Needs credentials into production, to rotate and firewall."
   },
   {
     "about": "Who can see what",
-    "ours": "The routes and middleware your application already has.",
-    "theirs": "Its own users, groups and permissions to keep in step."
+    "ours": "Your existing routes, middleware, and per-model viewer scopes for automatic row-level tenant isolation.",
+    "theirs": "Its own users, groups, and sandboxing rules to keep in step."
   },
   {
-    "about": "Ad hoc questions",
-    "ours": "Only what the compiler can express. It refuses the rest.",
-    "theirs": "Any SQL you can write. This is where it wins outright."
+    "about": "Ad hoc SQL exploration",
+    "ours": "Only what the semantic allowlist and compiler can express. Refuses arbitrary SQL.",
+    "theirs": "Any raw SQL you can write across any connected warehouse. This is where Metabase wins outright."
   },
   {
-    "about": "Reports as code",
-    "ours": "A report lives in your repository and ships with the feature.",
-    "theirs": "A dashboard built in a browser, reviewed by nobody."
+    "about": "Visualizations and analysis",
+    "ours": "Big numbers with sparklines and goals, line/area/bar (stacked and 100%), combo, 2D pivot tables, sortable tables with thresholds, drill-through, YoY/MoM compare, CSV/XLSX/PNG/SVG export.",
+    "theirs": "Broad BI chart catalog with custom SQL expressions, drill-through, and browser-built dashboards."
   },
   {
-    "about": "Business rules",
-    "ours": "Reads the columns you declare, at the grain you declare.",
-    "theirs": "Reads whole tables, so any column is one click away."
+    "about": "Filters and date presets",
+    "ours": "Dashboard-level filters that fan out safely by model, plus relative presets (7d through YTD) and tabs.",
+    "theirs": "Interactive dashboard filter widgets wired per card in the UI."
   },
   {
-    "about": "Sharing outside the team",
-    "ours": "A private link from your own domain, revocable and expiring.",
-    "theirs": "A public link from a service you also keep running."
+    "about": "Reports as code and CI safety",
+    "ours": "Reports live in your repository with revision history, and reports:check verifies every block against your live schema in CI.",
+    "theirs": "Dashboards live in Metabase's own app database; schema renames break cards at runtime."
+  },
+  {
+    "about": "Scheduled delivery and alerts",
+    "ours": "Cron schedules with CSV/XLSX attachments and threshold alerts over any mail, chat, or webhook adapter.",
+    "theirs": "Built-in email and Slack subscriptions and goal alerts."
+  },
+  {
+    "about": "Sharing and embedding",
+    "ours": "Revocable scoped share links plus a native <reportshq-report> web component on your own domain, with no iframe.",
+    "theirs": "Public links or signed iframe / SDK embeds from a separate server."
+  },
+  {
+    "about": "Safe AI query building",
+    "ours": "Strict semantic validator that turns model choices into safe, allowlisted BlockQuery JSON.",
+    "theirs": "Metabot AI assistant generating SQL on paid tiers."
   },
   {
     "about": "Cost shape",
     "ours": "Per installed application.",
-    "theirs": "Free to self-host, paid cloud tiers."
+    "theirs": "Free to self-host, paid Pro and Enterprise tiers for SSO, sandboxing, and embedding."
   }
 ]
 </script>

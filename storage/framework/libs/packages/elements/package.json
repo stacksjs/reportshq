@@ -72,6 +72,16 @@
       "import": "./dist/stacks-big-number.js",
       "default": "./dist/stacks-big-number.js"
     },
+    "./stacks-combo-chart": {
+      "types": "./dist/stacks-combo-chart.d.ts",
+      "import": "./dist/stacks-combo-chart.js",
+      "default": "./dist/stacks-combo-chart.js"
+    },
+    "./stacks-combo-chart.js": {
+      "types": "./dist/stacks-combo-chart.d.ts",
+      "import": "./dist/stacks-combo-chart.js",
+      "default": "./dist/stacks-combo-chart.js"
+    },
     "./stacks-donut-chart.css": "./dist/stacks-donut-chart.css",
     "./stacks-donut-chart": {
       "types": "./dist/stacks-donut-chart.d.ts",
@@ -114,6 +124,16 @@
       "types": "./dist/stacks-line-chart.d.ts",
       "import": "./dist/stacks-line-chart.js",
       "default": "./dist/stacks-line-chart.js"
+    },
+    "./stacks-pivot-table": {
+      "types": "./dist/stacks-pivot-table.d.ts",
+      "import": "./dist/stacks-pivot-table.js",
+      "default": "./dist/stacks-pivot-table.js"
+    },
+    "./stacks-pivot-table.js": {
+      "types": "./dist/stacks-pivot-table.d.ts",
+      "import": "./dist/stacks-pivot-table.js",
+      "default": "./dist/stacks-pivot-table.js"
     },
     "./stacks-table-chart": {
       "types": "./dist/stacks-table-chart.d.ts",
@@ -159,10 +179,12 @@
     "sources": [
       "resources/components/charts/BarChart.stx",
       "resources/components/charts/BigNumber.stx",
+      "resources/components/charts/ComboChart.stx",
       "resources/components/charts/DonutChart.stx",
       "resources/components/charts/FunnelChart.stx",
       "resources/components/charts/HeatmapChart.stx",
       "resources/components/charts/LineChart.stx",
+      "resources/components/charts/PivotTable.stx",
       "resources/components/charts/TableChart.stx",
       "resources/components/charts/TextBlock.stx"
     ]
