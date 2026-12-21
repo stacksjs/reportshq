@@ -6,29 +6,27 @@ import {
   areaPath,
   formatAxisValue,
   formatValue,
+  goalLineY,
   linePath,
   longDate,
   plotArea,
   seriesColor,
   shortDate,
+  stackedAreaPaths,
   ticks,
   timeLabels,
 } from '../../functions/charts'
 
 /**
- * A time series, as a line or a filled area.
- *
- * Rendered on the server as real SVG. A share page has to draw this with no
- * JavaScript, and the app should paint a report before it hydrates; the client
- * only adds the crosshair.
+ * A time series, as a line, filled area, or stacked area, with optional
+ * dashed prior-period comparison overlay and goal reference line.
  */
 interface LineChartProps {
   result: any
   title?: string
-  /** `area` fills under the line. One series only: stacked fills lie about totals. */
-  variant?: 'line' | 'area'
+  variant?: 'line' | 'area' | 'area_stacked'
   height?: number
-  unit?: 'number' | 'currency'
+  unit?: 'number' | 'currency' | 'percent'
   currency?: string
 }
 
@@ -41,14 +39,16 @@ const { result, title, variant, height, unit, currency } = withDefaults(
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = alignSeriesByTime({ series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain })
 const effectiveHeight = Number(height) > 0 ? Number(height) : 260
-const effectiveUnit = unit === 'currency' ? 'currency' : 'number'
+const effectiveUnit = unit === 'currency' ? 'currency' : unit === 'percent' ? 'percent' : 'number'
 const effectiveCurrency = currency || 'USD'
 const fmt = (v: number) => formatValue(v, effectiveUnit, effectiveCurrency)
 const fmtAxis = (v: number) => formatAxisValue(v, effectiveUnit, effectiveCurrency)
 const box = { ...DEFAULT_BOX, height: effectiveHeight }
-const plot = plotArea(safeResult, box)
+const isStackedArea = variant === 'area_stacked' && safeResult.series.length > 1
+const stacked = isStackedArea ? stackedAreaPaths(safeResult, box) : null
+const plot = stacked ? stacked.plot : plotArea(safeResult, box)
 const gridlines = ticks(safeResult, plot, 4, fmtAxis)
-const showZeroLine = plot.yMin < 0 && plot.yMax > 0
+const showZeroLine = !isStackedArea && plot.yMin < 0 && plot.yMax > 0
 const zeroY = plot.y(0)
 const xLabels = timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain))
 const empty = safeResult.series.length === 0 || safeResult.series.every(
@@ -57,36 +57,53 @@ const empty = safeResult.series.length === 0 || safeResult.series.every(
   ),
 )
 
+const compRaw = Array.isArray(result?.comparison?.series) ? result.comparison.series[0] : null
+const comparisonLine = !isStackedArea && compRaw ? linePath(compRaw, plot) : ''
+const comparisonLabel = compRaw?.key || 'Previous period'
+
+const goalVal = result?.goal && typeof result.goal.value === 'number' ? result.goal.value : undefined
+const goalPos = goalLineY(goalVal, plot)
+const goalText = goalVal !== undefined ? (result.goal.label || `Goal: ${fmt(goalVal)}`) : ''
+
 let firstFocusableFound = false
-const series = safeResult.series.map((entry: any, index: number) => {
-  const rawPoints = Array.isArray(entry?.points) ? entry.points : []
-  const finitePoints: Array<{ cx: number, cy: number, value: string, label: string, first: boolean }> = []
-  for (let i = 0; i < rawPoints.length; i++) {
-    const point = rawPoints[i]
-    if (point === null || point === undefined || typeof point.value !== 'number' || !Number.isFinite(point.value))
-      continue
-    const isFirst = !firstFocusableFound
-    if (isFirst) firstFocusableFound = true
-    finitePoints.push({
-      cx: plot.x(i),
-      cy: plot.y(point.value),
-      value: fmt(point.value),
-      label: longDate(point.t, safeResult.grain),
-      first: isFirst,
+const series = isStackedArea && stacked
+  ? stacked.bands.map((band: any) => ({
+      key: band.key,
+      color: band.color,
+      line: band.line,
+      fill: band.fill,
+      total: fmt(band.total),
+      singlePoint: false,
+      points: [] as Array<{ cx: number, cy: number, value: string, label: string, bucket: string, first: boolean }>,
+    }))
+  : safeResult.series.map((entry: any, index: number) => {
+      const rawPoints = Array.isArray(entry?.points) ? entry.points : []
+      const finitePoints: Array<{ cx: number, cy: number, value: string, label: string, bucket: string, first: boolean }> = []
+      for (let i = 0; i < rawPoints.length; i++) {
+        const point = rawPoints[i]
+        if (point === null || point === undefined || typeof point.value !== 'number' || !Number.isFinite(point.value))
+          continue
+        const isFirst = !firstFocusableFound
+        if (isFirst) firstFocusableFound = true
+        finitePoints.push({
+          cx: plot.x(i),
+          cy: plot.y(point.value),
+          value: fmt(point.value),
+          label: longDate(point.t, safeResult.grain),
+          bucket: String(point.t ?? ''),
+          first: isFirst,
+        })
+      }
+      return {
+        key: entry.key,
+        color: seriesColor(index, entry.key),
+        line: linePath(entry, plot),
+        fill: variant === 'area' && safeResult.series.length === 1 ? areaPath(entry, plot) : '',
+        total: fmt(Number(entry.total ?? 0)),
+        singlePoint: finitePoints.length === 1,
+        points: finitePoints,
+      }
     })
-  }
-  return {
-    key: entry.key,
-    color: seriesColor(index, entry.key),
-    line: linePath(entry, plot),
-    // Only a single series gets a fill. Two overlapping translucent areas read as
-    // a third colour that means nothing.
-    fill: variant === 'area' && safeResult.series.length === 1 ? areaPath(entry, plot) : '',
-    total: fmt(Number(entry.total ?? 0)),
-    singlePoint: finitePoints.length === 1,
-    points: finitePoints,
-  }
-})
 
 const legend = series.map((entry: any) => ({ key: entry.key, color: entry.color, value: entry.total }))
 const emptyMessage = 'No data in this range'
@@ -136,6 +153,15 @@ const emptyMessage = 'No data in this range'
         <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
       @endif
 
+      @if (goalPos !== null)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+        <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+      @endif
+
+      @if (comparisonLine)
+        <path d="{{ comparisonLine }}" fill="none" class="chart-comparison-line" aria-label="{{ comparisonLabel }}" />
+      @endif
+
       <line x1="0" x2="0" y1="{{ box.top }}" y2="{{ box.height - box.bottom }}" class="chart-crosshair" hidden />
 
       @foreach (xLabels as label)
@@ -171,6 +197,7 @@ const emptyMessage = 'No data in this range'
             aria-label="{{ entry.key }} {{ point.label }}: {{ point.value }}"
             class="chart-hit"
             data-label="{{ point.label }}"
+            data-bucket="{{ point.bucket }}"
             data-series="{{ entry.key }}"
             data-value="{{ point.value }}"
           >

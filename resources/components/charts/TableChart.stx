@@ -5,9 +5,8 @@ import { formatValue, seriesColor } from '../../functions/charts'
 interface TableChartProps {
   result: any
   title?: string
-  /** Column header for the series key. */
   label?: string
-  unit?: 'number' | 'currency'
+  unit?: 'number' | 'currency' | 'percent'
   currency?: string
 }
 
@@ -16,34 +15,88 @@ const { result, title, label, unit, currency } = withDefaults(
   { label: 'Series', unit: 'number', currency: 'USD' },
 )
 
-const fmt = (v: number) => formatValue(v, unit === 'currency' ? 'currency' : 'number', currency || 'USD')
+const effectiveUnit = unit === 'currency' ? 'currency' : unit === 'percent' ? 'percent' : 'number'
+const cur = currency || 'USD'
+const fmt = (v: number, colUnit?: string) => {
+  const u = colUnit === 'currency' ? 'currency' : colUnit === 'percent' ? 'percent' : effectiveUnit
+  return formatValue(v, u, cur)
+}
+
+const thresholds: Array<{ column?: string, op: string, value: number, tone: string }> = Array.isArray(result?.thresholds) ? result.thresholds : []
+const toneClassFor = (val: number, colKey?: string): string => {
+  for (const rule of thresholds) {
+    if (rule.column && colKey && rule.column !== colKey)
+      continue
+    const match = (rule.op === '>' && val > rule.value)
+      || (rule.op === '>=' && val >= rule.value)
+      || (rule.op === '<' && val < rule.value)
+      || (rule.op === '<=' && val <= rule.value)
+      || (rule.op === '=' && val === rule.value)
+    if (match)
+      return `rhq-tone-${rule.tone}`
+  }
+  return ''
+}
+
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
+const hasMultiCols = Array.isArray(result?.columns) && result.columns.length > 0 && Array.isArray(result?.tableRows)
+const multiColumns = hasMultiCols ? result.columns : []
+const multiRows = hasMultiCols
+  ? result.tableRows.map((row: Record<string, any>) => ({
+      label: String(row.label ?? ''),
+      cells: multiColumns.map((col: any) => {
+        const raw = Number(row[col.key] ?? 0)
+        return {
+          raw: Number.isFinite(raw) ? raw : 0,
+          text: fmt(Number.isFinite(raw) ? raw : 0, col.unit),
+          tone: toneClassFor(Number.isFinite(raw) ? raw : 0, col.key),
+        }
+      }),
+    }))
+  : []
+
 const list = Array.isArray(result?.series) ? result.series : []
 const total = list.reduce((sum: number, series: any) => sum + (Number.isFinite(series?.total) ? Number(series.total) : 0), 0)
 const allNonNegative = list.every((series: any) => !Number.isFinite(series?.total) || Number(series.total) >= 0)
-const rows = list
-  .slice()
-  .sort((a: any, b: any) => (Number.isFinite(b?.total) ? Number(b.total) : 0) - (Number.isFinite(a?.total) ? Number(a.total) : 0))
-  .map((series: any, index: number) => {
-    const rawValue = Number.isFinite(series?.total) ? Number(series.total) : 0
-    return {
-      key: series.key === 'total' ? (title || 'Total') : series.key,
-      color: seriesColor(index, series.key),
-      rawValue,
-      value: fmt(rawValue),
-      share: allNonNegative && total > 0 ? `${Math.round((rawValue / total) * 100)}%` : '-',
-    }
-  })
+const rows = hasMultiCols
+  ? []
+  : list
+      .slice()
+      .sort((a: any, b: any) => (Number.isFinite(b?.total) ? Number(b.total) : 0) - (Number.isFinite(a?.total) ? Number(a.total) : 0))
+      .map((series: any, index: number) => {
+        const rawValue = Number.isFinite(series?.total) ? Number(series.total) : 0
+        return {
+          key: series.key === 'total' ? (title || 'Total') : series.key,
+          color: seriesColor(index, series.key),
+          rawValue,
+          value: fmt(rawValue),
+          tone: toneClassFor(rawValue),
+          share: allNonNegative && total > 0 ? `${Math.round((rawValue / total) * 100)}%` : '-',
+        }
+      })
 
-const empty = rows.length === 0 || rows.every((row: any) => row.rawValue === 0)
+const empty = hasMultiCols
+  ? multiRows.length === 0
+  : (rows.length === 0 || rows.every((row: any) => row.rawValue === 0))
+const showSearch = hasMultiCols ? multiRows.length > 8 : rows.length > 8
 const emptyMessage = 'No data in this range'
 </script>
 
 <template>
-    <figure class="flex flex-col m-0 h-full">
-    @if (title)
-      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
-    @endif
+  <figure class="flex flex-col m-0 h-full">
+    <div class="flex gap-2 items-center justify-between mb-3">
+      @if (title)
+        <figcaption class="font-medium text-ink text-sm">{{ title }}</figcaption>
+      @endif
+      @if (!error && !empty && showSearch)
+        <input
+          type="search"
+          class="rhq-table-search"
+          placeholder="Filter rows..."
+          aria-label="Filter table rows"
+        />
+      @endif
+    </div>
 
     @if (error)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
@@ -58,33 +111,58 @@ const emptyMessage = 'No data in this range'
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
+    @elseif (hasMultiCols)
+      <div class="flex-1 min-h-0">
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-sortable-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
+                @foreach (multiColumns as col)
+                  <th scope="col" data-sort-col="{{ loop.index + 1 }}" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">{{ col.label }}</th>
+                @endforeach
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (multiRows as row)
+                <tr class="border-b border-line last:border-0 rhq-table-row" data-label="{{ row.label }}">
+                  <td class="pr-3 py-2 text-ink" data-sort-val="{{ row.label }}">{{ row.label }}</td>
+                  @foreach (row.cells as cell)
+                    <td class="px-3 py-2 text-ink text-right num {{ cell.tone }}" data-sort-val="{{ cell.raw }}">{{ cell.text }}</td>
+                  @endforeach
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      </div>
     @else
       <div class="flex-1 min-h-0">
-    <div class="overflow-auto h-full">
-      <table class="w-full text-sm border-collapse">
-        <thead class="sticky top-0 bg-panel">
-          <tr class="text-left border-b border-line">
-            <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">{{ label }}</th>
-            <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>
-            <th scope="col" class="pl-3 py-2 font-medium text-right text-subtle text-xs">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (rows as row)
-            <tr class="border-b border-line last:border-0">
-              <td class="pr-3 py-2">
-                <span class="flex gap-2 items-center text-ink">
-                  <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ row.color }}"></span>
-                  {{ row.key }}
-                </span>
-              </td>
-              <td class="px-3 py-2 text-ink text-right num">{{ row.value }}</td>
-              <td class="pl-3 py-2 text-muted text-right num">{{ row.share }}</td>
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-sortable-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
+                <th scope="col" data-sort-col="1" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Value</th>
+                <th scope="col" data-sort-col="2" data-sort-type="num" class="pl-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (rows as row)
+                <tr class="border-b border-line last:border-0 rhq-table-row" data-series="{{ row.key }}" data-label="{{ row.key }}" data-value="{{ row.value }}">
+                  <td class="pr-3 py-2" data-sort-val="{{ row.key }}">
+                    <span class="flex gap-2 items-center text-ink">
+                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ row.color }}"></span>
+                      {{ row.key }}
+                    </span>
+                  </td>
+                  <td class="px-3 py-2 text-ink text-right num {{ row.tone }}" data-sort-val="{{ row.rawValue }}">{{ row.value }}</td>
+                  <td class="pl-3 py-2 text-muted text-right num" data-sort-val="{{ row.rawValue }}">{{ row.share }}</td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
       </div>
     @endif
   </figure>

@@ -1,0 +1,95 @@
+<script>
+import { defineProps, withDefaults } from 'stx'
+import { formatValue } from '../../functions/charts'
+
+interface PivotTableProps {
+  result: any
+  title?: string
+  unit?: 'number' | 'currency' | 'percent'
+  currency?: string
+}
+
+const { result, title, unit, currency } = withDefaults(
+  defineProps<PivotTableProps>(),
+  { unit: 'number', currency: 'USD' },
+)
+
+const effectiveUnit = unit === 'currency' ? 'currency' : unit === 'percent' ? 'percent' : 'number'
+const fmt = (v: number) => formatValue(v, effectiveUnit, currency || 'USD')
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
+
+const pivot = result?.pivot
+const columns: string[] = Array.isArray(pivot?.columns) ? pivot.columns : []
+const rowNames: string[] = Array.isArray(pivot?.rows) ? pivot.rows : []
+
+const matrixRows = rowNames.map((rowKey: string) => ({
+  key: rowKey,
+  cells: columns.map((colKey: string) => {
+    const raw = Number(pivot?.cells?.[rowKey]?.[colKey] ?? 0)
+    return { col: colKey, raw, text: fmt(Number.isFinite(raw) ? raw : 0) }
+  }),
+  total: fmt(Number(pivot?.rowTotals?.[rowKey] ?? 0)),
+}))
+
+const colTotals = columns.map((colKey: string) => ({
+  col: colKey,
+  text: fmt(Number(pivot?.colTotals?.[colKey] ?? 0)),
+}))
+const grandTotal = fmt(Number(pivot?.grandTotal ?? 0))
+const empty = matrixRows.length === 0 || columns.length === 0
+</script>
+
+<template>
+  <figure class="flex flex-col m-0 h-full">
+    @if (title)
+      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
+    @endif
+
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+        <p class="text-muted text-sm">No pivot data in this range</p>
+        <p class="text-subtle text-xs">Choose a row dimension and a column dimension to build a matrix.</p>
+      </div>
+    @else
+      <div class="flex-1 min-h-0">
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-pivot-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">Group</th>
+                @foreach (columns as col)
+                  <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">{{ col }}</th>
+                @endforeach
+                <th scope="col" class="pl-3 py-2 font-semibold text-right text-ink text-xs">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (matrixRows as row)
+                <tr class="border-b border-line rhq-table-row" data-label="{{ row.key }}">
+                  <th scope="row" class="pr-3 py-2 font-medium text-ink text-left">{{ row.key }}</th>
+                  @foreach (row.cells as cell)
+                    <td class="px-3 py-2 text-ink text-right num">{{ cell.text }}</td>
+                  @endforeach
+                  <td class="pl-3 py-2 font-semibold text-ink text-right num">{{ row.total }}</td>
+                </tr>
+              @endforeach
+            </tbody>
+            <tfoot>
+              <tr class="border-t border-line bg-panel">
+                <th scope="row" class="pr-3 py-2 font-semibold text-ink text-left text-xs">Total</th>
+                @foreach (colTotals as colTotal)
+                  <td class="px-3 py-2 font-semibold text-ink text-right num">{{ colTotal.text }}</td>
+                @endforeach
+                <td class="pl-3 py-2 font-semibold text-ink text-right num">{{ grandTotal }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    @endif
+  </figure>
+</template>

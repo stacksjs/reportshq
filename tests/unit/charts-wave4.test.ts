@@ -100,13 +100,17 @@ describe('Wave 4 chart math, alignment, and bundle improvements', () => {
     expect(area.endsWith('Z')).toBeTrue()
   })
 
-  test('built charts.js is lean (<90KB), includes keyboard/tooltip runtime, and ships in Laravel dist', () => {
+  test('built charts.js stays lean (<140KB across 10 elements + embed), includes keyboard/tooltip/embed runtime, and ships in Laravel dist', () => {
     const root = resolve(import.meta.dir, '../..')
     const js = readFileSync(resolve(root, 'public/reportshq/charts.js'), 'utf8')
     const laravelJs = readFileSync(resolve(root, 'packages/laravel/resources/dist/reportshq.js'), 'utf8')
-    expect(Buffer.byteLength(js, 'utf8')).toBeLessThan(90_000)
+    expect(Buffer.byteLength(js, 'utf8')).toBeLessThan(140_000)
     expect(js).toContain('__rhqChartsInteract')
     expect(js).toContain('rhq-chart-tooltip')
+    expect(js).toContain('stacks-pivot-table')
+    expect(js).toContain('stacks-combo-chart')
+    expect(js).toContain('reportshq-report')
+    expect(js).toContain('reportshqExportChart')
     expect(laravelJs).toBe(js)
   })
 })

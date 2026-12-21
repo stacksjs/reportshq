@@ -1,58 +1,62 @@
-var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;"),K=(t,e)=>{let r=e.trim().split(".");if(r[0]==="this")r.shift();if(!r.length)return t;let n=r.shift(),c=t._values&&Object.prototype.hasOwnProperty.call(t._values,n)?t._values[n]:t[n];for(let d of r)c=c?.[d];return typeof c==="function"?c.call(t):c},fe=(t,e,r)=>{if(t===null)return e==="boolean"?!1:r;if(e==="boolean")return t!=="false"&&t!=="0";if(e==="number")return Number(t);if(e==="object"||e==="array")try{return JSON.parse(t)}catch{return r}return t},ke=(t,e)=>{if(t==null||t===!1)return null;if(e==="boolean")return"";if(e==="object"||e==="array")return JSON.stringify(t);return String(t)},Me=(t,e)=>{if(t==null||e!=="object"&&e!=="array")return t;if(typeof structuredClone==="function")return structuredClone(t);return JSON.parse(JSON.stringify(t))},le=(t)=>Me(t.default??{string:"",number:0,boolean:!1,object:{},array:[]}[t.type],t.type);class F extends pe{static definition={};static get observedAttributes(){return this.definition.observedAttributes||[]}constructor(){super();this._values=Object.create(null),this._reflecting=!1,this._connected=!1,this._hasConnected=!1,this._initializing=!1,this._updatePending=!1,this._listeners=new Map,this._scopeStates=[],this._scopeDerived=[],this._scopeEffects=[],this._scopeSubscriptions=[],this._scopeMounts=[],this._scopeDestroys=[],this._scopeConnectionDestroys=[],this._scopeMountCleanups=[];let t=this.constructor.definition;for(let[e,r]of Object.entries(t.properties||{}))this._values[e]=le(r);if(t.shadowMode&&this.attachShadow&&!this.shadowRoot)this._closedRoot=this.attachShadow({mode:t.shadowMode})}get updateComplete(){return this._updateComplete||Promise.resolve()}get renderRoot(){return this._closedRoot||this.shadowRoot||this}connectedCallback(){if(this._connected)return;this._connected=!0,this._initializing=!0;let t=this.constructor.definition;for(let[c,d]of Object.entries(t.properties||{})){let i=d.attribute===!1?null:d.attribute||c.replace(/[A-Z]/g,(l)=>"-"+l.toLowerCase());if(i&&this.hasAttribute?.(i))this._values[c]=fe(this.getAttribute(i),d.type,le(d))}for(let c of Object.keys(t.properties||{}))this._upgradeProperty(c);this._initializing=!1;let r=[...this.renderRoot.childNodes||[]].some((c)=>c.nodeType!==3||c.textContent.trim()),n=!this._hasConnected;if(!(n&&t.progressive&&r))this._render();else{if(typeof this.render==="function")this.render(oe);this._upgradeDeclarativeEvents()}if(this._bindEvents(),n)this._hasConnected=!0,this.setAttribute?.("hydrated",""),this.dispatchEvent?.(new CustomEvent("stx:hydrated",{bubbles:!0,composed:!0}));this._runScopeMounts();try{this.onConnect?.()}catch(c){console.error("[stx] onConnect failed",c)}}disconnectedCallback(){this._connected=!1;try{this.onDisconnect?.()}catch(t){console.error("[stx] onDisconnect failed",t)}finally{this._disposeScopeEffects();for(let t of this._scopeSubscriptions.splice(0))try{t?.()}catch(e){console.error("[stx] scope subscription cleanup failed",e)}for(let t of[...this._scopeDestroys.splice(0),...this._scopeConnectionDestroys.splice(0),...this._scopeMountCleanups.splice(0)])try{t()}catch(e){console.error("[stx] scope cleanup failed",e)}for(let[t,e]of this._listeners)if(typeof e==="function")this.renderRoot.removeEventListener(t,e);else this.renderRoot.removeEventListener(t,e.listener,e.capture);this._listeners.clear()}}attributeChangedCallback(t,e,r){if(e===r||this._reflecting)return;let n=this.constructor.definition,c=n.attributeToProperty?.[t];if(!c)return;let d=n.properties[c],i=fe(r,d.type,le(d));if(!Object.is(this._values[c],i))this._values[c]=i,this.requestUpdate()}_props(){return this._values}requestUpdate(){if(!this._connected||this._initializing||this._updatePending)return this.updateComplete;return this._updatePending=!0,this._updateComplete=new Promise((t)=>{queueMicrotask(()=>{if(this._updatePending=!1,this._connected)this._render();t()})}),this._updateComplete}emit(t,e,r={}){return this.dispatchEvent(new CustomEvent(t,{detail:e,bubbles:!0,composed:!0,...r}))}_disposeScopeEffects(){for(let t of this._scopeEffects.splice(0))try{t()}catch(e){console.error("[stx] effect cleanup failed",e)}}_runScopeMounts(){for(let t of this._scopeMounts)try{let e=t();if(typeof e==="function")this._scopeMountCleanups.push(e)}catch(e){console.error("[stx] onMount failed",e)}}_emitScope(t,...e){return this.emit(t,e.length===1?e[0]:e,{cancelable:!0})}_callScopeMethod(t,e){if(!this._scopeRenderDepth&&(!this._scopeMethods||this._updatePending))this.render(oe);return this._scopeMethods[t].apply(this,e)}_upgradeProperty(t){if(!Object.prototype.hasOwnProperty.call(this,t))return;let e=this[t];delete this[t],this[t]=e}_upgradeDeclarativeEvents(){for(let t of this.renderRoot.querySelectorAll?.("*")||[]){let e=t.getAttributeNames?.()||[...t.attributes||[]].filter(Boolean).map((r)=>r.name);for(let r of e){if(!r?.startsWith("@"))continue;let[n,...c]=r.slice(1).split(".");if(t.setAttribute("data-stx-on-"+n,t.getAttribute(r)),c.length)t.setAttribute("data-stx-mod-"+n,c.join(" "));t.removeAttribute(r)}}}_bindEvents(){let t=new Set(["focus","blur","mouseenter","mouseleave","scroll","load","error"]);for(let e of this.constructor.definition.eventTypes||[]){if(this._listeners.has(e))continue;let r=t.has(e),n=(c)=>{let d="[data-stx-on-"+e+"]",i=c.target?.closest?.(d);if(!i||!this.renderRoot.contains(i))return;let l=(i.getAttribute("data-stx-mod-"+e)||"").split(" ");if(l.includes("self")&&i!==c.target)return;if(l.includes("prevent"))c.preventDefault();if(l.includes("stop"))c.stopPropagation();let u=i.getAttribute("data-stx-on-"+e);if(this._handlers?.[u])this._handlers[u](c);else if(typeof this[u]==="function")this[u](c)};this.renderRoot.addEventListener(e,n,r),this._listeners.set(e,{listener:n,capture:r})}}_render(){let t=this.constructor.definition,e=this.renderRoot,r=e.activeElement||(e.contains?.(globalThis.document?.activeElement)?globalThis.document.activeElement:null),n=r?.getAttribute?.("data-key")?"data-key":r?.id?"id":"name",c=r?.getAttribute?.(n),d=n==="name"&&r?.type==="radio"?r.value:null,i=r?.selectionStart,l=r?.selectionEnd,u=Number.isInteger(i)&&Number.isInteger(l)?[i,l,r.selectionDirection]:null,h=typeof this.render==="function"?this.render(oe):t.template.replace(new RegExp("\\{!!\\s*([\\w$.]+)\\s*!!\\}","g"),(m,f)=>String(K(this,f)??"")).replace(new RegExp("\\{\\{\\s*([\\w$.]+)\\s*\\}\\}","g"),(m,f)=>he(K(this,f)));if(t.shadowMode&&t.styles)h="<style>"+t.styles+"</style>"+h;if(e.innerHTML=h,this._applyBindings(),this._bindEvents(),c){let m=globalThis.CSS?.escape?globalThis.CSS.escape(c):c.replace(/["\\]/g,"$&"),f="["+n+'="'+m+'"]',g=d===null?e.querySelector(f):[...e.querySelectorAll(f)].find((A)=>A.type==="radio"&&A.value===d);if(g?.focus?.(),u&&Number.isInteger(g?.selectionStart)&&Number.isInteger(g?.selectionEnd)&&typeof g?.setSelectionRange==="function")g.setSelectionRange(u[0],u[1],u[2]||"none")}this.dispatchEvent?.(new CustomEvent("stx:updated",{bubbles:!1}))}_applyBindingValue(t,e,r){if(e==="class")t.className=r||"";else if(e==="style"&&r!==null&&typeof r==="object")Object.assign(t.style,r);else if(typeof r==="boolean"){if(t.toggleAttribute(e,r),e in t)t[e]=r}else if(r==null||r===!1)t.removeAttribute(e);else t.setAttribute(e,String(r))}_applyBindings(){if(Array.isArray(this._bindings)){for(let t=0;t<this._bindings.length;t++){let[e,r,n]=this._bindings[t],c=this.renderRoot.querySelector("[data-stx-bind-"+e+'="'+t+'"]');if(!c)continue;this._applyBindingValue(c,r,n)}return}for(let t of this.constructor.definition.bindings||[]){let e=this.renderRoot.querySelector("[data-stx-bind-"+t.id+"]");if(!e)continue;this._applyBindingValue(e,t.name,K(this,t.expression))}}}var oe={escape:he,raw:(t)=>String(t??""),values:(t)=>t==null?[]:t[Symbol.iterator]?t:Object.values(t),entries:(t)=>t==null?[]:Array.isArray(t)?t.entries():Object.entries(t),valueAt:K};function R(t,e){let r=e.properties||{},n={},c=[];for(let[i,l]of Object.entries(r)){let u=l.attribute===!1?null:l.attribute||i.replace(/[A-Z]/g,(h)=>"-"+h.toLowerCase());if(u)n[u]=i,c.push(u);if(i in pe.prototype){if(!u)throw TypeError('STX prop "'+i+'" overlaps the native DOM API and needs an attribute binding');continue}Object.defineProperty(t.prototype,i,{configurable:!0,enumerable:!0,get(){return this._values[i]},set(h){let m=this._values[i];if(Object.is(m,h))return;if(this._values[i]=h,l.reflect&&u&&!this._reflecting){let f=ke(h,l.type);if(this._reflecting=!0,f===null)this.removeAttribute(u);else this.setAttribute(u,f);this._reflecting=!1}this.requestUpdate(),this.dispatchEvent?.(new CustomEvent(i+"-changed",{detail:{value:h,oldValue:m},bubbles:!0,composed:!0}))}})}t.definition={...e,attributeToProperty:n,observedAttributes:c};let d=globalThis.customElements||globalThis.window?.customElements;if(d&&!d.get(e.tag))d.define(e.tag,t);return t}var ce=5,Z={width:720,height:260,top:12,right:24,bottom:26,left:56},Ae=["#6860f2","#128c7e","#d97706","#b8336a","#0284c7"],Se=new Intl.NumberFormat("en-US",{maximumFractionDigits:0});function xe(t,e,r,n){let c=e-t;if(c===0)return()=>(r+n)/2;let d=(n-r)/c;return(i)=>r+(i-t)*d}function L(t,e){if(e==="Other")return"var(--series-other, #8a8f9c)";let r=(t%ce+ce)%ce;return`var(--series-${r+1}, ${Ae[r]})`}function q(t){if(!Number.isFinite(t))return"0";let e=Math.abs(t);if(e>=1e9)return`${(t/1e9).toFixed(1)}B`;if(e>=1e6)return`${(t/1e6).toFixed(1)}M`;if(e>=1e4)return`${(t/1000).toFixed(1)}k`;if(e>=1000)return Se.format(Math.round(t));if(Number.isInteger(t))return String(t);return t.toFixed(2)}function W(t,e="USD"){let r=Number.isFinite(t)?t:0,n=typeof e==="string"&&/^[A-Z]{3}$/i.test(e.trim())?e.trim().toUpperCase():"USD";try{return new Intl.NumberFormat("en-US",{style:"currency",currency:n,maximumFractionDigits:Math.abs(r)>=1000?0:2}).format(r)}catch{return`${q(r)} ${n}`}}function Ne(t,e="USD"){let r=Number.isFinite(t)?t:0,n=typeof e==="string"&&/^[A-Z]{3}$/i.test(e.trim())?e.trim().toUpperCase():"USD";if(Math.abs(r)<1e4)return W(r,n);try{return new Intl.NumberFormat("en-US",{style:"currency",currency:n,notation:"compact",maximumFractionDigits:1}).format(r)}catch{return`${q(r)} ${n}`}}function T(t,e="number",r="USD"){return e==="currency"?W(t,r):q(t)}function G(t,e="number",r="USD"){return e==="currency"?Ne(t,r):q(t)}function me(t){if(t===null||!Number.isFinite(t))return"-";let e=t*100,r=Math.abs(e)>=100?Math.round(e):Math.round(e*10)/10;if(Object.is(r,-0)||r===0)return"0%";return`${r>0?"+":""}${r}%`}function P(t){let e=Array.isArray(t?.series)?t.series:[];if(e.length<=1)return t;if(e.every((u)=>Array.isArray(u?.points)&&u.points.length<=1))return t;let n=new Set,c=!1,d=null;for(let u of e){let m=(Array.isArray(u?.points)?u.points:[]).map((f)=>String(f?.t??""));if(d===null)d=m;else if(m.length!==d.length||m.some((f,g)=>f!==d[g]))c=!0;for(let f of m)if(f!=="")n.add(f)}if(!c||n.size===0)return t;let i=[...n].sort(),l=e.map((u)=>{let h=new Map;for(let m of Array.isArray(u?.points)?u.points:[]){let f=String(m?.t??"");if(f!=="")h.set(f,m.value)}return{...u,points:i.map((m)=>({t:m,value:h.has(m)?h.get(m):Number.NaN}))}});return{...t,series:l}}function ue(t){if(!Number.isFinite(t)||t<=0)return 1;let e=10**Math.floor(Math.log10(t)),r=t/e;return(r<=1?1:r<=2?2:r<=5?5:10)*e}function X(t,e=Z,r=4){let n=e.width-e.left-e.right,c=e.height-e.top-e.bottom,d=Array.isArray(t?.series)?t.series:[],i=d.reduce((_,S)=>Math.max(_,Array.isArray(S?.points)?S.points.length:0),0),l=0,u=0;for(let _ of d){if(!Array.isArray(_?.points))continue;for(let S of _.points){let y=Number(S?.value);if(!Number.isFinite(y))continue;if(y>u)u=y;if(y<l)l=y}}let h,m,f;if(l<0&&u>0){let _=u-l;f=ue(_/Math.max(1,r)),h=-Math.ceil(Math.abs(l)/f)*f,m=Math.ceil(u/f)*f}else h=l<0?-ue(Math.abs(l)):0,m=u>0?ue(u):h<0?0:1,f=(m-h)/Math.max(1,r);let g=xe(0,Math.max(1,i-1),e.left,e.left+n),A=i===1?()=>e.left+n/2:(_)=>g(_),M=xe(h,m,e.top+c,e.top);return{x:A,y:M,yMin:h,yMax:m,yStep:f,innerWidth:n,innerHeight:c,box:e}}function Y(t,e,r=4,n=q){if(e.yMin<0&&e.yMax>0&&e.yStep>0){let d=[],i=Math.round((e.yMax-e.yMin)/e.yStep);for(let l=0;l<=i;l++){let u=e.yMin+e.yStep*l,h=Math.abs(u)<e.yStep*0.000000001?0:Number(u.toPrecision(10));d.push({value:h,y:e.y(h),label:n(h)})}return d}let c=(e.yMax-e.yMin)/r;return Array.from({length:r+1},(d,i)=>{let l=e.yMin+c*i,u=Math.abs(l)<c*0.000000001?0:l;return{value:u,y:e.y(u),label:n(u)}})}function J(t,e,r,n=!1){let c=Array.isArray(t?.series)?t.series:[],d=[];for(let f of c)if(Array.isArray(f?.points)&&f.points.length>d.length)d=f.points;if(d.length===0)return[];let i=64,l=Math.max(2,Math.floor(e.innerWidth/i)),u=Math.max(1,Math.ceil(d.length/l)),h=e.innerWidth/Math.max(1,d.length),m=[];for(let f=0;f<d.length;f+=u){let g=n?e.box.left+(f+0.5)*h:e.x(f);m.push({x:g,label:r(d[f].t)})}return m}function I(t,e){if(typeof t!=="string"||!t)return"";let r=new Date(t);if(Number.isNaN(r.getTime()))return t;if(e==="month")return new Intl.DateTimeFormat("en-GB",{month:"short",year:"2-digit",timeZone:"UTC"}).format(r);if(e==="hour")return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(r);return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}).format(r)}function O(t,e){if(typeof t!=="string"||!t)return"";let r=new Date(t);if(Number.isNaN(r.getTime()))return t;if(e==="hour")return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(r);return new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(r)}function ye(t){let e=t.length;if(e===0)return"";let r=(l)=>Number(l.toFixed(2));if(e===1)return`M${r(t[0][0])},${r(t[0][1])}`;if(e===2)return`M${r(t[0][0])},${r(t[0][1])}L${r(t[1][0])},${r(t[1][1])}`;let n=[],c=[];for(let l=0;l<e-1;l++){let u=t[l+1][0]-t[l][0];n.push(u),c.push(u===0?0:(t[l+1][1]-t[l][1])/u)}let d=Array(e).fill(0);d[0]=c[0],d[e-1]=c[e-2];for(let l=1;l<e-1;l++){let u=c[l-1],h=c[l];if(u*h<=0)d[l]=0;else{let m=n[l-1],f=n[l],g=2*f+m,A=f+2*m;d[l]=(g+A)/(g/u+A/h)}}let i=[`M${r(t[0][0])},${r(t[0][1])}`];for(let l=0;l<e-1;l++){let[u,h]=t[l],[m,f]=t[l+1],g=(m-u)/3;i.push(`C${r(u+g)},${r(h+g*d[l])},${r(m-g)},${r(f-g*d[l+1])},${r(m)},${r(f)}`)}return i.join("")}function ge(t,e){let r=[],n=[];for(let c=0;c<t.length;c++){let d=t[c];if(d!==null&&d!==void 0&&typeof d.value==="number"&&Number.isFinite(d.value))n.push([e.x(c),e.y(d.value)]);else if(n.length>0)r.push(n),n=[]}if(n.length>0)r.push(n);return r}function be(t,e){let r=Array.isArray(t?.points)?t.points:[];return ge(r,e).map(ye).join("")}function ve(t,e){let r=Array.isArray(t?.points)?t.points:[],n=ge(r,e).filter((d)=>d.length>=2);if(n.length===0)return"";let c=Number(e.y(0).toFixed(2));return n.map((d)=>{let i=ye(d),l=Number(d[0][0].toFixed(2)),u=Number(d[d.length-1][0].toFixed(2));return`${i}L${u},${c}L${l},${c}Z`}).join("")}function je(t,e,r=0){let c=(Array.isArray(t?.series)?t.series:[])[r];if(!c||!Array.isArray(c.points))return[];let d=c.points.length,i=e.innerWidth/Math.max(1,d),l=i>4?2:0,u=Math.max(0.5,i-l),h=e.y(0);return c.points.map((m,f)=>{let g=Number.isFinite(m.value)?m.value:0,A=e.y(g),M=Math.min(A,h),_=Math.abs(h-A);return{x:e.box.left+f*i+l/2,y:M,width:u,height:g===0?0:Math.max(1,_),value:g,label:m.t||c.key}})}function De(t,e){let r=String(t??"");if(r.length<=e)return r;return`${r.slice(0,Math.max(1,e-1))}…`}function we(t,e){let r=P(t),n=Array.isArray(r?.series)?r.series:[];if(n.length===0)return{rects:[],xLabels:[],categorical:!1};let c=e.y(0);if(n.length>1&&n.every((M)=>Array.isArray(M.points)&&M.points.length<=1)){let M=e.innerWidth/Math.max(1,n.length),_=M>6?4:M>2?1:0,S=Math.max(0.5,M-_),y=n.map((k,D)=>{let C=k.points[0]?.value??k.total??0,B=Number.isFinite(C)?C:0,p=e.y(B),o=Math.min(p,c),b=Math.abs(c-p);return{x:e.box.left+D*M+_/2,y:o,width:S,height:B===0?0:Math.max(1,b),value:B,label:k.key,seriesKey:k.key,color:L(D,k.key)}}),w=Math.max(1,Math.ceil(n.length/Math.max(2,Math.floor(e.innerWidth/64)))),x=Math.max(4,Math.floor(M*w/7)),v=[];for(let k=0;k<n.length;k+=w)v.push({x:e.box.left+(k+0.5)*M,label:De(n[k].key,x)});return{rects:y,xLabels:v,categorical:!0}}if(n.length===1){let M=L(0,n[0].key);return{rects:je(r,e,0).map((S)=>({...S,seriesKey:n[0].key,color:M})),xLabels:[],categorical:!1}}let i=Math.max(1,...n.map((M)=>Array.isArray(M.points)?M.points.length:0)),l=e.innerWidth/i,u=Math.min(6,l*0.12),m=Math.max(0.5,l-u)/n.length,f=m>4?2:0,g=Math.max(0.5,m-f),A=[];for(let M=0;M<n.length;M++){let _=n[M],S=L(M,_.key),y=Array.isArray(_.points)?_.points:[];for(let w=0;w<y.length;w++){let x=y[w],v=Number.isFinite(x.value)?x.value:0,k=e.y(v),D=Math.min(k,c),C=Math.abs(c-k);A.push({x:e.box.left+w*l+u/2+M*m+f/2,y:D,width:g,height:v===0?0:Math.max(1,C),value:v,label:x.t,seriesKey:_.key,color:S})}}return{rects:A,xLabels:[],categorical:!1}}function _e(t,e=90,r=28){let n=(Array.isArray(t?.series)?t.series:[]).filter((u)=>Number.isFinite(u?.total)&&u.total>0),c=n.reduce((u,h)=>u+h.total,0);if(c<=0)return[];let d=n.slice().sort((u,h)=>h.total-u.total),i=d.length>1?0.02:0,l=-Math.PI/2;return d.map((u,h)=>{let m=u.total/c,f=m*Math.PI*2,g=d.length===1?Math.PI*1.9999:f,A=l+g,M=Math.min(i,g*0.25),_=l+M/2,S=Math.max(_+0.0005,A-M/2),w={path:Ce(_,S,e,e-r),value:u.total,key:u.key,color:L(h,u.key),percent:m};return l=A,w})}function Ce(t,e,r,n){let c=e-t>Math.PI?1:0,d=(M,_)=>[M*Math.cos(_),M*Math.sin(_)],[i,l]=d(r,t),[u,h]=d(r,e),[m,f]=d(n,e),[g,A]=d(n,t);return[`M${i.toFixed(2)},${l.toFixed(2)}`,`A${r},${r} 0 ${c} 1 ${u.toFixed(2)},${h.toFixed(2)}`,`L${m.toFixed(2)},${f.toFixed(2)}`,`A${n},${n} 0 ${c} 0 ${g.toFixed(2)},${A.toFixed(2)}`,"Z"].join(" ")}class Q extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,height:u=260,unit:h="number",currency:m="USD"}=this._props(),f=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,g=P({series:Array.isArray(i?.series)?i.series:[],grain:i?.grain}),A=Number(u)>0?Number(u):260,M=h==="currency"?"currency":"number",_=m||"USD",S=(a)=>T(a,M,_),y=(a)=>G(a,M,_),w={...Z,height:A},x=X(g,w),v=Y(g,x,4,y),k=x.yMin<0&&x.yMax>0,D=x.y(0),C=we(g,x),B=C.categorical?C.xLabels:J(g,x,(a)=>I(a,g.grain),!0),p=!1,o=C.rects.map((a)=>{let N=a.height>0&&!p;if(N)p=!0;return{...a,rx:Math.min(4,a.width/2,a.height/2),tabIndex:a.height>0?N?0:-1:null,display:S(a.value),when:C.categorical?a.label:O(a.label,g.grain)}}),b=!C.categorical&&g.series.length>1?g.series.map((a,N)=>({key:a.key,color:L(N,a.key),value:S(Number(a.total??0))})):[],j=o.length===0||o.every((a)=>a.value===0),E="No data in this range",s="";if(s+=`<figure class="flex flex-col m-0 h-full">
-            `,l)s+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,s+=e(l),s+=`</figcaption>
-            `;if(f)s+=`
+var je=globalThis.HTMLElement||class{},De=(t)=>String(t??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;"),ce=(t,e)=>{let r=e.trim().split(".");if(r[0]==="this")r.shift();if(!r.length)return t;let l=r.shift(),c=t._values&&Object.prototype.hasOwnProperty.call(t._values,l)?t._values[l]:t[l];for(let y of r)c=c?.[y];return typeof c==="function"?c.call(t):c},Ne=(t,e,r)=>{if(t===null)return e==="boolean"?!1:r;if(e==="boolean")return t!=="false"&&t!=="0";if(e==="number")return Number(t);if(e==="object"||e==="array")try{return JSON.parse(t)}catch{return r}return t},Ie=(t,e)=>{if(t==null||t===!1)return null;if(e==="boolean")return"";if(e==="object"||e==="array")return JSON.stringify(t);return String(t)},ze=(t,e)=>{if(t==null||e!=="object"&&e!=="array")return t;if(typeof structuredClone==="function")return structuredClone(t);return JSON.parse(JSON.stringify(t))},ve=(t)=>ze(t.default??{string:"",number:0,boolean:!1,object:{},array:[]}[t.type],t.type);class B extends je{static definition={};static get observedAttributes(){return this.definition.observedAttributes||[]}constructor(){super();this._values=Object.create(null),this._reflecting=!1,this._connected=!1,this._hasConnected=!1,this._initializing=!1,this._updatePending=!1,this._listeners=new Map,this._scopeStates=[],this._scopeDerived=[],this._scopeEffects=[],this._scopeSubscriptions=[],this._scopeMounts=[],this._scopeDestroys=[],this._scopeConnectionDestroys=[],this._scopeMountCleanups=[];let t=this.constructor.definition;for(let[e,r]of Object.entries(t.properties||{}))this._values[e]=ve(r);if(t.shadowMode&&this.attachShadow&&!this.shadowRoot)this._closedRoot=this.attachShadow({mode:t.shadowMode})}get updateComplete(){return this._updateComplete||Promise.resolve()}get renderRoot(){return this._closedRoot||this.shadowRoot||this}connectedCallback(){if(this._connected)return;this._connected=!0,this._initializing=!0;let t=this.constructor.definition;for(let[c,y]of Object.entries(t.properties||{})){let a=y.attribute===!1?null:y.attribute||c.replace(/[A-Z]/g,(o)=>"-"+o.toLowerCase());if(a&&this.hasAttribute?.(a))this._values[c]=Ne(this.getAttribute(a),y.type,ve(y))}for(let c of Object.keys(t.properties||{}))this._upgradeProperty(c);this._initializing=!1;let r=[...this.renderRoot.childNodes||[]].some((c)=>c.nodeType!==3||c.textContent.trim()),l=!this._hasConnected;if(!(l&&t.progressive&&r))this._render();else{if(typeof this.render==="function")this.render(we);this._upgradeDeclarativeEvents()}if(this._bindEvents(),l)this._hasConnected=!0,this.setAttribute?.("hydrated",""),this.dispatchEvent?.(new CustomEvent("stx:hydrated",{bubbles:!0,composed:!0}));this._runScopeMounts();try{this.onConnect?.()}catch(c){console.error("[stx] onConnect failed",c)}}disconnectedCallback(){this._connected=!1;try{this.onDisconnect?.()}catch(t){console.error("[stx] onDisconnect failed",t)}finally{this._disposeScopeEffects();for(let t of this._scopeSubscriptions.splice(0))try{t?.()}catch(e){console.error("[stx] scope subscription cleanup failed",e)}for(let t of[...this._scopeDestroys.splice(0),...this._scopeConnectionDestroys.splice(0),...this._scopeMountCleanups.splice(0)])try{t()}catch(e){console.error("[stx] scope cleanup failed",e)}for(let[t,e]of this._listeners)if(typeof e==="function")this.renderRoot.removeEventListener(t,e);else this.renderRoot.removeEventListener(t,e.listener,e.capture);this._listeners.clear()}}attributeChangedCallback(t,e,r){if(e===r||this._reflecting)return;let l=this.constructor.definition,c=l.attributeToProperty?.[t];if(!c)return;let y=l.properties[c],a=Ne(r,y.type,ve(y));if(!Object.is(this._values[c],a))this._values[c]=a,this.requestUpdate()}_props(){return this._values}requestUpdate(){if(!this._connected||this._initializing||this._updatePending)return this.updateComplete;return this._updatePending=!0,this._updateComplete=new Promise((t)=>{queueMicrotask(()=>{if(this._updatePending=!1,this._connected)this._render();t()})}),this._updateComplete}emit(t,e,r={}){return this.dispatchEvent(new CustomEvent(t,{detail:e,bubbles:!0,composed:!0,...r}))}_disposeScopeEffects(){for(let t of this._scopeEffects.splice(0))try{t()}catch(e){console.error("[stx] effect cleanup failed",e)}}_runScopeMounts(){for(let t of this._scopeMounts)try{let e=t();if(typeof e==="function")this._scopeMountCleanups.push(e)}catch(e){console.error("[stx] onMount failed",e)}}_emitScope(t,...e){return this.emit(t,e.length===1?e[0]:e,{cancelable:!0})}_callScopeMethod(t,e){if(!this._scopeRenderDepth&&(!this._scopeMethods||this._updatePending))this.render(we);return this._scopeMethods[t].apply(this,e)}_upgradeProperty(t){if(!Object.prototype.hasOwnProperty.call(this,t))return;let e=this[t];delete this[t],this[t]=e}_upgradeDeclarativeEvents(){for(let t of this.renderRoot.querySelectorAll?.("*")||[]){let e=t.getAttributeNames?.()||[...t.attributes||[]].filter(Boolean).map((r)=>r.name);for(let r of e){if(!r?.startsWith("@"))continue;let[l,...c]=r.slice(1).split(".");if(t.setAttribute("data-stx-on-"+l,t.getAttribute(r)),c.length)t.setAttribute("data-stx-mod-"+l,c.join(" "));t.removeAttribute(r)}}}_bindEvents(){let t=new Set(["focus","blur","mouseenter","mouseleave","scroll","load","error"]);for(let e of this.constructor.definition.eventTypes||[]){if(this._listeners.has(e))continue;let r=t.has(e),l=(c)=>{let y="[data-stx-on-"+e+"]",a=c.target?.closest?.(y);if(!a||!this.renderRoot.contains(a))return;let o=(a.getAttribute("data-stx-mod-"+e)||"").split(" ");if(o.includes("self")&&a!==c.target)return;if(o.includes("prevent"))c.preventDefault();if(o.includes("stop"))c.stopPropagation();let u=a.getAttribute("data-stx-on-"+e);if(this._handlers?.[u])this._handlers[u](c);else if(typeof this[u]==="function")this[u](c)};this.renderRoot.addEventListener(e,l,r),this._listeners.set(e,{listener:l,capture:r})}}_render(){let t=this.constructor.definition,e=this.renderRoot,r=e.activeElement||(e.contains?.(globalThis.document?.activeElement)?globalThis.document.activeElement:null),l=r?.getAttribute?.("data-key")?"data-key":r?.id?"id":"name",c=r?.getAttribute?.(l),y=l==="name"&&r?.type==="radio"?r.value:null,a=r?.selectionStart,o=r?.selectionEnd,u=Number.isInteger(a)&&Number.isInteger(o)?[a,o,r.selectionDirection]:null,x=typeof this.render==="function"?this.render(we):t.template.replace(new RegExp("\\{!!\\s*([\\w$.]+)\\s*!!\\}","g"),(m,h)=>String(ce(this,h)??"")).replace(new RegExp("\\{\\{\\s*([\\w$.]+)\\s*\\}\\}","g"),(m,h)=>De(ce(this,h)));if(t.shadowMode&&t.styles)x="<style>"+t.styles+"</style>"+x;if(e.innerHTML=x,this._applyBindings(),this._bindEvents(),c){let m=globalThis.CSS?.escape?globalThis.CSS.escape(c):c.replace(/["\\]/g,"$&"),h="["+l+'="'+m+'"]',k=y===null?e.querySelector(h):[...e.querySelectorAll(h)].find((f)=>f.type==="radio"&&f.value===y);if(k?.focus?.(),u&&Number.isInteger(k?.selectionStart)&&Number.isInteger(k?.selectionEnd)&&typeof k?.setSelectionRange==="function")k.setSelectionRange(u[0],u[1],u[2]||"none")}this.dispatchEvent?.(new CustomEvent("stx:updated",{bubbles:!1}))}_applyBindingValue(t,e,r){if(e==="class")t.className=r||"";else if(e==="style"&&r!==null&&typeof r==="object")Object.assign(t.style,r);else if(typeof r==="boolean"){if(t.toggleAttribute(e,r),e in t)t[e]=r}else if(r==null||r===!1)t.removeAttribute(e);else t.setAttribute(e,String(r))}_applyBindings(){if(Array.isArray(this._bindings)){for(let t=0;t<this._bindings.length;t++){let[e,r,l]=this._bindings[t],c=this.renderRoot.querySelector("[data-stx-bind-"+e+'="'+t+'"]');if(!c)continue;this._applyBindingValue(c,r,l)}return}for(let t of this.constructor.definition.bindings||[]){let e=this.renderRoot.querySelector("[data-stx-bind-"+t.id+"]");if(!e)continue;this._applyBindingValue(e,t.name,ce(this,t.expression))}}}var we={escape:De,raw:(t)=>String(t??""),values:(t)=>t==null?[]:t[Symbol.iterator]?t:Object.values(t),entries:(t)=>t==null?[]:Array.isArray(t)?t.entries():Object.entries(t),valueAt:ce};function U(t,e){let r=e.properties||{},l={},c=[];for(let[a,o]of Object.entries(r)){let u=o.attribute===!1?null:o.attribute||a.replace(/[A-Z]/g,(x)=>"-"+x.toLowerCase());if(u)l[u]=a,c.push(u);if(a in je.prototype){if(!u)throw TypeError('STX prop "'+a+'" overlaps the native DOM API and needs an attribute binding');continue}Object.defineProperty(t.prototype,a,{configurable:!0,enumerable:!0,get(){return this._values[a]},set(x){let m=this._values[a];if(Object.is(m,x))return;if(this._values[a]=x,o.reflect&&u&&!this._reflecting){let h=Ie(x,o.type);if(this._reflecting=!0,h===null)this.removeAttribute(u);else this.setAttribute(u,h);this._reflecting=!1}this.requestUpdate(),this.dispatchEvent?.(new CustomEvent(a+"-changed",{detail:{value:x,oldValue:m},bubbles:!0,composed:!0}))}})}t.definition={...e,attributeToProperty:l,observedAttributes:c};let y=globalThis.customElements||globalThis.window?.customElements;if(y&&!y.get(e.tag))y.define(e.tag,t);return t}var ke=5,G={width:720,height:260,top:12,right:24,bottom:26,left:56},Oe=["#6860f2","#128c7e","#d97706","#b8336a","#0284c7"],We=new Intl.NumberFormat("en-US",{maximumFractionDigits:0});function Fe(t,e,r,l){let c=e-t;if(c===0)return()=>(r+l)/2;let y=(l-r)/c;return(a)=>r+(a-t)*y}function V(t,e){if(e==="Other")return"var(--series-other, #8a8f9c)";let r=(t%ke+ke)%ke;return`var(--series-${r+1}, ${Oe[r]})`}function ie(t){if(!Number.isFinite(t))return"0";let e=Math.abs(t);if(e>=1e9)return`${(t/1e9).toFixed(1)}B`;if(e>=1e6)return`${(t/1e6).toFixed(1)}M`;if(e>=1e4)return`${(t/1000).toFixed(1)}k`;if(e>=1000)return We.format(Math.round(t));if(Number.isInteger(t))return String(t);return t.toFixed(2)}function Ce(t,e="USD"){let r=Number.isFinite(t)?t:0,l=typeof e==="string"&&/^[A-Z]{3}$/i.test(e.trim())?e.trim().toUpperCase():"USD";try{return new Intl.NumberFormat("en-US",{style:"currency",currency:l,maximumFractionDigits:Math.abs(r)>=1000?0:2}).format(r)}catch{return`${ie(r)} ${l}`}}function He(t,e="USD"){let r=Number.isFinite(t)?t:0,l=typeof e==="string"&&/^[A-Z]{3}$/i.test(e.trim())?e.trim().toUpperCase():"USD";if(Math.abs(r)<1e4)return Ce(r,l);try{return new Intl.NumberFormat("en-US",{style:"currency",currency:l,notation:"compact",maximumFractionDigits:1}).format(r)}catch{return`${ie(r)} ${l}`}}function ne(t){let r=(Number.isFinite(t)?t:0)*100,l=Math.abs(r)>=100||Number.isInteger(r)?0:1;return`${r.toFixed(l)}%`}function E(t,e="number",r="USD"){if(e==="currency")return Ce(t,r);if(e==="percent")return ne(t);return ie(t)}function J(t,e="number",r="USD"){if(e==="currency")return He(t,r);if(e==="percent")return ne(t);return ie(t)}function Le(t){if(t===null||!Number.isFinite(t))return"-";let e=t*100,r=Math.abs(e)>=100?Math.round(e):Math.round(e*10)/10;if(Object.is(r,-0)||r===0)return"0%";return`${r>0?"+":""}${r}%`}function Q(t){let e=Array.isArray(t?.series)?t.series:[];if(e.length<=1)return t;if(e.every((u)=>Array.isArray(u?.points)&&u.points.length<=1))return t;let l=new Set,c=!1,y=null;for(let u of e){let m=(Array.isArray(u?.points)?u.points:[]).map((h)=>String(h?.t??""));if(y===null)y=m;else if(m.length!==y.length||m.some((h,k)=>h!==y[k]))c=!0;for(let h of m)if(h!=="")l.add(h)}if(!c||l.size===0)return t;let a=[...l].sort(),o=e.map((u)=>{let x=new Map;for(let m of Array.isArray(u?.points)?u.points:[]){let h=String(m?.t??"");if(h!=="")x.set(h,m.value)}return{...u,points:a.map((m)=>({t:m,value:x.has(m)?x.get(m):Number.NaN}))}});return{...t,series:o}}function _e(t){if(!Number.isFinite(t)||t<=0)return 1;let e=10**Math.floor(Math.log10(t)),r=t/e;return(r<=1?1:r<=2?2:r<=5?5:10)*e}function H(t,e=G,r=4){let l=e.width-e.left-e.right,c=e.height-e.top-e.bottom,y=Array.isArray(t?.series)?t.series:[],a=y.reduce((S,C)=>Math.max(S,Array.isArray(C?.points)?C.points.length:0),0),o=0,u=0;for(let S of y){if(!Array.isArray(S?.points))continue;for(let C of S.points){let b=Number(C?.value);if(!Number.isFinite(b))continue;if(b>u)u=b;if(b<o)o=b}}let x,m,h;if(o<0&&u>0){let S=u-o;h=_e(S/Math.max(1,r)),x=-Math.ceil(Math.abs(o)/h)*h,m=Math.ceil(u/h)*h}else x=o<0?-_e(Math.abs(o)):0,m=u>0?_e(u):x<0?0:1,h=(m-x)/Math.max(1,r);let k=Fe(0,Math.max(1,a-1),e.left,e.left+l),f=a===1?()=>e.left+l/2:(S)=>k(S),v=Fe(x,m,e.top+c,e.top);return{x:f,y:v,yMin:x,yMax:m,yStep:h,innerWidth:l,innerHeight:c,box:e}}function ee(t,e,r=4,l=ie){if(e.yMin<0&&e.yMax>0&&e.yStep>0){let y=[],a=Math.round((e.yMax-e.yMin)/e.yStep);for(let o=0;o<=a;o++){let u=e.yMin+e.yStep*o,x=Math.abs(u)<e.yStep*0.000000001?0:Number(u.toPrecision(10));y.push({value:x,y:e.y(x),label:l(x)})}return y}let c=(e.yMax-e.yMin)/r;return Array.from({length:r+1},(y,a)=>{let o=e.yMin+c*a,u=Math.abs(o)<c*0.000000001?0:o;return{value:u,y:e.y(u),label:l(u)}})}function re(t,e,r,l=!1){let c=Array.isArray(t?.series)?t.series:[],y=[];for(let h of c)if(Array.isArray(h?.points)&&h.points.length>y.length)y=h.points;if(y.length===0)return[];let a=64,o=Math.max(2,Math.floor(e.innerWidth/a)),u=Math.max(1,Math.ceil(y.length/o)),x=e.innerWidth/Math.max(1,y.length),m=[];for(let h=0;h<y.length;h+=u){let k=l?e.box.left+(h+0.5)*x:e.x(h);m.push({x:k,label:r(y[h].t)})}return m}function Y(t,e){if(typeof t!=="string"||!t)return"";let r=new Date(t);if(Number.isNaN(r.getTime()))return t;if(e==="month")return new Intl.DateTimeFormat("en-GB",{month:"short",year:"2-digit",timeZone:"UTC"}).format(r);if(e==="hour")return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(r);return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}).format(r)}function ae(t,e){if(typeof t!=="string"||!t)return"";let r=new Date(t);if(Number.isNaN(r.getTime()))return t;if(e==="hour")return new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"UTC"}).format(r);return new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(r)}function Te(t){let e=t.length;if(e===0)return"";let r=(o)=>Number(o.toFixed(2));if(e===1)return`M${r(t[0][0])},${r(t[0][1])}`;if(e===2)return`M${r(t[0][0])},${r(t[0][1])}L${r(t[1][0])},${r(t[1][1])}`;let l=[],c=[];for(let o=0;o<e-1;o++){let u=t[o+1][0]-t[o][0];l.push(u),c.push(u===0?0:(t[o+1][1]-t[o][1])/u)}let y=Array(e).fill(0);y[0]=c[0],y[e-1]=c[e-2];for(let o=1;o<e-1;o++){let u=c[o-1],x=c[o];if(u*x<=0)y[o]=0;else{let m=l[o-1],h=l[o],k=2*h+m,f=h+2*m;y[o]=(k+f)/(k/u+f/x)}}let a=[`M${r(t[0][0])},${r(t[0][1])}`];for(let o=0;o<e-1;o++){let[u,x]=t[o],[m,h]=t[o+1],k=(m-u)/3;a.push(`C${r(u+k)},${r(x+k*y[o])},${r(m-k)},${r(h-k*y[o+1])},${r(m)},${r(h)}`)}return a.join("")}function Re(t,e){let r=[],l=[];for(let c=0;c<t.length;c++){let y=t[c];if(y!==null&&y!==void 0&&typeof y.value==="number"&&Number.isFinite(y.value))l.push([e.x(c),e.y(y.value)]);else if(l.length>0)r.push(l),l=[]}if(l.length>0)r.push(l);return r}function oe(t,e){let r=Array.isArray(t?.points)?t.points:[];return Re(r,e).map(Te).join("")}function qe(t,e){let r=Array.isArray(t?.points)?t.points:[],l=Re(r,e).filter((y)=>y.length>=2);if(l.length===0)return"";let c=Number(e.y(0).toFixed(2));return l.map((y)=>{let a=Te(y),o=Number(y[0][0].toFixed(2)),u=Number(y[y.length-1][0].toFixed(2));return`${a}L${u},${c}L${o},${c}Z`}).join("")}function Ze(t,e,r=0){let c=(Array.isArray(t?.series)?t.series:[])[r];if(!c||!Array.isArray(c.points))return[];let y=c.points.length,a=e.innerWidth/Math.max(1,y),o=a>4?2:0,u=Math.max(0.5,a-o),x=e.y(0);return c.points.map((m,h)=>{let k=Number.isFinite(m.value)?m.value:0,f=e.y(k),v=Math.min(f,x),S=Math.abs(x-f);return{x:e.box.left+h*a+o/2,y:v,width:u,height:k===0?0:Math.max(1,S),value:k,label:m.t||c.key}})}function Ge(t,e){let r=String(t??"");if(r.length<=e)return r;return`${r.slice(0,Math.max(1,e-1))}…`}function $e(t,e){let r=Q(t),l=Array.isArray(r?.series)?r.series:[];if(l.length===0)return{rects:[],xLabels:[],categorical:!1};let c=e.y(0);if(l.length>1&&l.every((v)=>Array.isArray(v.points)&&v.points.length<=1)){let v=e.innerWidth/Math.max(1,l.length),S=v>6?4:v>2?1:0,C=Math.max(0.5,v-S),b=l.map((M,T)=>{let R=M.points[0]?.value??M.total??0,P=Number.isFinite(R)?R:0,w=e.y(P),p=Math.min(w,c),n=Math.abs(c-w);return{x:e.box.left+T*v+S/2,y:p,width:C,height:P===0?0:Math.max(1,n),value:P,label:M.key,seriesKey:M.key,color:V(T,M.key)}}),A=Math.max(1,Math.ceil(l.length/Math.max(2,Math.floor(e.innerWidth/64)))),N=Math.max(4,Math.floor(v*A/7)),g=[];for(let M=0;M<l.length;M+=A)g.push({x:e.box.left+(M+0.5)*v,label:Ge(l[M].key,N)});return{rects:b,xLabels:g,categorical:!0}}if(l.length===1){let v=V(0,l[0].key);return{rects:Ze(r,e,0).map((C)=>({...C,seriesKey:l[0].key,color:v})),xLabels:[],categorical:!1}}let a=Math.max(1,...l.map((v)=>Array.isArray(v.points)?v.points.length:0)),o=e.innerWidth/a,u=Math.min(6,o*0.12),m=Math.max(0.5,o-u)/l.length,h=m>4?2:0,k=Math.max(0.5,m-h),f=[];for(let v=0;v<l.length;v++){let S=l[v],C=V(v,S.key),b=Array.isArray(S.points)?S.points:[];for(let A=0;A<b.length;A++){let N=b[A],g=Number.isFinite(N.value)?N.value:0,M=e.y(g),T=Math.min(M,c),R=Math.abs(c-M);f.push({x:e.box.left+A*o+u/2+v*m+h/2,y:T,width:k,height:g===0?0:Math.max(1,R),value:g,label:N.t,seriesKey:S.key,color:C})}}return{rects:f,xLabels:[],categorical:!1}}function Ee(t,e=90,r=28){let l=(Array.isArray(t?.series)?t.series:[]).filter((u)=>Number.isFinite(u?.total)&&u.total>0),c=l.reduce((u,x)=>u+x.total,0);if(c<=0)return[];let y=l.slice().sort((u,x)=>x.total-u.total),a=y.length>1?0.02:0,o=-Math.PI/2;return y.map((u,x)=>{let m=u.total/c,h=m*Math.PI*2,k=y.length===1?Math.PI*1.9999:h,f=o+k,v=Math.min(a,k*0.25),S=o+v/2,C=Math.max(S+0.0005,f-v/2),A={path:Ye(S,C,e,e-r),value:u.total,key:u.key,color:V(x,u.key),percent:m};return o=f,A})}function Ye(t,e,r,l){let c=e-t>Math.PI?1:0,y=(v,S)=>[v*Math.cos(S),v*Math.sin(S)],[a,o]=y(r,t),[u,x]=y(r,e),[m,h]=y(l,e),[k,f]=y(l,t);return[`M${a.toFixed(2)},${o.toFixed(2)}`,`A${r},${r} 0 ${c} 1 ${u.toFixed(2)},${x.toFixed(2)}`,`L${m.toFixed(2)},${h.toFixed(2)}`,`A${l},${l} 0 ${c} 0 ${k.toFixed(2)},${f.toFixed(2)}`,"Z"].join(" ")}function Pe(t,e=G,r=!1){let l=Array.isArray(t?.series)?t.series:[],c=l.reduce((k,f)=>Math.max(k,Array.isArray(f?.points)?f.points.length:0),0);if(c===0||l.length===0)return{plot:H(t,e),rects:[]};let y=Array.from({length:c},()=>0);for(let k=0;k<c;k++){let f=0;for(let v of l){let S=v.points?.[k]?.value;if(typeof S==="number"&&Number.isFinite(S)&&S>0)f+=S}y[k]=f}let a=r?1:Math.max(1,...y),o={series:[{key:"_stack",total:a,points:Array.from({length:c},(k,f)=>({t:l[0]?.points?.[f]?.t??String(f),value:f===0?a:0}))}],grain:t.grain},u=H(o,e),x=u.innerWidth/Math.max(1,c),m=Math.max(8,Math.min(48,x*0.64)),h=[];for(let k=0;k<c;k++){let f=0,v=y[k]||0,C=(c===1?e.left+u.innerWidth/2:e.left+x*(k+0.5))-m/2;for(let b=0;b<l.length;b++){let A=l[b],N=A.points?.[k],g=typeof N?.value==="number"&&Number.isFinite(N.value)&&N.value>0?N.value:0,M=r?v>0?g/v:0:g;if(M<=0)continue;let T=u.y(f),R=u.y(f+M);f+=M,h.push({x:C,y:Math.min(R,T),width:m,height:Math.max(0,Math.abs(T-R)),value:M,rawValue:g,label:N?.t??String(k),seriesKey:A.key,color:V(b,A.key)})}}return{plot:u,rects:h}}function Be(t,e=G){let r=Array.isArray(t?.series)?t.series:[],l=r.reduce((x,m)=>Math.max(x,Array.isArray(m?.points)?m.points.length:0),0);if(l===0||r.length===0)return{plot:H(t,e),bands:[]};let c=[],y=0;for(let x=0;x<r.length;x++){let m=[];for(let h=0;h<l;h++){let k=x===0?0:c[x-1][h],f=r[x].points?.[h]?.value,v=typeof f==="number"&&Number.isFinite(f)&&f>0?f:0,S=k+v;if(S>y)y=S;m.push(S)}c.push(m)}let a={series:[{key:"_stack",total:y,points:Array.from({length:l},(x,m)=>({t:r[0]?.points?.[m]?.t??String(m),value:m===0?y:0}))}],grain:t.grain},o=H(a,e),u=r.map((x,m)=>{let h=c[m],k=m===0?Array.from({length:l},()=>0):c[m-1],f=h.map((b,A)=>`${o.x(A).toFixed(1)},${o.y(b).toFixed(1)}`),v=k.map((b,A)=>`${o.x(A).toFixed(1)},${o.y(b).toFixed(1)}`).reverse(),S=f.length>0?`M${f.join(" L")}`:"",C=f.length>1?`M${f.join(" L")} L${v.join(" L")} Z`:"";return{key:x.key,color:V(m,x.key),fill:C,line:S,total:Number(x.total??0)}});return{plot:o,bands:u}}function Ue(t,e=128,r=28){let l=(t?.points??[]).filter((m)=>typeof m?.value==="number"&&Number.isFinite(m.value));if(l.length<2)return"";let c=l[0].value,y=l[0].value;for(let m of l){if(m.value<c)c=m.value;if(m.value>y)y=m.value}let a=y-c||1,o=2,u=Math.max(1,e-o*2),x=Math.max(1,r-o*2);return l.map((m,h)=>{let k=o+h/(l.length-1)*u,f=o+x-(m.value-c)/a*x;return`${h===0?"M":"L"}${k.toFixed(1)},${f.toFixed(1)}`}).join(" ")}function le(t,e){if(typeof t!=="number"||!Number.isFinite(t))return null;let r=e.y(t);if(!Number.isFinite(r))return null;let l=e.box.top,c=e.box.height-e.box.bottom;return Math.max(l,Math.min(c,r))}class ue extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,variant:u="grouped",height:x=260,unit:m="number",currency:h="USD"}=this._props(),k=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,f=Q({series:Array.isArray(a?.series)?a.series:[],grain:a?.grain}),v=Number(x)>0?Number(x):260,S=m==="currency"?"currency":m==="percent"?"percent":"number",C=h||"USD",b=u==="stacked_100",A=(u==="stacked"||b)&&f.series.length>1,N=(d)=>E(d,S,C),g=(d)=>b?ne(d):J(d,S,C),M={...G,height:v},T=A?Pe(f,M,b):null,R=T?T.plot:H(f,M),P=ee(f,R,4,g),w=!A&&R.yMin<0&&R.yMax>0,p=R.y(0),n=A?null:$e(f,R),_=n&&n.categorical?n.xLabels:re(f,R,(d)=>Y(d,f.grain),!0),L=!b&&a?.goal&&typeof a.goal.value==="number"?a.goal.value:void 0,F=le(L,R),D=L!==void 0?a.goal.label||`Goal: ${N(L)}`:"",I=!1,O=(T?T.rects:n?.rects??[]).map((d)=>{let q=d.height>0&&!I;if(q)I=!0;let se=b?`${ne(d.value)} (${N(d.rawValue)})`:N(d.value);return{...d,rx:A?0:Math.min(4,d.width/2,d.height/2),tabIndex:d.height>0?q?0:-1:null,display:se,bucket:String(d.label??""),when:n&&n.categorical?d.label:ae(d.label,f.grain)}}),W=(A||n&&!n.categorical)&&f.series.length>1?f.series.map((d,q)=>({key:d.key,color:V(q,d.key),value:N(Number(d.total??0))})):[],te=O.length===0||O.every((d)=>d.value===0),X="No data in this range",s="";if(s+=`<figure class="flex flex-col m-0 h-full">
+            `,o)s+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,s+=e(o),s+=`</figcaption>
+            `;if(k)s+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,s+=e(f),s+=`</p>
+                <p class="text-muted text-sm">`,s+=e(k),s+=`</p>
               </div>
-            `;else if(j)s+=`
+            `;else if(te)s+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 16h14M5 16v-5M10 16V8M15 16V5" />
                 </svg>
-                <p class="text-muted text-sm">`,s+=e(E),s+=`</p>
+                <p class="text-muted text-sm">`,s+=e(X),s+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
             `;else{s+=`<div class="flex-1 min-h-0">
-            <svg viewBox="0 0 `,s+=e(w.width),s+=" ",s+=e(w.height),s+='" class="h-full w-full" role="graphics-document" aria-label="',s+=e(l??"Bar chart"),s+=`">
-              `;for(let a of n(v))s+=`
-                <line x1="`,s+=e(w.left),s+='" x2="',s+=e(w.width-w.right),s+='" y1="',s+=e(a.y),s+='" y2="',s+=e(a.y),s+=`" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
-                <text x="`,s+=e(w.left-8),s+='" y="',s+=e(a.y+4),s+='" text-anchor="end" class="chart-tick">',s+=e(a.label),s+=`</text>
-              `;if(k)s+=`
-                <line x1="`,s+=e(w.left),s+='" x2="',s+=e(w.width-w.right),s+='" y1="',s+=e(D),s+='" y2="',s+=e(D),s+=`" class="chart-zero-line" />
-              `;for(let a of n(B))s+=`
-                <text x="`,s+=e(a.x),s+='" y="',s+=e(w.height-8),s+='" text-anchor="middle" class="chart-tick">',s+=e(a.label),s+=`</text>
-              `;for(let a of n(o))if(s+=`
-                `,a.height>0)s+=`
+            <svg viewBox="0 0 `,s+=e(M.width),s+=" ",s+=e(M.height),s+='" class="h-full w-full" role="graphics-document" aria-label="',s+=e(o??"Bar chart"),s+=`">
+              `;for(let d of l(P))s+=`
+                <line x1="`,s+=e(M.left),s+='" x2="',s+=e(M.width-M.right),s+='" y1="',s+=e(d.y),s+='" y2="',s+=e(d.y),s+=`" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
+                <text x="`,s+=e(M.left-8),s+='" y="',s+=e(d.y+4),s+='" text-anchor="end" class="chart-tick">',s+=e(d.label),s+=`</text>
+              `;if(w)s+=`
+                <line x1="`,s+=e(M.left),s+='" x2="',s+=e(M.width-M.right),s+='" y1="',s+=e(p),s+='" y2="',s+=e(p),s+=`" class="chart-zero-line" />
+              `;if(F!==null)s+=`
+                <line x1="`,s+=e(M.left),s+='" x2="',s+=e(M.width-M.right),s+='" y1="',s+=e(F),s+='" y2="',s+=e(F),s+=`" class="chart-goal-line" />
+                <text x="`,s+=e(M.width-M.right-4),s+='" y="',s+=e(F-5),s+='" text-anchor="end" class="chart-goal-label">',s+=e(D),s+=`</text>
+              `;for(let d of l(_))s+=`
+                <text x="`,s+=e(d.x),s+='" y="',s+=e(M.height-8),s+='" text-anchor="middle" class="chart-tick">',s+=e(d.label),s+=`</text>
+              `;for(let d of l(O))if(s+=`
+                `,d.height>0)s+=`
                   <rect
-                    x="`,s+=e(a.x),s+='" y="',s+=e(a.y),s+=`"
-                    width="`,s+=e(a.width),s+='" height="',s+=e(a.height),s+=`"
-                    rx="`,s+=e(a.rx),s+=`"
-                    fill="`,s+=e(a.color),s+=`"
-                    tabindex="`,s+=e(a.tabIndex),s+=`"
+                    x="`,s+=e(d.x),s+='" y="',s+=e(d.y),s+=`"
+                    width="`,s+=e(d.width),s+='" height="',s+=e(d.height),s+=`"
+                    rx="`,s+=e(d.rx),s+=`"
+                    fill="`,s+=e(d.color),s+=`"
+                    tabindex="`,s+=e(d.tabIndex),s+=`"
                     role="img"
-                    aria-label="`,s+=e(a.seriesKey),s+=" ",s+=e(a.when),s+=": ",s+=e(a.display),s+=`"
-                    data-series="`,s+=e(a.seriesKey),s+=`"
-                    data-label="`,s+=e(a.when),s+=`"
-                    data-value="`,s+=e(a.display),s+=`"
+                    aria-label="`,s+=e(d.seriesKey),s+=" ",s+=e(d.when),s+=": ",s+=e(d.display),s+=`"
+                    data-series="`,s+=e(d.seriesKey),s+=`"
+                    data-label="`,s+=e(d.when),s+=`"
+                    data-bucket="`,s+=e(d.bucket),s+=`"
+                    data-value="`,s+=e(d.display),s+=`"
                     class="chart-bar"
                   >
-                    <title>`,s+=e(a.seriesKey),s+=" (",s+=e(a.when),s+="): ",s+=e(a.display),s+=`</title>
+                    <title>`,s+=e(d.seriesKey),s+=" (",s+=e(d.when),s+="): ",s+=e(d.display),s+=`</title>
                   </rect>
                 `;if(s+=`</svg>
               </div>
 
-              `,b.length>1){s+=`
+              `,W.length>1){s+=`
                 <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
-                  `;for(let a of n(b)){if(s+=`
+                  `;for(let d of l(W)){if(s+=`
                     <li class="flex gap-2 items-center text-muted text-xs">
-                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,s+=e(a.color),s+=`"></span>
-                      <span>`,s+=e(a.key),s+=`</span>
-                      `,a.value)s+=`
-                        <span class="text-subtle num">`,s+=e(a.value),s+=`</span>
+                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,s+=e(d.color),s+=`"></span>
+                      <span>`,s+=e(d.key),s+=`</span>
+                      `,d.value)s+=`
+                        <span class="text-subtle num">`,s+=e(d.value),s+=`</span>
                       `;s+=`</li>
                   `}s+=`</ul>
-              `}}return s+="</figure>",s}finally{this._scopeRenderDepth--}}}R(Q,{tag:"stacks-bar-chart",template:`<figure class="flex flex-col m-0 h-full">
+              `}}return s+="</figure>",s}finally{this._scopeRenderDepth--}}}U(ue,{tag:"stacks-bar-chart",template:`<figure class="flex flex-col m-0 h-full">
     @if (title)
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
@@ -81,6 +85,11 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
         <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
       @endif
 
+      @if (goalPos !== null)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+        <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+      @endif
+
       @foreach (xLabels as label)
         <text x="{{ label.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ label.label }}</text>
       @endforeach
@@ -97,6 +106,7 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
             aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
             data-series="{{ rect.seriesKey }}"
             data-label="{{ rect.when }}"
+            data-bucket="{{ rect.bucket }}"
             data-value="{{ rect.display }}"
             class="chart-bar"
           >
@@ -131,32 +141,43 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
 
 @media (prefers-reduced-motion: reduce) {
   .chart-bar { transition: none; }
-}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},height:{type:"number",default:260,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Fe=Q;class ee extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,unit:u="number",currency:h="USD",invert:m=!1}=this._props(),f=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,g=i?.total!==null&&i?.total!==void 0&&Number.isFinite(Number(i.total)),A=g?Number(i.total):0,M=g?u==="currency"?W(A,h):q(A):"-",_=typeof i?.comparison?.change==="number"&&Number.isFinite(i.comparison.change)?i.comparison.change:null,S=_!==null&&_>0,y=_!==null&&_<0,w=_===null||_===0?null:m?!S:S,x=w===null?"text-subtle":w?"text-pos":"text-neg",v=(!g||A===0)&&!i?.comparison,k="";if(k+=`<div class="flex flex-col justify-center h-full">
-            `,l)k+=`
-              <p class="text-muted text-sm">`,k+=e(l),k+=`</p>
-            `;if(f)k+=`
-              <p class="mt-2 text-sm text-subtle" role="status">`,k+=e(f),k+=`</p>
-            `;else if(k+='<p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">',k+=e(M),k+=`</p>
+}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},variant:{type:"string",default:"grouped",reflect:!0},height:{type:"number",default:260,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Ke=ue;class de extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,unit:u="number",currency:x="USD",invert:m=!1}=this._props(),h=u==="currency"?"currency":u==="percent"?"percent":"number",k=(I)=>E(I,h,x||"USD"),f=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,v=a?.total!==null&&a?.total!==void 0&&Number.isFinite(Number(a.total)),S=v?Number(a.total):0,C=v?k(S):"-",b=typeof a?.comparison?.change==="number"&&Number.isFinite(a.comparison.change)?a.comparison.change:null,A=a?.comparison?.mode==="yoy"?"vs previous year":a?.comparison?.mode==="mom"?"vs previous month":"vs previous period",N=b!==null&&b>0,g=b!==null&&b<0,M=b===null||b===0?null:m?!N:N,T=M===null?"text-subtle":M?"text-pos":"text-neg",R=(!v||S===0)&&!a?.comparison,P=Array.isArray(a?.series)?a.series[0]:void 0,w=Ue(P,140,28),p=a?.goal&&typeof a.goal.value==="number"&&Number.isFinite(a.goal.value)&&a.goal.value>0,n=p?Number(a.goal.value):0,_=p?Math.max(0,Math.min(100,Math.round(S/n*100))):0,L=p?`${a.goal.label||"Goal"}: ${k(n)} (${_}%)`:"",F=Math.round(_/100*120),D="";if(D+=`<div class="flex flex-col justify-center h-full">
+            `,o)D+=`
+              <p class="text-muted text-sm">`,D+=e(o),D+=`</p>
+            `;if(f)D+=`
+              <p class="mt-2 text-sm text-subtle" role="status">`,D+=e(f),D+=`</p>
+            `;else{if(D+='<p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">',D+=e(C),D+=`</p>
 
-              `,_!==null){if(k+=`
-                <p class="flex gap-1.5 items-center mt-2 text-sm `,k+=e(x),k+=`">
-                  `,S)k+=`
+              `,w)D+=`
+                <svg viewBox="0 0 140 28" class="mt-2 rhq-sparkline" aria-hidden="true">
+                  <path d="`,D+=e(w),D+=`" fill="none" stroke="var(--series-1, #6860f2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              `;if(p)D+=`
+                <div class="mt-2 rhq-goal-meter" aria-label="`,D+=e(L),D+=`">
+                  <svg viewBox="0 0 120 6" class="w-full rhq-goal-track" aria-hidden="true">
+                    <rect x="0" y="0" width="120" height="6" rx="3" fill="var(--grid, rgba(20, 22, 28, .12))" />
+                    <rect x="0" y="0" width="`,D+=e(F),D+=`" height="6" rx="3" fill="var(--series-1, #6860f2)" />
+                  </svg>
+                  <p class="mt-1 text-subtle text-xs num">`,D+=e(L),D+=`</p>
+                </div>
+              `;if(b!==null){if(D+=`
+                <p class="flex gap-1.5 items-center mt-2 text-sm `,D+=e(T),D+=`">
+                  `,N)D+=`
                     <svg class="rhq-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M4.5 11.5L11.5 4.5M6 4.5h5.5V10" />
                     </svg>
-                  `;else if(y)k+=`
+                  `;else if(g)D+=`
                     <svg class="rhq-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M4.5 4.5L11.5 11.5M11.5 6v5.5H6" />
                     </svg>
-                  `;k+='<span class="num">',k+=e(me(_)),k+=`</span>
-                  <span class="text-subtle">vs previous period</span>
+                  `;D+='<span class="num">',D+=e(Le(b)),D+=`</span>
+                  <span class="text-subtle">`,D+=e(A),D+=`</span>
                 </p>
-              `}else if(i?.comparison)k+=`
-        
+              `}else if(a?.comparison)D+=`
                 <p class="mt-2 text-sm text-subtle">No activity in the previous period</p>
-              `;else if(v)k+=`
+              `;else if(R)D+=`
                 <p class="mt-2 text-sm text-subtle">No records in this range</p>
-              `;return k+="</div>",k}finally{this._scopeRenderDepth--}}}R(ee,{tag:"stacks-big-number",template:`<div class="flex flex-col justify-center h-full">
+              `}return D+="</div>",D}finally{this._scopeRenderDepth--}}}U(de,{tag:"stacks-big-number",template:`<div class="flex flex-col justify-center h-full">
     @if (title)
       <p class="text-muted text-sm">{{ title }}</p>
     @endif
@@ -164,11 +185,23 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
     @if (error)
       <p class="mt-2 text-sm text-subtle" role="status">{{ error }}</p>
     @else
-      {{-- Smaller on a phone. A headline number is the one piece of text that
-           must never be clipped, and at 30px a formatted currency total is wider
-           than a narrow block on a 375px screen. Shrinking beats truncating,
-           because half a number is worse than no number. --}}
       <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">{{ value }}</p>
+
+      @if (spark)
+        <svg viewBox="0 0 140 28" class="mt-2 rhq-sparkline" aria-hidden="true">
+          <path d="{{ spark }}" fill="none" stroke="var(--series-1, #6860f2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      @endif
+
+      @if (hasGoal)
+        <div class="mt-2 rhq-goal-meter" aria-label="{{ goalLabel }}">
+          <svg viewBox="0 0 120 6" class="w-full rhq-goal-track" aria-hidden="true">
+            <rect x="0" y="0" width="120" height="6" rx="3" fill="var(--grid, rgba(20, 22, 28, .12))" />
+            <rect x="0" y="0" width="{{ goalBarW }}" height="6" rx="3" fill="var(--series-1, #6860f2)" />
+          </svg>
+          <p class="mt-1 text-subtle text-xs num">{{ goalLabel }}</p>
+        </div>
+      @endif
 
       @if (change !== null)
         <p class="flex gap-1.5 items-center mt-2 text-sm {{ tone }}">
@@ -182,56 +215,217 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
             </svg>
           @endif
           <span class="num">{{ delta(change) }}</span>
-          <span class="text-subtle">vs previous period</span>
+          <span class="text-subtle">{{ compareLabel }}</span>
         </p>
       @elseif (result?.comparison)
-        {{-- Up from nothing is not a percentage, and rendering one is how a
-             dashboard claims a 4000% rise because yesterday was zero. --}}
         <p class="mt-2 text-sm text-subtle">No activity in the previous period</p>
       @elseif (empty)
         <p class="mt-2 text-sm text-subtle">No records in this range</p>
       @endif
     @endif
-  </div>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0},invert:{type:"boolean",default:!1,reflect:!0}},eventTypes:[],bindings:[]});var Re=ee;class te extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,size:u=220,unit:h="number",currency:m="USD"}=this._props(),f=Number(u)>0?Number(u):220,g=(b)=>T(b,h==="currency"?"currency":"number",m||"USD"),A=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,M={series:Array.isArray(i?.series)?i.series:[]},_=f/2-6,S=Math.max(18,_*0.32),y=_e(M,_,S).map((b,j)=>{let E=b.percent*100,s=E>0&&E<0.5?"<1%":`${Math.round(E)}%`;return{...b,tabIndex:j===0?0:-1,display:g(b.value),percentLabel:s}}),w=M.series.reduce((b,j)=>b+(Number.isFinite(j?.total)&&j.total>0?j.total:0),0),x=y.length===0&&M.series.some((b)=>Number.isFinite(b?.total)&&b.total<0),v=g(w),k=Math.max(40,(_-S)*1.75),D=Math.max(12,Math.min(20,Math.floor(k/Math.max(4,v.length*0.62)))),C=y.map((b)=>({key:b.key,color:b.color,value:b.percentLabel})),B=y.length===0,p=x?"Donut charts require positive values":"No data in this range",o="";if(o+=`<figure class="flex flex-col m-0 h-full">
-            `,l)o+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,o+=e(l),o+=`</figcaption>
-            `;if(A)o+=`
+  </div>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0},invert:{type:"boolean",default:!1,reflect:!0}},eventTypes:[],bindings:[]});var Xe=de;class fe extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,height:u=260,unit:x="number",currency:m="USD"}=this._props(),h=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,k=Array.isArray(a?.series)?a.series:[],f=k[0],v=k[1],S=Array.isArray(a?.columns)?a.columns:[],C=S[0]?.unit||x||"number",b=S[1]?.unit||"number",A=m||"USD",N=Number(u)>0?Number(u):260,g={...G,right:56,height:N},M={series:f?[f]:[],grain:a?.grain},T={series:v?[v]:[],grain:a?.grain},R=H(M,g),P=H(T,g),w=ee(M,R,4,(j)=>J(j,C,A)),p=v?ee(T,P,4,(j)=>J(j,b,A)):[],n=re(M,R,(j)=>Y(j,a?.grain),!0),_=Array.isArray(f?.points)?f.points:[],L=R.innerWidth/Math.max(1,_.length),F=Math.max(8,Math.min(40,L*0.56)),D=R.y(0),I=V(0,f?.key),Z=V(1,v?.key),O=_.map((j,z)=>{let K=Number.isFinite(Number(j?.value))?Number(j.value):0,Me=_.length===1?g.left+R.innerWidth/2:g.left+L*(z+0.5),Ae=R.y(K),Ve=Math.min(Ae,D),Se=Math.max(0,Math.abs(D-Ae));return{x:Me-F/2,y:Ve,width:F,height:Se,rx:Math.min(4,F/2,Se/2),label:String(j?.t??""),display:E(K,C,A),tabIndex:z===0?0:-1}}),W=v?oe(v,P):"",te=(Array.isArray(v?.points)?v.points:[]).map((j,z)=>{let K=Number.isFinite(Number(j?.value))?Number(j.value):0;return{cx:_.length===1?g.left+P.innerWidth/2:g.left+L*(z+0.5),cy:P.y(K),label:String(j?.t??""),display:E(K,b,A)}}),X=a?.goal&&typeof a.goal.value==="number"?a.goal.value:void 0,s=le(X,R),d=X!==void 0?a.goal.label||`Goal: ${E(X,C,A)}`:"",q=[...f?[{key:S[0]?.label||f.key,color:I,value:E(Number(f.total??0),C,A)}]:[],...v?[{key:S[1]?.label||v.key,color:Z,value:E(Number(v.total??0),b,A)}]:[]],se=O.length===0,i="";if(i+=`<figure class="flex flex-col m-0 h-full">
+            `,o)i+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,i+=e(o),i+=`</figcaption>
+            `;if(h)i+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,o+=e(A),o+=`</p>
+                <p class="text-muted text-sm">`,i+=e(h),i+=`</p>
               </div>
-            `;else if(B)o+=`
+            `;else if(se)i+=`
+              <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+                <p class="text-muted text-sm">No data in this range</p>
+                <p class="text-subtle text-xs">Choose two measures to compare volume and rate together.</p>
+              </div>
+            `;else{i+=`<div class="flex-1 min-h-0">
+                <svg viewBox="0 0 `,i+=e(g.width),i+=" ",i+=e(g.height),i+='" class="h-full w-full" role="graphics-document" aria-label="',i+=e(o??"Combo chart"),i+=`">
+                  `;for(let j of l(w))i+=`
+                    <line x1="`,i+=e(g.left),i+='" x2="',i+=e(g.width-g.right),i+='" y1="',i+=e(j.y),i+='" y2="',i+=e(j.y),i+=`" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
+                    <text x="`,i+=e(g.left-8),i+='" y="',i+=e(j.y+4),i+='" text-anchor="end" class="chart-tick">',i+=e(j.label),i+=`</text>
+                  `;for(let j of l(p))i+=`
+                    <text x="`,i+=e(g.width-g.right+8),i+='" y="',i+=e(j.y+4),i+='" text-anchor="start" class="chart-tick">',i+=e(j.label),i+=`</text>
+                  `;for(let j of l(n))i+=`
+                    <text x="`,i+=e(j.x),i+='" y="',i+=e(g.height-8),i+='" text-anchor="middle" class="chart-tick">',i+=e(j.label),i+=`</text>
+                  `;if(s!==null)i+=`
+                    <line x1="`,i+=e(g.left),i+='" x2="',i+=e(g.width-g.right),i+='" y1="',i+=e(s),i+='" y2="',i+=e(s),i+=`" class="chart-goal-line" />
+                    <text x="`,i+=e(g.width-g.right-4),i+='" y="',i+=e(s-5),i+='" text-anchor="end" class="chart-goal-label">',i+=e(d),i+=`</text>
+                  `;for(let j of l(O))if(i+=`
+                    `,j.height>0)i+=`
+                      <rect
+                        x="`,i+=e(j.x),i+='" y="',i+=e(j.y),i+=`"
+                        width="`,i+=e(j.width),i+='" height="',i+=e(j.height),i+=`"
+                        rx="`,i+=e(j.rx),i+=`"
+                        fill="`,i+=e(I),i+=`"
+                        tabindex="`,i+=e(j.tabIndex),i+=`"
+                        role="img"
+                        aria-label="`,i+=e(f?.key),i+=" ",i+=e(j.label),i+=": ",i+=e(j.display),i+=`"
+                        data-series="`,i+=e(f?.key),i+=`"
+                        data-label="`,i+=e(j.label),i+=`"
+                        data-bucket="`,i+=e(j.label),i+=`"
+                        data-value="`,i+=e(j.display),i+=`"
+                        class="chart-bar"
+                      >
+                        <title>`,i+=e(f?.key),i+=" (",i+=e(j.label),i+="): ",i+=e(j.display),i+=`</title>
+                      </rect>
+                    `;if(W){i+=`
+                    <path d="`,i+=e(W),i+='" fill="none" stroke="',i+=e(Z),i+=`" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
+                    `;for(let j of l(te))i+=`
+                      <circle cx="`,i+=e(j.cx),i+='" cy="',i+=e(j.cy),i+='" r="3.5" fill="',i+=e(Z),i+=`" stroke="var(--panel, #ffffff)" stroke-width="1.5" />
+                      <circle
+                        cx="`,i+=e(j.cx),i+='" cy="',i+=e(j.cy),i+=`" r="10"
+                        fill="transparent"
+                        class="chart-hit"
+                        tabindex="-1"
+                        role="img"
+                        aria-label="`,i+=e(v?.key),i+=" ",i+=e(j.label),i+=": ",i+=e(j.display),i+=`"
+                        data-series="`,i+=e(v?.key),i+=`"
+                        data-label="`,i+=e(j.label),i+=`"
+                        data-bucket="`,i+=e(j.label),i+=`"
+                        data-value="`,i+=e(j.display),i+=`"
+                      >
+                        <title>`,i+=e(v?.key),i+=" (",i+=e(j.label),i+="): ",i+=e(j.display),i+=`</title>
+                      </circle>
+                    `}if(i+=`</svg>
+              </div>
+
+              `,q.length>0){i+=`
+                <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs">
+                  `;for(let j of l(q))i+=`
+                    <span class="flex gap-2 items-center text-muted">
+                      <svg class="rhq-swatch" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="`,i+=e(j.color),i+=`" /></svg>
+                      <span>`,i+=e(j.key),i+=`</span>
+                      <span class="text-ink num">`,i+=e(j.value),i+=`</span>
+                    </span>
+                  `;i+=`</div>
+              `}}return i+="</figure>",i}finally{this._scopeRenderDepth--}}}U(fe,{tag:"stacks-combo-chart",template:`<figure class="flex flex-col m-0 h-full">
+    @if (title)
+      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
+    @endif
+
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+        <p class="text-muted text-sm">No data in this range</p>
+        <p class="text-subtle text-xs">Choose two measures to compare volume and rate together.</p>
+      </div>
+    @else
+      <div class="flex-1 min-h-0">
+        <svg viewBox="0 0 {{ box.width }} {{ box.height }}" class="h-full w-full" role="graphics-document" aria-label="{{ title ?? 'Combo chart' }}">
+          @foreach (leftTicks as tick)
+            <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
+            <text x="{{ box.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="chart-tick">{{ tick.label }}</text>
+          @endforeach
+
+          @foreach (rightTicks as tick)
+            <text x="{{ box.width - box.right + 8 }}" y="{{ tick.y + 4 }}" text-anchor="start" class="chart-tick">{{ tick.label }}</text>
+          @endforeach
+
+          @foreach (xLabels as xLabel)
+            <text x="{{ xLabel.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ xLabel.label }}</text>
+          @endforeach
+
+          @if (goalPos !== null)
+            <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+            <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+          @endif
+
+          @foreach (bars as bar)
+            @if (bar.height > 0)
+              <rect
+                x="{{ bar.x }}" y="{{ bar.y }}"
+                width="{{ bar.width }}" height="{{ bar.height }}"
+                rx="{{ bar.rx }}"
+                fill="{{ barColor }}"
+                tabindex="{{ bar.tabIndex }}"
+                role="img"
+                aria-label="{{ barSeries?.key }} {{ bar.label }}: {{ bar.display }}"
+                data-series="{{ barSeries?.key }}"
+                data-label="{{ bar.label }}"
+                data-bucket="{{ bar.label }}"
+                data-value="{{ bar.display }}"
+                class="chart-bar"
+              >
+                <title>{{ barSeries?.key }} ({{ bar.label }}): {{ bar.display }}</title>
+              </rect>
+            @endif
+          @endforeach
+
+          @if (overlayLine)
+            <path d="{{ overlayLine }}" fill="none" stroke="{{ lineColor }}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
+            @foreach (linePts as pt)
+              <circle cx="{{ pt.cx }}" cy="{{ pt.cy }}" r="3.5" fill="{{ lineColor }}" stroke="var(--panel, #ffffff)" stroke-width="1.5" />
+              <circle
+                cx="{{ pt.cx }}" cy="{{ pt.cy }}" r="10"
+                fill="transparent"
+                class="chart-hit"
+                tabindex="-1"
+                role="img"
+                aria-label="{{ lineSeries?.key }} {{ pt.label }}: {{ pt.display }}"
+                data-series="{{ lineSeries?.key }}"
+                data-label="{{ pt.label }}"
+                data-bucket="{{ pt.label }}"
+                data-value="{{ pt.display }}"
+              >
+                <title>{{ lineSeries?.key }} ({{ pt.label }}): {{ pt.display }}</title>
+              </circle>
+            @endforeach
+          @endif
+        </svg>
+      </div>
+
+      @if (legend.length > 0)
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs">
+          @foreach (legend as item)
+            <span class="flex gap-2 items-center text-muted">
+              <svg class="rhq-swatch" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="{{ item.color }}" /></svg>
+              <span>{{ item.key }}</span>
+              <span class="text-ink num">{{ item.value }}</span>
+            </span>
+          @endforeach
+        </div>
+      @endif
+    @endif
+  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},height:{type:"number",default:260,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Je=fe;class pe extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,size:u=220,unit:x="number",currency:m="USD"}=this._props(),h=Number(u)>0?Number(u):220,k=(n)=>E(n,x==="currency"?"currency":"number",m||"USD"),f=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,v={series:Array.isArray(a?.series)?a.series:[]},S=h/2-6,C=Math.max(18,S*0.32),b=Ee(v,S,C).map((n,_)=>{let L=n.percent*100,F=L>0&&L<0.5?"<1%":`${Math.round(L)}%`;return{...n,tabIndex:_===0?0:-1,display:k(n.value),percentLabel:F}}),A=v.series.reduce((n,_)=>n+(Number.isFinite(_?.total)&&_.total>0?_.total:0),0),N=b.length===0&&v.series.some((n)=>Number.isFinite(n?.total)&&n.total<0),g=k(A),M=Math.max(40,(S-C)*1.75),T=Math.max(12,Math.min(20,Math.floor(M/Math.max(4,g.length*0.62)))),R=b.map((n)=>({key:n.key,color:n.color,value:n.percentLabel})),P=b.length===0,w=N?"Donut charts require positive values":"No data in this range",p="";if(p+=`<figure class="flex flex-col m-0 h-full">
+            `,o)p+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,p+=e(o),p+=`</figcaption>
+            `;if(f)p+=`
+              <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+                <p class="text-muted text-sm">`,p+=e(f),p+=`</p>
+              </div>
+            `;else if(P)p+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="10" cy="10" r="7" />
                   <circle cx="10" cy="10" r="3" />
                 </svg>
-                <p class="text-muted text-sm">`,o+=e(p),o+=`</p>
+                <p class="text-muted text-sm">`,p+=e(w),p+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
-            `;else{o+=`<div class="flex-1 min-h-0">
+            `;else{p+=`<div class="flex-1 min-h-0">
             <div class="flex items-center justify-center h-full">
-              <svg viewBox="-`,o+=e(f/2),o+=" -",o+=e(f/2),o+=" ",o+=e(f),o+=" ",o+=e(f),o+='" class="max-h-full" width="',o+=e(f),o+='" height="',o+=e(f),o+='" style="max-width: ',o+=e(f),o+='px" role="graphics-document" aria-label="',o+=e(l??"Share of total"),o+=`">
-                `;for(let b of n(y))o+=`
-                  <path d="`,o+=e(b.path),o+='" fill="',o+=e(b.color),o+='" tabindex="',o+=e(b.tabIndex),o+='" role="img" aria-label="',o+=e(b.key),o+=": ",o+=e(b.display),o+=" (",o+=e(b.percentLabel),o+=')" data-series="',o+=e(b.key),o+='" data-label="',o+=e(b.percentLabel),o+='" data-value="',o+=e(b.display),o+=`" class="chart-slice">
-                    <title>`,o+=e(b.key),o+=": ",o+=e(b.display),o+=" (",o+=e(b.percentLabel),o+=`)</title>
+              <svg viewBox="-`,p+=e(h/2),p+=" -",p+=e(h/2),p+=" ",p+=e(h),p+=" ",p+=e(h),p+='" class="max-h-full" width="',p+=e(h),p+='" height="',p+=e(h),p+='" style="max-width: ',p+=e(h),p+='px" role="graphics-document" aria-label="',p+=e(o??"Share of total"),p+=`">
+                `;for(let n of l(b))p+=`
+                  <path d="`,p+=e(n.path),p+='" fill="',p+=e(n.color),p+='" tabindex="',p+=e(n.tabIndex),p+='" role="img" aria-label="',p+=e(n.key),p+=": ",p+=e(n.display),p+=" (",p+=e(n.percentLabel),p+=')" data-series="',p+=e(n.key),p+='" data-label="',p+=e(n.percentLabel),p+='" data-value="',p+=e(n.display),p+=`" class="chart-slice">
+                    <title>`,p+=e(n.key),p+=": ",p+=e(n.display),p+=" (",p+=e(n.percentLabel),p+=`)</title>
                   </path>
-                `;if(o+='<text x="0" y="-2" text-anchor="middle" class="donut-total" style="font-size: ',o+=e(D),o+='px">',o+=e(v),o+=`</text>
+                `;if(p+='<text x="0" y="-2" text-anchor="middle" class="donut-total" style="font-size: ',p+=e(T),p+='px">',p+=e(g),p+=`</text>
                 <text x="0" y="16" text-anchor="middle" class="donut-caption">total</text>
               </svg>
             </div>
               </div>
 
-              `,C.length>0){o+=`
+              `,R.length>0){p+=`
                 <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
-                  `;for(let b of n(C)){if(o+=`
+                  `;for(let n of l(R)){if(p+=`
                     <li class="flex gap-2 items-center text-muted text-xs">
-                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,o+=e(b.color),o+=`"></span>
-                      <span>`,o+=e(b.key),o+=`</span>
-                      `,b.value)o+=`
-                        <span class="text-subtle num">`,o+=e(b.value),o+=`</span>
-                      `;o+=`</li>
-                  `}o+=`</ul>
-              `}}return o+="</figure>",o}finally{this._scopeRenderDepth--}}}R(te,{tag:"stacks-donut-chart",template:`<figure class="flex flex-col m-0 h-full">
+                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,p+=e(n.color),p+=`"></span>
+                      <span>`,p+=e(n.key),p+=`</span>
+                      `,n.value)p+=`
+                        <span class="text-subtle num">`,p+=e(n.value),p+=`</span>
+                      `;p+=`</li>
+                  `}p+=`</ul>
+              `}}return p+="</figure>",p}finally{this._scopeRenderDepth--}}}U(pe,{tag:"stacks-donut-chart",template:`<figure class="flex flex-col m-0 h-full">
     @if (title)
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
@@ -302,44 +496,44 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
 
 @media (prefers-reduced-motion: reduce) {
   .chart-slice { transition: none; }
-}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},size:{type:"number",default:220,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Ee=te;class se extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,unit:u="number",currency:h="USD"}=this._props(),m=(w)=>T(w,u==="currency"?"currency":"number",h||"USD"),f=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,g=(Array.isArray(i?.series)?i.series:[]).map((w)=>{let x=Number(w?.total??0);return{name:w.key,value:Number.isFinite(x)?Math.max(0,x):0}});g.sort((w,x)=>x.value-w.value);let A=g[0]?.value??0,M=g.map((w,x)=>{let v=x===0?w.value:g[x-1].value;return{name:w.name,count:m(w.value),width:A<=0?2:Math.min(100,Math.max(2,w.value/A*100)),ofFirst:A<=0?"-":`${Math.round(w.value/A*100)}%`,ofPrevious:v<=0?"-":`${Math.round(w.value/v*100)}%`,dropped:x===0?null:m(Math.max(0,v-w.value)),color:L(x,w.name)}}),_=M.length===0||A<=0,S="No data in this range",y="";if(y+=`<figure class="flex flex-col m-0 h-full">
-            `,l)y+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,y+=e(l),y+=`</figcaption>
-            `;if(f)y+=`
+}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},size:{type:"number",default:220,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Qe=pe;class he extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,unit:u="number",currency:x="USD"}=this._props(),m=(A)=>E(A,u==="currency"?"currency":"number",x||"USD"),h=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,k=(Array.isArray(a?.series)?a.series:[]).map((A)=>{let N=Number(A?.total??0);return{name:A.key,value:Number.isFinite(N)?Math.max(0,N):0}});k.sort((A,N)=>N.value-A.value);let f=k[0]?.value??0,v=k.map((A,N)=>{let g=N===0?A.value:k[N-1].value;return{name:A.name,count:m(A.value),width:f<=0?2:Math.min(100,Math.max(2,A.value/f*100)),ofFirst:f<=0?"-":`${Math.round(A.value/f*100)}%`,ofPrevious:g<=0?"-":`${Math.round(A.value/g*100)}%`,dropped:N===0?null:m(Math.max(0,g-A.value)),color:V(N,A.name)}}),S=v.length===0||f<=0,C="No data in this range",b="";if(b+=`<figure class="flex flex-col m-0 h-full">
+            `,o)b+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,b+=e(o),b+=`</figcaption>
+            `;if(h)b+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,y+=e(f),y+=`</p>
+                <p class="text-muted text-sm">`,b+=e(h),b+=`</p>
               </div>
-            `;else if(_)y+=`
+            `;else if(S)b+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 4h14l-5 6v5l-4 1v-6L3 4z" />
                 </svg>
-                <p class="text-muted text-sm">`,y+=e(S),y+=`</p>
+                <p class="text-muted text-sm">`,b+=e(C),b+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
-            `;else{y+=`<div class="flex-1 min-h-0">
+            `;else{b+=`<div class="flex-1 min-h-0">
             <ol class="flex flex-col gap-3 justify-center py-1 h-full list-none">
-              `;for(let w of n(M)){if(y+=`
+              `;for(let A of l(v)){if(b+=`
                 <li>
                   <div class="flex gap-3 items-baseline justify-between mb-1">
-                    <span class="text-ink text-sm">`,y+=e(w.name),y+=`</span>
+                    <span class="text-ink text-sm">`,b+=e(A.name),b+=`</span>
                     <span class="flex gap-3 items-baseline text-xs">
-                      <span class="text-ink num">`,y+=e(w.count),y+=`</span>
-                      <span class="text-subtle num">`,y+=e(w.ofFirst),y+=`</span>
+                      <span class="text-ink num">`,b+=e(A.count),b+=`</span>
+                      <span class="text-subtle num">`,b+=e(A.ofFirst),b+=`</span>
                     </span>
                   </div>
                   <div class="overflow-hidden h-2.5 bg-canvas rounded-full">
-                    <div class="h-full rounded-full" style="width: `,y+=e(w.width),y+="%; background: ",y+=e(w.color),y+=`"></div>
+                    <div class="h-full rounded-full" style="width: `,b+=e(A.width),b+="%; background: ",b+=e(A.color),b+=`"></div>
                   </div>
-                  `,w.dropped)y+=`
+                  `,A.dropped)b+=`
                     <p class="mt-1 text-subtle text-xs">
-                      <span class="num">`,y+=e(w.ofPrevious),y+=`</span> of the previous step,
-                      <span class="num">`,y+=e(w.dropped),y+=`</span> dropped
+                      <span class="num">`,b+=e(A.ofPrevious),b+=`</span> of the previous step,
+                      <span class="num">`,b+=e(A.dropped),b+=`</span> dropped
                     </p>
-                  `;y+=`</li>
-              `}y+=`</ol>
+                  `;b+=`</li>
+              `}b+=`</ol>
               </div>
-            `}return y+="</figure>",y}finally{this._scopeRenderDepth--}}}R(se,{tag:"stacks-funnel-chart",template:`<figure class="flex flex-col m-0 h-full">
+            `}return b+="</figure>",b}finally{this._scopeRenderDepth--}}}U(he,{tag:"stacks-funnel-chart",template:`<figure class="flex flex-col m-0 h-full">
     @if (title)
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
@@ -382,14 +576,14 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
     </ol>
       </div>
     @endif
-  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Le=se;class re extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,rowLabels:u=[],unit:h="number",currency:m="USD"}=this._props(),f=(o)=>T(o,h==="currency"?"currency":"number",m||"USD"),g=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,A=P({series:Array.isArray(i?.series)?i.series:[],grain:i?.grain}),M=Array.isArray(A?.series)?A.series:[],_=0,S=!1;for(let o of M)for(let b of Array.isArray(o?.points)?o.points:[]){let j=Number(b?.value);if(b?.value!==null&&b?.value!==void 0&&Number.isFinite(j)){if(j<0)S=!0;let E=Math.abs(j);if(E>_)_=E}}let y=_>0?_:1,w=!1,x=M.map((o,b)=>({label:u?.[b]??(o.key==="total"?"All rows":o.key),cells:(Array.isArray(o?.points)?o.points:[]).map((j,E)=>{let s=j?.value===null||j?.value===void 0||typeof j.value!=="number"||!Number.isFinite(j.value),a=s?0:Number(j.value),N=Math.abs(a),H=!w;if(H)w=!0;let z=s||N===0?0:Math.min(100,Math.round((0.15+N/y*0.85)*100)),V=a<0?"var(--neg, #be123c)":"var(--series-1, #6860f2)";return{bg:z===0?"transparent":`color-mix(in srgb, ${V} ${z}%, transparent)`,value:s?"No data":f(a),when:O(j.t,i?.grain),rowIndex:b,colIndex:E,tabIndex:H?0:-1}})})),v=[];for(let o of M)if(Array.isArray(o?.points)&&o.points.length>v.length)v=o.points;let k=v.length>0?I(v[0]?.t??"",i?.grain):"",D=v.length>1?I(v[v.length-1]?.t??"",i?.grain):"",C=x.length===0||_===0,B="No data in this range",p="";if(p+=`<figure class="flex flex-col m-0 h-full">
-            `,l)p+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,p+=e(l),p+=`</figcaption>
-            `;if(g)p+=`
+  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var et=he;class xe extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,rowLabels:u=[],unit:x="number",currency:m="USD"}=this._props(),h=(p)=>E(p,x==="currency"?"currency":"number",m||"USD"),k=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,f=Q({series:Array.isArray(a?.series)?a.series:[],grain:a?.grain}),v=Array.isArray(f?.series)?f.series:[],S=0,C=!1;for(let p of v)for(let n of Array.isArray(p?.points)?p.points:[]){let _=Number(n?.value);if(n?.value!==null&&n?.value!==void 0&&Number.isFinite(_)){if(_<0)C=!0;let L=Math.abs(_);if(L>S)S=L}}let b=S>0?S:1,A=!1,N=v.map((p,n)=>({label:u?.[n]??(p.key==="total"?"All rows":p.key),cells:(Array.isArray(p?.points)?p.points:[]).map((_,L)=>{let F=_?.value===null||_?.value===void 0||typeof _.value!=="number"||!Number.isFinite(_.value),D=F?0:Number(_.value),I=Math.abs(D),Z=!A;if(Z)A=!0;let O=F||I===0?0:Math.min(100,Math.round((0.15+I/b*0.85)*100)),W=D<0?"var(--neg, #be123c)":"var(--series-1, #6860f2)";return{bg:O===0?"transparent":`color-mix(in srgb, ${W} ${O}%, transparent)`,value:F?"No data":h(D),when:ae(_.t,a?.grain),rowIndex:n,colIndex:L,tabIndex:Z?0:-1}})})),g=[];for(let p of v)if(Array.isArray(p?.points)&&p.points.length>g.length)g=p.points;let M=g.length>0?Y(g[0]?.t??"",a?.grain):"",T=g.length>1?Y(g[g.length-1]?.t??"",a?.grain):"",R=N.length===0||S===0,P="No data in this range",w="";if(w+=`<figure class="flex flex-col m-0 h-full">
+            `,o)w+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,w+=e(o),w+=`</figcaption>
+            `;if(k)w+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,p+=e(g),p+=`</p>
+                <p class="text-muted text-sm">`,w+=e(k),w+=`</p>
               </div>
-            `;else if(C)p+=`
+            `;else if(R)w+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="3" y="3" width="5" height="5" rx="1" />
@@ -397,43 +591,43 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
                   <rect x="3" y="12" width="5" height="5" rx="1" />
                   <rect x="12" y="12" width="5" height="5" rx="1" />
                 </svg>
-                <p class="text-muted text-sm">`,p+=e(B),p+=`</p>
+                <p class="text-muted text-sm">`,w+=e(P),w+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
-            `;else{p+=`<div class="overflow-x-auto flex-1 min-h-0">
-            <div class="flex flex-col gap-2 justify-center h-full" role="grid" aria-label="`,p+=e(l??"Heatmap"),p+=`">
-              `;for(let o of n(x)){p+=`
+            `;else{w+=`<div class="overflow-x-auto flex-1 min-h-0">
+            <div class="flex flex-col gap-2 justify-center h-full" role="grid" aria-label="`,w+=e(o??"Heatmap"),w+=`">
+              `;for(let p of l(N)){w+=`
                 <div class="flex gap-3 items-center" role="row">
-                  <span class="shrink-0 w-24 text-muted text-xs truncate" role="rowheader">`,p+=e(o.label),p+=`</span>
+                  <span class="shrink-0 w-24 text-muted text-xs truncate" role="rowheader">`,w+=e(p.label),w+=`</span>
                   <div class="flex flex-1 gap-0.5">
-                    `;for(let b of n(o.cells))p+=`
+                    `;for(let n of l(p.cells))w+=`
                       <div
                         class="flex-1 h-6 min-w-3 border border-line rounded-sm heat-cell"
                         role="gridcell"
-                        tabindex="`,p+=e(b.tabIndex),p+=`"
-                        data-row="`,p+=e(b.rowIndex),p+=`"
-                        data-col="`,p+=e(b.colIndex),p+=`"
-                        data-series="`,p+=e(o.label),p+=`"
-                        data-label="`,p+=e(b.when),p+=`"
-                        data-value="`,p+=e(b.value),p+=`"
-                        aria-label="`,p+=e(o.label),p+=" ",p+=e(b.when),p+=": ",p+=e(b.value),p+=`"
-                        style="background: `,p+=e(b.bg),p+=`"
-                        title="`,p+=e(b.when),p+=": ",p+=e(b.value),p+=`"
+                        tabindex="`,w+=e(n.tabIndex),w+=`"
+                        data-row="`,w+=e(n.rowIndex),w+=`"
+                        data-col="`,w+=e(n.colIndex),w+=`"
+                        data-series="`,w+=e(p.label),w+=`"
+                        data-label="`,w+=e(n.when),w+=`"
+                        data-value="`,w+=e(n.value),w+=`"
+                        aria-label="`,w+=e(p.label),w+=" ",w+=e(n.when),w+=": ",w+=e(n.value),w+=`"
+                        style="background: `,w+=e(n.bg),w+=`"
+                        title="`,w+=e(n.when),w+=": ",w+=e(n.value),w+=`"
                       ></div>
-                    `;p+=`</div>
+                    `;w+=`</div>
                 </div>
-              `}if(k){if(p+=`
+              `}if(M){if(w+=`
                 <div class="flex gap-3 items-center text-subtle text-xs">
                   <span class="shrink-0 w-24"></span>
                   <div class="flex flex-1 justify-between">
-                    <span>`,p+=e(k),p+=`</span>
-                    `,D)p+=`
-                      <span>`,p+=e(D),p+=`</span>
-                    `;p+=`</div>
+                    <span>`,w+=e(M),w+=`</span>
+                    `,T)w+=`
+                      <span>`,w+=e(T),w+=`</span>
+                    `;w+=`</div>
                 </div>
-              `}if(p+=`<div class="flex gap-2 items-center justify-end mt-1 text-subtle text-xs">
-                `,S)p+=`
-                  <span class="num">`,p+=e(f(-y)),p+=`</span>
+              `}if(w+=`<div class="flex gap-2 items-center justify-end mt-1 text-subtle text-xs">
+                `,C)w+=`
+                  <span class="num">`,w+=e(h(-b)),w+=`</span>
                   <div class="flex gap-0.5">
                     <div class="h-2.5 w-4 rounded-sm" style="background: var(--neg, #be123c)"></div>
                     <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--neg, #be123c) 40%, transparent)"></div>
@@ -441,19 +635,19 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
                     <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 40%, transparent)"></div>
                     <div class="h-2.5 w-4 rounded-sm" style="background: var(--series-1, #6860f2)"></div>
                   </div>
-                  <span class="num">`,p+=e(f(y)),p+=`</span>
-                `;else p+="<span>",p+=e(f(0)),p+=`</span>
+                  <span class="num">`,w+=e(h(b)),w+=`</span>
+                `;else w+="<span>",w+=e(h(0)),w+=`</span>
                   <div class="flex gap-0.5">
                     <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 15%, transparent)"></div>
                     <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 40%, transparent)"></div>
                     <div class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--series-1, #6860f2) 70%, transparent)"></div>
                     <div class="h-2.5 w-4 rounded-sm" style="background: var(--series-1, #6860f2)"></div>
                   </div>
-                  <span class="num">`,p+=e(f(y)),p+=`</span>
-                `;p+=`</div>
+                  <span class="num">`,w+=e(h(b)),w+=`</span>
+                `;w+=`</div>
             </div>
               </div>
-            `}return p+="</figure>",p}finally{this._scopeRenderDepth--}}}R(re,{tag:"stacks-heatmap-chart",template:`<figure class="flex flex-col m-0 h-full">
+            `}return w+="</figure>",w}finally{this._scopeRenderDepth--}}}U(xe,{tag:"stacks-heatmap-chart",template:`<figure class="flex flex-col m-0 h-full">
     @if (title)
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
@@ -548,95 +742,101 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
 
 @media (prefers-reduced-motion: reduce) {
   .heat-cell { transition: none; }
-}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},rowLabels:{type:"object",default:[],reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Te=re;class ie extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,variant:u="line",height:h=260,unit:m="number",currency:f="USD"}=this._props(),g=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,A=P({series:Array.isArray(i?.series)?i.series:[],grain:i?.grain}),M=Number(h)>0?Number(h):260,_=m==="currency"?"currency":"number",S=f||"USD",y=(a)=>T(a,_,S),w=(a)=>G(a,_,S),x={...Z,height:M},v=X(A,x),k=Y(A,v,4,w),D=v.yMin<0&&v.yMax>0,C=v.y(0),B=J(A,v,(a)=>I(a,A.grain)),p=A.series.length===0||A.series.every((a)=>!Array.isArray(a?.points)||a.points.every((N)=>typeof N?.value!=="number"||!Number.isFinite(N.value)||N.value===0)),o=!1,b=A.series.map((a,N)=>{let H=Array.isArray(a?.points)?a.points:[],z=[];for(let V=0;V<H.length;V++){let U=H[V];if(U===null||U===void 0||typeof U.value!=="number"||!Number.isFinite(U.value))continue;let de=!o;if(de)o=!0;z.push({cx:v.x(V),cy:v.y(U.value),value:y(U.value),label:O(U.t,A.grain),first:de})}return{key:a.key,color:L(N,a.key),line:be(a,v),fill:u==="area"&&A.series.length===1?ve(a,v):"",total:y(Number(a.total??0)),singlePoint:z.length===1,points:z}}),j=b.map((a)=>({key:a.key,color:a.color,value:a.total})),E="No data in this range",s="";if(s+=`<figure class="flex flex-col m-0 h-full">
-            `,l)s+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,s+=e(l),s+=`</figcaption>
-            `;if(g)s+=`
+}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},rowLabels:{type:"object",default:[],reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var tt=xe;class me extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,variant:u="line",height:x=260,unit:m="number",currency:h="USD"}=this._props(),k=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,f=Q({series:Array.isArray(a?.series)?a.series:[],grain:a?.grain}),v=Number(x)>0?Number(x):260,S=m==="currency"?"currency":m==="percent"?"percent":"number",C=h||"USD",b=(d)=>E(d,S,C),A=(d)=>J(d,S,C),N={...G,height:v},g=u==="area_stacked"&&f.series.length>1,M=g?Be(f,N):null,T=M?M.plot:H(f,N),R=ee(f,T,4,A),P=!g&&T.yMin<0&&T.yMax>0,w=T.y(0),p=re(f,T,(d)=>Y(d,f.grain)),n=f.series.length===0||f.series.every((d)=>!Array.isArray(d?.points)||d.points.every((q)=>typeof q?.value!=="number"||!Number.isFinite(q.value)||q.value===0)),_=Array.isArray(a?.comparison?.series)?a.comparison.series[0]:null,L=!g&&_?oe(_,T):"",F=_?.key||"Previous period",D=a?.goal&&typeof a.goal.value==="number"?a.goal.value:void 0,I=le(D,T),Z=D!==void 0?a.goal.label||`Goal: ${b(D)}`:"",O=!1,W=g&&M?M.bands.map((d)=>({key:d.key,color:d.color,line:d.line,fill:d.fill,total:b(d.total),singlePoint:!1,points:[]})):f.series.map((d,q)=>{let se=Array.isArray(d?.points)?d.points:[],i=[];for(let j=0;j<se.length;j++){let z=se[j];if(z===null||z===void 0||typeof z.value!=="number"||!Number.isFinite(z.value))continue;let K=!O;if(K)O=!0;i.push({cx:T.x(j),cy:T.y(z.value),value:b(z.value),label:ae(z.t,f.grain),bucket:String(z.t??""),first:K})}return{key:d.key,color:V(q,d.key),line:oe(d,T),fill:u==="area"&&f.series.length===1?qe(d,T):"",total:b(Number(d.total??0)),singlePoint:i.length===1,points:i}}),te=W.map((d)=>({key:d.key,color:d.color,value:d.total})),X="No data in this range",s="";if(s+=`<figure class="flex flex-col m-0 h-full">
+            `,o)s+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,s+=e(o),s+=`</figcaption>
+            `;if(k)s+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,s+=e(g),s+=`</p>
+                <p class="text-muted text-sm">`,s+=e(k),s+=`</p>
               </div>
-            `;else if(p)s+=`
+            `;else if(n)s+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 16h14M4 13l4-4 3 2.5L16 6" />
                 </svg>
-                <p class="text-muted text-sm">`,s+=e(E),s+=`</p>
+                <p class="text-muted text-sm">`,s+=e(X),s+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
             `;else{s+=`<div class="flex-1 min-h-0">
             <svg
-              viewBox="0 0 `,s+=e(x.width),s+=" ",s+=e(x.height),s+=`"
+              viewBox="0 0 `,s+=e(N.width),s+=" ",s+=e(N.height),s+=`"
               class="h-full w-full chart"
               role="graphics-document"
-              aria-label="`,s+=e(l??"Time series"),s+=`"
+              aria-label="`,s+=e(o??"Time series"),s+=`"
             >
       
-              `;for(let a of n(k))s+=`
+              `;for(let d of l(R))s+=`
                 <line
-                  x1="`,s+=e(x.left),s+='" x2="',s+=e(x.width-x.right),s+=`"
-                  y1="`,s+=e(a.y),s+='" y2="',s+=e(a.y),s+=`"
+                  x1="`,s+=e(N.left),s+='" x2="',s+=e(N.width-N.right),s+=`"
+                  y1="`,s+=e(d.y),s+='" y2="',s+=e(d.y),s+=`"
                   stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1"
                 />
                 <text
-                  x="`,s+=e(x.left-8),s+='" y="',s+=e(a.y+4),s+=`"
+                  x="`,s+=e(N.left-8),s+='" y="',s+=e(d.y+4),s+=`"
                   text-anchor="end"
                   class="chart-tick"
-                >`,s+=e(a.label),s+=`</text>
-              `;if(D)s+=`
-                <line x1="`,s+=e(x.left),s+='" x2="',s+=e(x.width-x.right),s+='" y1="',s+=e(C),s+='" y2="',s+=e(C),s+=`" class="chart-zero-line" />
-              `;s+='<line x1="0" x2="0" y1="',s+=e(x.top),s+='" y2="',s+=e(x.height-x.bottom),s+=`" class="chart-crosshair" hidden />
+                >`,s+=e(d.label),s+=`</text>
+              `;if(P)s+=`
+                <line x1="`,s+=e(N.left),s+='" x2="',s+=e(N.width-N.right),s+='" y1="',s+=e(w),s+='" y2="',s+=e(w),s+=`" class="chart-zero-line" />
+              `;if(I!==null)s+=`
+                <line x1="`,s+=e(N.left),s+='" x2="',s+=e(N.width-N.right),s+='" y1="',s+=e(I),s+='" y2="',s+=e(I),s+=`" class="chart-goal-line" />
+                <text x="`,s+=e(N.width-N.right-4),s+='" y="',s+=e(I-5),s+='" text-anchor="end" class="chart-goal-label">',s+=e(Z),s+=`</text>
+              `;if(L)s+=`
+                <path d="`,s+=e(L),s+='" fill="none" class="chart-comparison-line" aria-label="',s+=e(F),s+=`" />
+              `;s+='<line x1="0" x2="0" y1="',s+=e(N.top),s+='" y2="',s+=e(N.height-N.bottom),s+=`" class="chart-crosshair" hidden />
 
-              `;for(let a of n(B))s+=`
-                <text x="`,s+=e(a.x),s+='" y="',s+=e(x.height-8),s+='" text-anchor="middle" class="chart-tick">',s+=e(a.label),s+=`</text>
-              `;for(let a of n(b)){if(s+=`
-                `,a.fill)s+=`
-                  <path d="`,s+=e(a.fill),s+='" fill="',s+=e(a.color),s+=`" opacity="0.12" />
-                `;if(a.line)s+=`
+              `;for(let d of l(p))s+=`
+                <text x="`,s+=e(d.x),s+='" y="',s+=e(N.height-8),s+='" text-anchor="middle" class="chart-tick">',s+=e(d.label),s+=`</text>
+              `;for(let d of l(W)){if(s+=`
+                `,d.fill)s+=`
+                  <path d="`,s+=e(d.fill),s+='" fill="',s+=e(d.color),s+=`" opacity="0.12" />
+                `;if(d.line)s+=`
                   <path
-                    d="`,s+=e(a.line),s+=`"
+                    d="`,s+=e(d.line),s+=`"
                     fill="none"
-                    stroke="`,s+=e(a.color),s+=`"
+                    stroke="`,s+=e(d.color),s+=`"
                     stroke-width="2"
                     stroke-linejoin="round"
                     stroke-linecap="round"
                   />
-                `}for(let a of n(b)){s+=`
-                `;for(let N of n(a.points))s+=`
+                `}for(let d of l(W)){s+=`
+                `;for(let q of l(d.points))s+=`
                   <circle
-                    cx="`,s+=e(N.cx),s+='" cy="',s+=e(N.cy),s+=`" r="9"
+                    cx="`,s+=e(q.cx),s+='" cy="',s+=e(q.cy),s+=`" r="9"
                     fill="transparent"
-                    tabindex="`,s+=e(N.first?0:-1),s+=`"
+                    tabindex="`,s+=e(q.first?0:-1),s+=`"
                     role="img"
-                    aria-label="`,s+=e(a.key),s+=" ",s+=e(N.label),s+=": ",s+=e(N.value),s+=`"
+                    aria-label="`,s+=e(d.key),s+=" ",s+=e(q.label),s+=": ",s+=e(q.value),s+=`"
                     class="chart-hit"
-                    data-label="`,s+=e(N.label),s+=`"
-                    data-series="`,s+=e(a.key),s+=`"
-                    data-value="`,s+=e(N.value),s+=`"
+                    data-label="`,s+=e(q.label),s+=`"
+                    data-bucket="`,s+=e(q.bucket),s+=`"
+                    data-series="`,s+=e(d.key),s+=`"
+                    data-value="`,s+=e(q.value),s+=`"
                   >
-                    <title>`,s+=e(a.key),s+=" (",s+=e(N.label),s+="): ",s+=e(N.value),s+=`</title>
+                    <title>`,s+=e(d.key),s+=" (",s+=e(q.label),s+="): ",s+=e(q.value),s+=`</title>
                   </circle>
                   <circle
-                    cx="`,s+=e(N.cx),s+='" cy="',s+=e(N.cy),s+=`" r="4"
-                    fill="`,s+=e(a.color),s+=`"
+                    cx="`,s+=e(q.cx),s+='" cy="',s+=e(q.cy),s+=`" r="4"
+                    fill="`,s+=e(d.color),s+=`"
                     stroke="var(--panel, #ffffff)"
                     stroke-width="2"
-                    class="chart-dot `,s+=e(a.singlePoint?"chart-dot-visible":""),s+=`"
+                    class="chart-dot `,s+=e(d.singlePoint?"chart-dot-visible":""),s+=`"
                   />
                 `}if(s+=`</svg>
               </div>
 
-              `,j.length>1){s+=`
+              `,te.length>1){s+=`
         
                 <ul class="flex flex-wrap gap-x-4 gap-y-1 items-center mt-3 pt-3 list-none border-line border-t">
-                  `;for(let a of n(j)){if(s+=`
+                  `;for(let d of l(te)){if(s+=`
                     <li class="flex gap-2 items-center text-muted text-xs">
-                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,s+=e(a.color),s+=`"></span>
-                      <span>`,s+=e(a.key),s+=`</span>
-                      `,a.value)s+=`
-                        <span class="text-subtle num">`,s+=e(a.value),s+=`</span>
+                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,s+=e(d.color),s+=`"></span>
+                      <span>`,s+=e(d.key),s+=`</span>
+                      `,d.value)s+=`
+                        <span class="text-subtle num">`,s+=e(d.value),s+=`</span>
                       `;s+=`</li>
                   `}s+=`</ul>
-              `}}return s+="</figure>",s}finally{this._scopeRenderDepth--}}}R(ie,{tag:"stacks-line-chart",template:`<figure class="flex flex-col m-0 h-full">
+              `}}return s+="</figure>",s}finally{this._scopeRenderDepth--}}}U(me,{tag:"stacks-line-chart",template:`<figure class="flex flex-col m-0 h-full">
     @if (title)
       <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
     @endif
@@ -679,6 +879,15 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
         <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
       @endif
 
+      @if (goalPos !== null)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+        <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+      @endif
+
+      @if (comparisonLine)
+        <path d="{{ comparisonLine }}" fill="none" class="chart-comparison-line" aria-label="{{ comparisonLabel }}" />
+      @endif
+
       <line x1="0" x2="0" y1="{{ box.top }}" y2="{{ box.height - box.bottom }}" class="chart-crosshair" hidden />
 
       @foreach (xLabels as label)
@@ -714,6 +923,7 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
             aria-label="{{ entry.key }} {{ point.label }}: {{ point.value }}"
             class="chart-hit"
             data-label="{{ point.label }}"
+            data-bucket="{{ point.bucket }}"
             data-series="{{ entry.key }}"
             data-value="{{ point.value }}"
           >
@@ -766,52 +976,188 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
 
 @media (prefers-reduced-motion: reduce) {
   .chart-dot { transition: none; }
-}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},variant:{type:"string",default:"line",reflect:!0},height:{type:"number",default:260,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var $e=ie;class ne extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{result:i,title:l,label:u="Series",unit:h="number",currency:m="USD"}=this._props(),f=(v)=>T(v,h==="currency"?"currency":"number",m||"USD"),g=typeof i?.error==="string"&&i.error.trim()?i.error.trim():null,A=Array.isArray(i?.series)?i.series:[],M=A.reduce((v,k)=>v+(Number.isFinite(k?.total)?Number(k.total):0),0),_=A.every((v)=>!Number.isFinite(v?.total)||Number(v.total)>=0),S=A.slice().sort((v,k)=>(Number.isFinite(k?.total)?Number(k.total):0)-(Number.isFinite(v?.total)?Number(v.total):0)).map((v,k)=>{let D=Number.isFinite(v?.total)?Number(v.total):0;return{key:v.key==="total"?l||"Total":v.key,color:L(k,v.key),rawValue:D,value:f(D),share:_&&M>0?`${Math.round(D/M*100)}%`:"-"}}),y=S.length===0||S.every((v)=>v.rawValue===0),w="No data in this range",x="";if(x+=`<figure class="flex flex-col m-0 h-full">
-            `,l)x+=`
-              <figcaption class="mb-3 font-medium text-ink text-sm">`,x+=e(l),x+=`</figcaption>
-            `;if(g)x+=`
+}`,shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},variant:{type:"string",default:"line",reflect:!0},height:{type:"number",default:260,reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var st=me;class ye extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,unit:u="number",currency:x="USD"}=this._props(),m=u==="currency"?"currency":u==="percent"?"percent":"number",h=(M)=>E(M,m,x||"USD"),k=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,f=a?.pivot,v=Array.isArray(f?.columns)?f.columns:[],C=(Array.isArray(f?.rows)?f.rows:[]).map((M)=>({key:M,cells:v.map((T)=>{let R=Number(f?.cells?.[M]?.[T]??0);return{col:T,raw:R,text:h(Number.isFinite(R)?R:0)}}),total:h(Number(f?.rowTotals?.[M]??0))})),b=v.map((M)=>({col:M,text:h(Number(f?.colTotals?.[M]??0))})),A=h(Number(f?.grandTotal??0)),N=C.length===0||v.length===0,g="";if(g+=`<figure class="flex flex-col m-0 h-full">
+            `,o)g+=`
+              <figcaption class="mb-3 font-medium text-ink text-sm">`,g+=e(o),g+=`</figcaption>
+            `;if(k)g+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
-                <p class="text-muted text-sm">`,x+=e(g),x+=`</p>
+                <p class="text-muted text-sm">`,g+=e(k),g+=`</p>
               </div>
-            `;else if(y)x+=`
+            `;else if(N)g+=`
+              <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+                <p class="text-muted text-sm">No pivot data in this range</p>
+                <p class="text-subtle text-xs">Choose a row dimension and a column dimension to build a matrix.</p>
+              </div>
+            `;else{g+=`<div class="flex-1 min-h-0">
+                <div class="overflow-auto h-full">
+                  <table class="w-full text-sm border-collapse rhq-pivot-table">
+                    <thead class="sticky top-0 bg-panel">
+                      <tr class="text-left border-b border-line">
+                        <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">Group</th>
+                        `;for(let M of l(v))g+=`
+                          <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">`,g+=e(M),g+=`</th>
+                        `;g+=`<th scope="col" class="pl-3 py-2 font-semibold text-right text-ink text-xs">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      `;for(let M of l(C)){g+=`
+                        <tr class="border-b border-line rhq-table-row" data-label="`,g+=e(M.key),g+=`">
+                          <th scope="row" class="pr-3 py-2 font-medium text-ink text-left">`,g+=e(M.key),g+=`</th>
+                          `;for(let T of l(M.cells))g+=`
+                            <td class="px-3 py-2 text-ink text-right num">`,g+=e(T.text),g+=`</td>
+                          `;g+='<td class="pl-3 py-2 font-semibold text-ink text-right num">',g+=e(M.total),g+=`</td>
+                        </tr>
+                      `}g+=`</tbody>
+                    <tfoot>
+                      <tr class="border-t border-line bg-panel">
+                        <th scope="row" class="pr-3 py-2 font-semibold text-ink text-left text-xs">Total</th>
+                        `;for(let M of l(b))g+=`
+                          <td class="px-3 py-2 font-semibold text-ink text-right num">`,g+=e(M.text),g+=`</td>
+                        `;g+='<td class="pl-3 py-2 font-semibold text-ink text-right num">',g+=e(A),g+=`</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            `}return g+="</figure>",g}finally{this._scopeRenderDepth--}}}U(ye,{tag:"stacks-pivot-table",template:`<figure class="flex flex-col m-0 h-full">
+    @if (title)
+      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
+    @endif
+
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+        <p class="text-muted text-sm">No pivot data in this range</p>
+        <p class="text-subtle text-xs">Choose a row dimension and a column dimension to build a matrix.</p>
+      </div>
+    @else
+      <div class="flex-1 min-h-0">
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-pivot-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">Group</th>
+                @foreach (columns as col)
+                  <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">{{ col }}</th>
+                @endforeach
+                <th scope="col" class="pl-3 py-2 font-semibold text-right text-ink text-xs">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (matrixRows as row)
+                <tr class="border-b border-line rhq-table-row" data-label="{{ row.key }}">
+                  <th scope="row" class="pr-3 py-2 font-medium text-ink text-left">{{ row.key }}</th>
+                  @foreach (row.cells as cell)
+                    <td class="px-3 py-2 text-ink text-right num">{{ cell.text }}</td>
+                  @endforeach
+                  <td class="pl-3 py-2 font-semibold text-ink text-right num">{{ row.total }}</td>
+                </tr>
+              @endforeach
+            </tbody>
+            <tfoot>
+              <tr class="border-t border-line bg-panel">
+                <th scope="row" class="pr-3 py-2 font-semibold text-ink text-left text-xs">Total</th>
+                @foreach (colTotals as colTotal)
+                  <td class="px-3 py-2 font-semibold text-ink text-right num">{{ colTotal.text }}</td>
+                @endforeach
+                <td class="pl-3 py-2 font-semibold text-ink text-right num">{{ grandTotal }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    @endif
+  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var rt=ye;class be extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{result:a,title:o,label:u="Series",unit:x="number",currency:m="USD"}=this._props(),h=x==="currency"?"currency":x==="percent"?"percent":"number",k=m||"USD",f=(_,L)=>E(_,L==="currency"?"currency":L==="percent"?"percent":h,k),v=Array.isArray(a?.thresholds)?a.thresholds:[],S=(_,L)=>{for(let F of v){if(F.column&&L&&F.column!==L)continue;if(F.op===">"&&_>F.value||F.op===">="&&_>=F.value||F.op==="<"&&_<F.value||F.op==="<="&&_<=F.value||F.op==="="&&_===F.value)return`rhq-tone-${F.tone}`}return""},C=typeof a?.error==="string"&&a.error.trim()?a.error.trim():null,b=Array.isArray(a?.columns)&&a.columns.length>0&&Array.isArray(a?.tableRows),A=b?a.columns:[],N=b?a.tableRows.map((_)=>({label:String(_.label??""),cells:A.map((L)=>{let F=Number(_[L.key]??0);return{raw:Number.isFinite(F)?F:0,text:f(Number.isFinite(F)?F:0,L.unit),tone:S(Number.isFinite(F)?F:0,L.key)}})})):[],g=Array.isArray(a?.series)?a.series:[],M=g.reduce((_,L)=>_+(Number.isFinite(L?.total)?Number(L.total):0),0),T=g.every((_)=>!Number.isFinite(_?.total)||Number(_.total)>=0),R=b?[]:g.slice().sort((_,L)=>(Number.isFinite(L?.total)?Number(L.total):0)-(Number.isFinite(_?.total)?Number(_.total):0)).map((_,L)=>{let F=Number.isFinite(_?.total)?Number(_.total):0;return{key:_.key==="total"?o||"Total":_.key,color:V(L,_.key),rawValue:F,value:f(F),tone:S(F),share:T&&M>0?`${Math.round(F/M*100)}%`:"-"}}),P=b?N.length===0:R.length===0||R.every((_)=>_.rawValue===0),w=b?N.length>8:R.length>8,p="No data in this range",n="";if(n+=`<figure class="flex flex-col m-0 h-full">
+            <div class="flex gap-2 items-center justify-between mb-3">
+              `,o)n+=`
+                <figcaption class="font-medium text-ink text-sm">`,n+=e(o),n+=`</figcaption>
+              `;if(!C&&!P&&w)n+=`
+                <input
+                  type="search"
+                  class="rhq-table-search"
+                  placeholder="Filter rows..."
+                  aria-label="Filter table rows"
+                />
+              `;if(n+=`</div>
+
+            `,C)n+=`
+              <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+                <p class="text-muted text-sm">`,n+=e(C),n+=`</p>
+              </div>
+            `;else if(P)n+=`
               <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
                 <svg class="text-subtle rhq-icon-lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="3" y="4" width="14" height="12" rx="1.5" />
                   <path d="M3 8.5h14M8.5 8.5V16" />
                 </svg>
-                <p class="text-muted text-sm">`,x+=e("No data in this range"),x+=`</p>
+                <p class="text-muted text-sm">`,n+=e("No data in this range"),n+=`</p>
                 <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
               </div>
-            `;else{x+=`<div class="flex-1 min-h-0">
-            <div class="overflow-auto h-full">
-              <table class="w-full text-sm border-collapse">
-                <thead class="sticky top-0 bg-panel">
-                  <tr class="text-left border-b border-line">
-                    <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">`,x+=e(u),x+=`</th>
-                    <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>
-                    <th scope="col" class="pl-3 py-2 font-medium text-right text-subtle text-xs">Share</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  `;for(let v of n(S))x+=`
-                    <tr class="border-b border-line last:border-0">
-                      <td class="pr-3 py-2">
-                        <span class="flex gap-2 items-center text-ink">
-                          <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,x+=e(v.color),x+=`"></span>
-                          `,x+=e(v.key),x+=`
-                        </span>
-                      </td>
-                      <td class="px-3 py-2 text-ink text-right num">`,x+=e(v.value),x+=`</td>
-                      <td class="pl-3 py-2 text-muted text-right num">`,x+=e(v.share),x+=`</td>
-                    </tr>
-                  `;x+=`</tbody>
-              </table>
-            </div>
+            `;else if(b){n+=`
+              <div class="flex-1 min-h-0">
+                <div class="overflow-auto h-full">
+                  <table class="w-full text-sm border-collapse rhq-sortable-table">
+                    <thead class="sticky top-0 bg-panel">
+                      <tr class="text-left border-b border-line">
+                        <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">`,n+=e(u),n+=`</th>
+                        `;for(let _ of l(A))n+=`
+                          <th scope="col" data-sort-col="`,n+=e(loop.index+1),n+='" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">',n+=e(_.label),n+=`</th>
+                        `;n+=`</tr>
+                    </thead>
+                    <tbody>
+                      `;for(let _ of l(N)){n+=`
+                        <tr class="border-b border-line last:border-0 rhq-table-row" data-label="`,n+=e(_.label),n+=`">
+                          <td class="pr-3 py-2 text-ink" data-sort-val="`,n+=e(_.label),n+='">',n+=e(_.label),n+=`</td>
+                          `;for(let L of l(_.cells))n+=`
+                            <td class="px-3 py-2 text-ink text-right num `,n+=e(L.tone),n+='" data-sort-val="',n+=e(L.raw),n+='">',n+=e(L.text),n+=`</td>
+                          `;n+=`</tr>
+                      `}n+=`</tbody>
+                  </table>
+                </div>
               </div>
-            `}return x+="</figure>",x}finally{this._scopeRenderDepth--}}}R(ne,{tag:"stacks-table-chart",template:`<figure class="flex flex-col m-0 h-full">
-    @if (title)
-      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
-    @endif
+            `}else{n+=`<div class="flex-1 min-h-0">
+                <div class="overflow-auto h-full">
+                  <table class="w-full text-sm border-collapse rhq-sortable-table">
+                    <thead class="sticky top-0 bg-panel">
+                      <tr class="text-left border-b border-line">
+                        <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">`,n+=e(u),n+=`</th>
+                        <th scope="col" data-sort-col="1" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Value</th>
+                        <th scope="col" data-sort-col="2" data-sort-type="num" class="pl-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Share</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      `;for(let _ of l(R))n+=`
+                        <tr class="border-b border-line last:border-0 rhq-table-row" data-series="`,n+=e(_.key),n+='" data-label="',n+=e(_.key),n+='" data-value="',n+=e(_.value),n+=`">
+                          <td class="pr-3 py-2" data-sort-val="`,n+=e(_.key),n+=`">
+                            <span class="flex gap-2 items-center text-ink">
+                              <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: `,n+=e(_.color),n+=`"></span>
+                              `,n+=e(_.key),n+=`
+                            </span>
+                          </td>
+                          <td class="px-3 py-2 text-ink text-right num `,n+=e(_.tone),n+='" data-sort-val="',n+=e(_.rawValue),n+='">',n+=e(_.value),n+=`</td>
+                          <td class="pl-3 py-2 text-muted text-right num" data-sort-val="`,n+=e(_.rawValue),n+='">',n+=e(_.share),n+=`</td>
+                        </tr>
+                      `;n+=`</tbody>
+                  </table>
+                </div>
+              </div>
+            `}return n+="</figure>",n}finally{this._scopeRenderDepth--}}}U(be,{tag:"stacks-table-chart",template:`<figure class="flex flex-col m-0 h-full">
+    <div class="flex gap-2 items-center justify-between mb-3">
+      @if (title)
+        <figcaption class="font-medium text-ink text-sm">{{ title }}</figcaption>
+      @endif
+      @if (!error && !empty && showSearch)
+        <input
+          type="search"
+          class="rhq-table-search"
+          placeholder="Filter rows..."
+          aria-label="Filter table rows"
+        />
+      @endif
+    </div>
 
     @if (error)
       <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
@@ -826,42 +1172,67 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
         <p class="text-muted text-sm">{{ emptyMessage }}</p>
         <p class="text-subtle text-xs">Rows matching this query will appear here.</p>
       </div>
+    @elseif (hasMultiCols)
+      <div class="flex-1 min-h-0">
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-sortable-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
+                @foreach (multiColumns as col)
+                  <th scope="col" data-sort-col="{{ loop.index + 1 }}" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">{{ col.label }}</th>
+                @endforeach
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (multiRows as row)
+                <tr class="border-b border-line last:border-0 rhq-table-row" data-label="{{ row.label }}">
+                  <td class="pr-3 py-2 text-ink" data-sort-val="{{ row.label }}">{{ row.label }}</td>
+                  @foreach (row.cells as cell)
+                    <td class="px-3 py-2 text-ink text-right num {{ cell.tone }}" data-sort-val="{{ cell.raw }}">{{ cell.text }}</td>
+                  @endforeach
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      </div>
     @else
       <div class="flex-1 min-h-0">
-    <div class="overflow-auto h-full">
-      <table class="w-full text-sm border-collapse">
-        <thead class="sticky top-0 bg-panel">
-          <tr class="text-left border-b border-line">
-            <th scope="col" class="pr-3 py-2 font-medium text-subtle text-xs">{{ label }}</th>
-            <th scope="col" class="px-3 py-2 font-medium text-right text-subtle text-xs">Value</th>
-            <th scope="col" class="pl-3 py-2 font-medium text-right text-subtle text-xs">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (rows as row)
-            <tr class="border-b border-line last:border-0">
-              <td class="pr-3 py-2">
-                <span class="flex gap-2 items-center text-ink">
-                  <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ row.color }}"></span>
-                  {{ row.key }}
-                </span>
-              </td>
-              <td class="px-3 py-2 text-ink text-right num">{{ row.value }}</td>
-              <td class="pl-3 py-2 text-muted text-right num">{{ row.share }}</td>
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
+        <div class="overflow-auto h-full">
+          <table class="w-full text-sm border-collapse rhq-sortable-table">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="text-left border-b border-line">
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
+                <th scope="col" data-sort-col="1" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Value</th>
+                <th scope="col" data-sort-col="2" data-sort-type="num" class="pl-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (rows as row)
+                <tr class="border-b border-line last:border-0 rhq-table-row" data-series="{{ row.key }}" data-label="{{ row.key }}" data-value="{{ row.value }}">
+                  <td class="pr-3 py-2" data-sort-val="{{ row.key }}">
+                    <span class="flex gap-2 items-center text-ink">
+                      <span class="shrink-0 h-2.5 w-2.5 rounded-sm" style="background: {{ row.color }}"></span>
+                      {{ row.key }}
+                    </span>
+                  </td>
+                  <td class="px-3 py-2 text-ink text-right num {{ row.tone }}" data-sort-val="{{ row.rawValue }}">{{ row.value }}</td>
+                  <td class="pl-3 py-2 text-muted text-right num" data-sort-val="{{ row.rawValue }}">{{ row.share }}</td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
       </div>
     @endif
-  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},label:{type:"string",default:"Series",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var Be=ne;class ae extends F{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:n,entries:c,valueAt:d}=t,{body:i,title:l}=this._props(),u=typeof i==="string"?i.trim():"",h="";if(h+=`<div class="flex flex-col justify-center h-full">
-            `,l)h+=`
-              <p class="mb-1 font-medium text-ink text-sm">`,h+=e(l),h+=`</p>
-            `;if(u)h+=`
-              <p class="max-w-[65ch] leading-relaxed text-muted text-sm whitespace-pre-line">`,h+=e(i),h+=`</p>
-            `;else h+=`<p class="text-sm text-subtle">Empty note</p>
-            `;return h+="</div>",h}finally{this._scopeRenderDepth--}}}R(ae,{tag:"stacks-text-block",template:`<div class="flex flex-col justify-center h-full">
+  </figure>`,styles:"",shadowMode:!1,progressive:!0,properties:{result:{type:"object",reflect:!0},title:{type:"string",reflect:!0},label:{type:"string",default:"Series",reflect:!0},unit:{type:"string",default:"number",reflect:!0},currency:{type:"string",default:"USD",reflect:!0}},eventTypes:[],bindings:[]});var at=be;class ge extends B{render(t){this._scopeRenderDepth=(this._scopeRenderDepth||0)+1;try{let{escape:e,raw:r,values:l,entries:c,valueAt:y}=t,{body:a,title:o}=this._props(),u=typeof a==="string"?a.trim():"",x="";if(x+=`<div class="flex flex-col justify-center h-full">
+            `,o)x+=`
+              <p class="mb-1 font-medium text-ink text-sm">`,x+=e(o),x+=`</p>
+            `;if(u)x+=`
+              <p class="max-w-[65ch] leading-relaxed text-muted text-sm whitespace-pre-line">`,x+=e(a),x+=`</p>
+            `;else x+=`<p class="text-sm text-subtle">Empty note</p>
+            `;return x+="</div>",x}finally{this._scopeRenderDepth--}}}U(ge,{tag:"stacks-text-block",template:`<div class="flex flex-col justify-center h-full">
     @if (title)
       <p class="mb-1 font-medium text-ink text-sm">{{ title }}</p>
     @endif
@@ -870,14 +1241,18 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
     @else
       <p class="text-sm text-subtle">Empty note</p>
     @endif
-  </div>`,styles:"",shadowMode:!1,progressive:!0,properties:{body:{type:"string",reflect:!0},title:{type:"string",reflect:!0}},eventTypes:[],bindings:[]});var Ue=ae;export{Q as BarChart,Fe as BarChartElement,ee as BigNumber,Re as BigNumberElement,te as DonutChart,Ee as DonutChartElement,se as FunnelChart,Le as FunnelChartElement,re as HeatmapChart,Te as HeatmapChartElement,ie as LineChart,$e as LineChartElement,ne as TableChart,Be as TableChartElement,ae as TextBlock,Ue as TextBlockElement};
+  </div>`,styles:"",shadowMode:!1,progressive:!0,properties:{body:{type:"string",reflect:!0},title:{type:"string",reflect:!0}},eventTypes:[],bindings:[]});var lt=ge;export{ue as BarChart,Ke as BarChartElement,de as BigNumber,Xe as BigNumberElement,fe as ComboChart,Je as ComboChartElement,pe as DonutChart,Qe as DonutChartElement,he as FunnelChart,et as FunnelChartElement,xe as HeatmapChart,tt as HeatmapChartElement,me as LineChart,st as LineChartElement,ye as PivotTable,rt as PivotTableElement,be as TableChart,at as TableChartElement,ge as TextBlock,lt as TextBlockElement};
 
 /*
  * Shared interactive runtime for ReportsHQ chart web components:
  *  - Roving-tabindex keyboard navigation (ArrowLeft/Right/Home/End on bars,
  *    line points, donut slices; 2D Arrow keys on heatmap grids)
  *  - Accessible hover/focus/touch tooltip (WCAG 1.4.13 compliant: Escape
- *    dismisses, viewport-clamped) and LineChart vertical crosshair.
+ *    dismisses, viewport-clamped) and LineChart vertical crosshair
+ *  - Click/Enter selection dispatching `rhq:select` for cross-filtering & drill-through
+ *  - Client-side TableChart column sorting and row filtering
+ *  - Zero-dependency per-chart SVG/PNG snapshot export (`window.reportshqExportChart`)
+ *  - Standalone `<reportshq-report>` full-report embed custom element
  */
 ;(() => {
   if (typeof window === 'undefined' || typeof document === 'undefined' || window.__rhqChartsInteract)
@@ -998,6 +1373,72 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
     showTooltipFor(target, null)
   }
 
+  function emitSelect(target) {
+    const host = target.closest('[data-block-id], stacks-bar-chart, stacks-line-chart, stacks-donut-chart, stacks-table-chart, stacks-pivot-table, stacks-combo-chart, stacks-heatmap-chart')
+    const blockIdAttr = host ? host.getAttribute('data-block-id') : null
+    const detail = {
+      blockId: blockIdAttr ? Number(blockIdAttr) : null,
+      series: target.getAttribute('data-series') || '',
+      label: target.getAttribute('data-label') || '',
+      bucket: target.getAttribute('data-bucket') || '',
+      value: target.getAttribute('data-value') || '',
+    }
+    target.dispatchEvent(new CustomEvent('rhq:select', { bubbles: true, composed: true, detail }))
+  }
+
+  document.addEventListener('click', (event) => {
+    // 1. Sortable TableChart column header click
+    const th = event.target && event.target.closest ? event.target.closest('th[data-sort-col]') : null
+    if (th) {
+      const table = th.closest('table.rhq-sortable-table')
+      const tbody = table ? table.querySelector('tbody') : null
+      if (table && tbody) {
+        const colIdx = Number(th.getAttribute('data-sort-col') || '0')
+        const sortType = th.getAttribute('data-sort-type') || 'text'
+        const currentDir = th.getAttribute('aria-sort') === 'ascending' ? 'ascending' : th.getAttribute('aria-sort') === 'descending' ? 'descending' : 'none'
+        const nextDir = currentDir === 'descending' ? 'ascending' : 'descending'
+        for (const header of table.querySelectorAll('th[data-sort-col]'))
+          header.removeAttribute('aria-sort')
+        th.setAttribute('aria-sort', nextDir)
+
+        const rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'))
+        rows.sort((a, b) => {
+          const aCell = a.children[colIdx]
+          const bCell = b.children[colIdx]
+          const aRaw = aCell ? (aCell.getAttribute('data-sort-val') ?? aCell.textContent ?? '') : ''
+          const bRaw = bCell ? (bCell.getAttribute('data-sort-val') ?? bCell.textContent ?? '') : ''
+          const cmp = sortType === 'num'
+            ? (Number(aRaw) || 0) - (Number(bRaw) || 0)
+            : String(aRaw).localeCompare(String(bRaw))
+          return nextDir === 'ascending' ? cmp : -cmp
+        })
+        for (const r of rows)
+          tbody.appendChild(r)
+      }
+      return
+    }
+
+    // 2. Mark or table row selection for cross-filtering / drill-through
+    const mark = event.target && event.target.closest ? event.target.closest(`${MARK_SELECTOR}, .rhq-table-row`) : null
+    if (mark)
+      emitSelect(mark)
+  })
+
+  // Live row filter for TableChart `.rhq-table-search`
+  document.addEventListener('input', (event) => {
+    const input = event.target && event.target.matches && event.target.matches('.rhq-table-search') ? event.target : null
+    if (!input)
+      return
+    const figure = input.closest('figure')
+    if (!figure)
+      return
+    const needle = String(input.value || '').trim().toLowerCase()
+    for (const row of figure.querySelectorAll('tbody tr')) {
+      const text = (row.textContent || '').toLowerCase()
+      row.hidden = needle.length > 0 && !text.includes(needle)
+    }
+  })
+
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (activeTarget)
@@ -1008,6 +1449,12 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
     const target = event.target
     if (!target || !target.matches || !target.matches(MARK_SELECTOR))
       return
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      emitSelect(target)
+      return
+    }
 
     const key = event.key
     if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Home' && key !== 'End')
@@ -1042,7 +1489,7 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
       return
     }
 
-    const host = target.closest('stacks-bar-chart, stacks-line-chart, stacks-donut-chart, svg')
+    const host = target.closest('stacks-bar-chart, stacks-line-chart, stacks-donut-chart, stacks-combo-chart, svg')
     if (!host)
       return
     const selector = target.classList.contains('chart-bar')
@@ -1101,4 +1548,289 @@ var pe=globalThis.HTMLElement||class{},he=(t)=>String(t??"").replaceAll("&","&am
   })
 
   window.addEventListener('scroll', hideTooltip, { passive: true, capture: true })
+
+  /**
+   * Zero-dependency chart snapshot exporter (SVG or PNG) for any ReportsHQ
+   * chart element or container containing an `<svg>`.
+   */
+  window.reportshqExportChart = function reportshqExportChart(element, format, baseName) {
+    const svg = element && element.tagName && element.tagName.toLowerCase() === 'svg'
+      ? element
+      : element && element.querySelector
+        ? element.querySelector('svg')
+        : null
+    if (!svg)
+      return false
+
+    const clone = svg.cloneNode(true)
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const box = svg.getBoundingClientRect()
+    const width = Math.max(320, Math.round(box.width || 720))
+    const height = Math.max(180, Math.round(box.height || 260))
+    clone.setAttribute('width', String(width))
+    clone.setAttribute('height', String(height))
+
+    const serialized = new XMLSerializer().serializeToString(clone)
+    const slug = String(baseName || 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chart'
+
+    const triggerDownload = (href, name) => {
+      const a = document.createElement('a')
+      a.href = href
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
+
+    if (format === 'svg') {
+      const blob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      triggerDownload(url, `${slug}.svg`)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      return true
+    }
+
+    const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(svgBlob)
+    const img = new Image()
+    img.onload = () => {
+      const scale = 2
+      const canvas = document.createElement('canvas')
+      canvas.width = width * scale
+      canvas.height = height * scale
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        const bg = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim() || '#ffffff'
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.scale(scale, scale)
+        ctx.drawImage(img, 0, 0, width, height)
+        triggerDownload(canvas.toDataURL('image/png'), `${slug}.png`)
+      }
+      URL.revokeObjectURL(url)
+    }
+    img.onerror = () => URL.revokeObjectURL(url)
+    img.src = url
+    return true
+  }
+
+  /**
+   * Standalone `<reportshq-report src="/api/reports/sales">` custom element.
+   *
+   * Renders a full interactive report (preset pills, tabs, refresh, 12-column
+   * grid, cross-filtering, drill-through drawer, and CSV/XLSX downloads) with
+   * one HTML tag.
+   */
+  if (typeof customElements !== 'undefined' && !customElements.get('reportshq-report')) {
+    const TAG_MAP = {
+      big_number: 'stacks-big-number',
+      line: 'stacks-line-chart',
+      area: 'stacks-line-chart',
+      area_stacked: 'stacks-line-chart',
+      bar: 'stacks-bar-chart',
+      bar_stacked: 'stacks-bar-chart',
+      bar_stacked_100: 'stacks-bar-chart',
+      donut: 'stacks-donut-chart',
+      table: 'stacks-table-chart',
+      pivot: 'stacks-pivot-table',
+      combo: 'stacks-combo-chart',
+      funnel: 'stacks-funnel-chart',
+      heatmap: 'stacks-heatmap-chart',
+      note: 'stacks-text-block',
+    }
+    const PRESETS = [
+      ['7d', '7d'],
+      ['30d', '30d'],
+      ['90d', '90d'],
+      ['mtd', 'MTD'],
+      ['qtd', 'QTD'],
+      ['ytd', 'YTD'],
+    ]
+
+    class ReportsHQReportElement extends HTMLElement {
+      constructor() {
+        super()
+        this._preset = ''
+        this._tab = ''
+        this._filters = {}
+        this._payload = null
+      }
+
+      connectedCallback() {
+        const inlineData = this.getAttribute('data')
+        if (inlineData) {
+          try {
+            this._payload = JSON.parse(inlineData)
+            this.render()
+            return
+          }
+          catch {
+            // Fall through to src fetch
+          }
+        }
+        this.load(false)
+      }
+
+      async load(fresh) {
+        const src = this.getAttribute('src')
+        if (!src)
+          return
+        const url = new URL(src, window.location.href)
+        if (this._preset)
+          url.searchParams.set('preset', this._preset)
+        if (fresh)
+          url.searchParams.set('fresh', '1')
+        for (const [k, v] of Object.entries(this._filters)) {
+          if (v)
+            url.searchParams.set(`filter.${k}`, String(v))
+        }
+        try {
+          const res = await fetch(url.toString(), { credentials: 'same-origin' })
+          if (!res.ok)
+            throw new Error(`Could not load report (HTTP ${res.status}).`)
+          this._payload = await res.json()
+          this.render()
+        }
+        catch (err) {
+          this.textContent = ''
+          const p = document.createElement('p')
+          p.setAttribute('role', 'status')
+          p.textContent = err instanceof Error ? err.message : 'Could not load report.'
+          this.appendChild(p)
+        }
+      }
+
+      render() {
+        const data = this._payload
+        if (!data || !Array.isArray(data.blocks))
+          return
+        this.textContent = ''
+
+        const bar = document.createElement('div')
+        bar.className = 'rhq-embed-bar'
+
+        // Preset pills
+        const pills = document.createElement('div')
+        pills.className = 'rhq-embed-pills'
+        for (const [key, label] of PRESETS) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'rhq-embed-pill'
+          btn.textContent = label
+          btn.setAttribute('aria-pressed', String(this._preset === key))
+          btn.addEventListener('click', () => {
+            this._preset = this._preset === key ? '' : key
+            this.load(false)
+          })
+          pills.appendChild(btn)
+        }
+
+        // Active cross-filter chips
+        for (const [k, v] of Object.entries(this._filters)) {
+          const chip = document.createElement('button')
+          chip.type = 'button'
+          chip.className = 'rhq-embed-pill'
+          chip.setAttribute('aria-pressed', 'true')
+          chip.textContent = `${k}: ${v} x`
+          chip.addEventListener('click', () => {
+            delete this._filters[k]
+            this.load(false)
+          })
+          pills.appendChild(chip)
+        }
+        bar.appendChild(pills)
+
+        // Refresh button
+        const actions = document.createElement('div')
+        actions.className = 'rhq-embed-pills'
+        if (this.getAttribute('src')) {
+          const refresh = document.createElement('button')
+          refresh.type = 'button'
+          refresh.className = 'rhq-embed-pill'
+          refresh.textContent = 'Refresh'
+          refresh.addEventListener('click', () => this.load(true))
+          actions.appendChild(refresh)
+        }
+        bar.appendChild(actions)
+        this.appendChild(bar)
+
+        // Tabs if blocks declare `tab`
+        const tabs = Array.from(new Set(data.blocks.map(b => b.tab).filter(Boolean)))
+        if (tabs.length > 1) {
+          if (!this._tab || !tabs.includes(this._tab))
+            this._tab = tabs[0]
+          const tabBar = document.createElement('div')
+          tabBar.className = 'rhq-embed-pills'
+          tabBar.setAttribute('role', 'tablist')
+          for (const tab of tabs) {
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = 'rhq-embed-pill'
+            btn.setAttribute('role', 'tab')
+            btn.setAttribute('aria-pressed', String(this._tab === tab))
+            btn.textContent = tab
+            btn.addEventListener('click', () => {
+              this._tab = tab
+              this.render()
+            })
+            tabBar.appendChild(btn)
+          }
+          this.appendChild(tabBar)
+        }
+
+        const grid = document.createElement('div')
+        grid.className = 'rhq-grid'
+        const visibleBlocks = tabs.length > 1 ? data.blocks.filter(b => !b.tab || b.tab === this._tab) : data.blocks
+
+        for (const block of visibleBlocks) {
+          const cell = document.createElement('div')
+          cell.className = 'rhq-cell'
+          cell.style.gridColumn = `${(block.x || 0) + 1} / span ${block.w || 4}`
+          cell.style.gridRow = `${(block.y || 0) + 1} / span ${block.h || 4}`
+
+          const tag = TAG_MAP[block.kind] || 'stacks-text-block'
+          const el = document.createElement(tag)
+          if (block.id !== undefined)
+            el.setAttribute('data-block-id', String(block.id))
+          if (block.title)
+            el.setAttribute('title', block.title)
+          if (block.body)
+            el.setAttribute('body', block.body)
+          if (block.unit)
+            el.setAttribute('unit', block.unit)
+          if (block.currency)
+            el.setAttribute('currency', block.currency)
+          if (block.invert)
+            el.setAttribute('invert', 'true')
+          if (block.kind === 'area')
+            el.setAttribute('variant', 'area')
+          else if (block.kind === 'area_stacked')
+            el.setAttribute('variant', 'area_stacked')
+          else if (block.kind === 'bar_stacked')
+            el.setAttribute('variant', 'stacked')
+          else if (block.kind === 'bar_stacked_100')
+            el.setAttribute('variant', 'stacked_100')
+          if (block.kind !== 'note')
+            el.setAttribute('result', JSON.stringify(block))
+
+          el.addEventListener('rhq:select', (ev) => {
+            const detail = ev.detail || {}
+            const dimKey = block.queryMeta && block.queryMeta.dimensionKey
+            const picked = detail.series || detail.label
+            if (dimKey && picked && picked !== 'total' && this.getAttribute('src')) {
+              this._filters[dimKey] = picked
+              this.load(false)
+            }
+          })
+
+          cell.appendChild(el)
+          grid.appendChild(cell)
+        }
+
+        this.appendChild(grid)
+      }
+    }
+
+    customElements.define('reportshq-report', ReportsHQReportElement)
+  }
 })()

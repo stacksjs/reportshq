@@ -1,34 +1,12 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { compact, delta, money } from '../../functions/charts'
+import { delta, formatValue, sparklinePath } from '../../functions/charts'
 
-/**
- * One number, and whether it moved.
- *
- * Not a chart, and deliberately so: when the answer is a single magnitude, a
- * chart of one bar is a worse way to say it than the number itself.
- *
- * The direction is carried by an arrow as well as a colour, because colour
- * alone fails for roughly 8% of men, and the headline number is the last place
- * a product should make that trade.
- */
-/**
- * The frame is inlined rather than shared through a ChartFrame component.
- *
- * stx drops every prop passed from one component to another in this version: a
- * wrapper passing an array, a boolean and a plain string attribute delivers an
- * empty array, false and an empty string, with nothing warning. Page to
- * component works fine, which is why it took a missing legend to notice. A
- * shared frame would therefore have rendered without its legend on every chart,
- * and the legend is what makes this palette legal.
- */
 interface BigNumberProps {
   result: any
   title?: string
-  /** `currency` formats as money; `number` compacts to 1.2k. */
-  unit?: 'number' | 'currency'
+  unit?: 'number' | 'currency' | 'percent'
   currency?: string
-  /** For a metric where down is good, such as refunds or churn. */
   invert?: boolean
 }
 
@@ -37,18 +15,34 @@ const { result, title, unit, currency, invert } = withDefaults(
   { unit: 'number', currency: 'USD', invert: false },
 )
 
+const effectiveUnit = unit === 'currency' ? 'currency' : unit === 'percent' ? 'percent' : 'number'
+const fmt = (v: number) => formatValue(v, effectiveUnit, currency || 'USD')
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const hasTotal = result?.total !== null && result?.total !== undefined && Number.isFinite(Number(result.total))
 const rawTotal = hasTotal ? Number(result.total) : 0
-const value = hasTotal ? (unit === 'currency' ? money(rawTotal, currency) : compact(rawTotal)) : '-'
+const value = hasTotal ? fmt(rawTotal) : '-'
 const change = typeof result?.comparison?.change === 'number' && Number.isFinite(result.comparison.change)
   ? result.comparison.change
   : null
+const compareLabel = result?.comparison?.mode === 'yoy'
+  ? 'vs previous year'
+  : result?.comparison?.mode === 'mom'
+    ? 'vs previous month'
+    : 'vs previous period'
 const rose = change !== null && change > 0
 const fell = change !== null && change < 0
 const good = change === null || change === 0 ? null : (invert ? !rose : rose)
 const tone = good === null ? 'text-subtle' : good ? 'text-pos' : 'text-neg'
 const empty = (!hasTotal || rawTotal === 0) && !result?.comparison
+
+const primarySeries = Array.isArray(result?.series) ? result.series[0] : undefined
+const spark = sparklinePath(primarySeries, 140, 28)
+
+const hasGoal = result?.goal && typeof result.goal.value === 'number' && Number.isFinite(result.goal.value) && result.goal.value > 0
+const goalTarget = hasGoal ? Number(result.goal.value) : 0
+const goalPct = hasGoal ? Math.max(0, Math.min(100, Math.round((rawTotal / goalTarget) * 100))) : 0
+const goalLabel = hasGoal ? `${result.goal.label || 'Goal'}: ${fmt(goalTarget)} (${goalPct}%)` : ''
+const goalBarW = Math.round((goalPct / 100) * 120)
 </script>
 
 <template>
@@ -60,11 +54,23 @@ const empty = (!hasTotal || rawTotal === 0) && !result?.comparison
     @if (error)
       <p class="mt-2 text-sm text-subtle" role="status">{{ error }}</p>
     @else
-      {{-- Smaller on a phone. A headline number is the one piece of text that
-           must never be clipped, and at 30px a formatted currency total is wider
-           than a narrow block on a 375px screen. Shrinking beats truncating,
-           because half a number is worse than no number. --}}
       <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">{{ value }}</p>
+
+      @if (spark)
+        <svg viewBox="0 0 140 28" class="mt-2 rhq-sparkline" aria-hidden="true">
+          <path d="{{ spark }}" fill="none" stroke="var(--series-1, #6860f2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      @endif
+
+      @if (hasGoal)
+        <div class="mt-2 rhq-goal-meter" aria-label="{{ goalLabel }}">
+          <svg viewBox="0 0 120 6" class="w-full rhq-goal-track" aria-hidden="true">
+            <rect x="0" y="0" width="120" height="6" rx="3" fill="var(--grid, rgba(20, 22, 28, .12))" />
+            <rect x="0" y="0" width="{{ goalBarW }}" height="6" rx="3" fill="var(--series-1, #6860f2)" />
+          </svg>
+          <p class="mt-1 text-subtle text-xs num">{{ goalLabel }}</p>
+        </div>
+      @endif
 
       @if (change !== null)
         <p class="flex gap-1.5 items-center mt-2 text-sm {{ tone }}">
@@ -78,11 +84,9 @@ const empty = (!hasTotal || rawTotal === 0) && !result?.comparison
             </svg>
           @endif
           <span class="num">{{ delta(change) }}</span>
-          <span class="text-subtle">vs previous period</span>
+          <span class="text-subtle">{{ compareLabel }}</span>
         </p>
       @elseif (result?.comparison)
-        {{-- Up from nothing is not a percentage, and rendering one is how a
-             dashboard claims a 4000% rise because yesterday was zero. --}}
         <p class="mt-2 text-sm text-subtle">No activity in the previous period</p>
       @elseif (empty)
         <p class="mt-2 text-sm text-subtle">No records in this range</p>

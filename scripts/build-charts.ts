@@ -23,6 +23,8 @@ const EXPECTED_ELEMENTS = [
   'stacks-heatmap-chart',
   'stacks-funnel-chart',
   'stacks-table-chart',
+  'stacks-pivot-table',
+  'stacks-combo-chart',
   'stacks-text-block',
 ] as const
 

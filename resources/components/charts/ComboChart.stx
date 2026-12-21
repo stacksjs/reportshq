@@ -1,0 +1,192 @@
+<script>
+import { defineProps, withDefaults } from 'stx'
+import {
+  DEFAULT_BOX,
+  formatAxisValue,
+  formatValue,
+  goalLineY,
+  linePath,
+  plotArea,
+  seriesColor,
+  shortDate,
+  ticks,
+  timeLabels,
+} from '../../functions/charts'
+
+interface ComboChartProps {
+  result: any
+  title?: string
+  height?: number
+  unit?: 'number' | 'currency' | 'percent'
+  currency?: string
+}
+
+const { result, title, height, unit, currency } = withDefaults(
+  defineProps<ComboChartProps>(),
+  { height: 260, unit: 'number', currency: 'USD' },
+)
+
+const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
+const rawSeries = Array.isArray(result?.series) ? result.series : []
+const barSeries = rawSeries[0]
+const lineSeries = rawSeries[1]
+const cols = Array.isArray(result?.columns) ? result.columns : []
+
+const barUnit = (cols[0]?.unit || unit || 'number') as 'number' | 'currency' | 'percent'
+const lineUnit = (cols[1]?.unit || 'number') as 'number' | 'currency' | 'percent'
+const cur = currency || 'USD'
+
+const effectiveHeight = Number(height) > 0 ? Number(height) : 260
+const box = { ...DEFAULT_BOX, right: 56, height: effectiveHeight }
+
+const barResult = { series: barSeries ? [barSeries] : [], grain: result?.grain }
+const lineResult = { series: lineSeries ? [lineSeries] : [], grain: result?.grain }
+const leftPlot = plotArea(barResult, box)
+const rightPlot = plotArea(lineResult, box)
+
+const leftTicks = ticks(barResult, leftPlot, 4, v => formatAxisValue(v, barUnit, cur))
+const rightTicks = lineSeries ? ticks(lineResult, rightPlot, 4, v => formatAxisValue(v, lineUnit, cur)) : []
+const xLabels = timeLabels(barResult, leftPlot, iso => shortDate(iso, result?.grain), true)
+
+const barPts = Array.isArray(barSeries?.points) ? barSeries.points : []
+const slotW = leftPlot.innerWidth / Math.max(1, barPts.length)
+const barW = Math.max(8, Math.min(40, slotW * 0.56))
+const zeroY = leftPlot.y(0)
+const barColor = seriesColor(0, barSeries?.key)
+const lineColor = seriesColor(1, lineSeries?.key)
+
+const bars = barPts.map((pt: any, idx: number) => {
+  const val = Number.isFinite(Number(pt?.value)) ? Number(pt.value) : 0
+  const cx = barPts.length === 1 ? box.left + leftPlot.innerWidth / 2 : box.left + slotW * (idx + 0.5)
+  const yVal = leftPlot.y(val)
+  const y = Math.min(yVal, zeroY)
+  const h = Math.max(0, Math.abs(zeroY - yVal))
+  return {
+    x: cx - barW / 2,
+    y,
+    width: barW,
+    height: h,
+    rx: Math.min(4, barW / 2, h / 2),
+    label: String(pt?.t ?? ''),
+    display: formatValue(val, barUnit, cur),
+    tabIndex: idx === 0 ? 0 : -1,
+  }
+})
+
+const overlayLine = lineSeries ? linePath(lineSeries, rightPlot) : ''
+const linePts = (Array.isArray(lineSeries?.points) ? lineSeries.points : []).map((pt: any, idx: number) => {
+  const val = Number.isFinite(Number(pt?.value)) ? Number(pt.value) : 0
+  const cx = barPts.length === 1 ? box.left + rightPlot.innerWidth / 2 : box.left + slotW * (idx + 0.5)
+  return {
+    cx,
+    cy: rightPlot.y(val),
+    label: String(pt?.t ?? ''),
+    display: formatValue(val, lineUnit, cur),
+  }
+})
+
+const goalVal = result?.goal && typeof result.goal.value === 'number' ? result.goal.value : undefined
+const goalPos = goalLineY(goalVal, leftPlot)
+const goalText = goalVal !== undefined ? (result.goal.label || `Goal: ${formatValue(goalVal, barUnit, cur)}`) : ''
+
+const legend = [
+  ...(barSeries ? [{ key: cols[0]?.label || barSeries.key, color: barColor, value: formatValue(Number(barSeries.total ?? 0), barUnit, cur) }] : []),
+  ...(lineSeries ? [{ key: cols[1]?.label || lineSeries.key, color: lineColor, value: formatValue(Number(lineSeries.total ?? 0), lineUnit, cur) }] : []),
+]
+const empty = bars.length === 0
+</script>
+
+<template>
+  <figure class="flex flex-col m-0 h-full">
+    @if (title)
+      <figcaption class="mb-3 font-medium text-ink text-sm">{{ title }}</figcaption>
+    @endif
+
+    @if (error)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center" role="status">
+        <p class="text-muted text-sm">{{ error }}</p>
+      </div>
+    @elseif (empty)
+      <div class="flex flex-1 flex-col gap-1 items-center justify-center py-8 text-center">
+        <p class="text-muted text-sm">No data in this range</p>
+        <p class="text-subtle text-xs">Choose two measures to compare volume and rate together.</p>
+      </div>
+    @else
+      <div class="flex-1 min-h-0">
+        <svg viewBox="0 0 {{ box.width }} {{ box.height }}" class="h-full w-full" role="graphics-document" aria-label="{{ title ?? 'Combo chart' }}">
+          @foreach (leftTicks as tick)
+            <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="var(--grid, rgba(20, 22, 28, .08))" stroke-width="1" />
+            <text x="{{ box.left - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="chart-tick">{{ tick.label }}</text>
+          @endforeach
+
+          @foreach (rightTicks as tick)
+            <text x="{{ box.width - box.right + 8 }}" y="{{ tick.y + 4 }}" text-anchor="start" class="chart-tick">{{ tick.label }}</text>
+          @endforeach
+
+          @foreach (xLabels as xLabel)
+            <text x="{{ xLabel.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ xLabel.label }}</text>
+          @endforeach
+
+          @if (goalPos !== null)
+            <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+            <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+          @endif
+
+          @foreach (bars as bar)
+            @if (bar.height > 0)
+              <rect
+                x="{{ bar.x }}" y="{{ bar.y }}"
+                width="{{ bar.width }}" height="{{ bar.height }}"
+                rx="{{ bar.rx }}"
+                fill="{{ barColor }}"
+                tabindex="{{ bar.tabIndex }}"
+                role="img"
+                aria-label="{{ barSeries?.key }} {{ bar.label }}: {{ bar.display }}"
+                data-series="{{ barSeries?.key }}"
+                data-label="{{ bar.label }}"
+                data-bucket="{{ bar.label }}"
+                data-value="{{ bar.display }}"
+                class="chart-bar"
+              >
+                <title>{{ barSeries?.key }} ({{ bar.label }}): {{ bar.display }}</title>
+              </rect>
+            @endif
+          @endforeach
+
+          @if (overlayLine)
+            <path d="{{ overlayLine }}" fill="none" stroke="{{ lineColor }}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" />
+            @foreach (linePts as pt)
+              <circle cx="{{ pt.cx }}" cy="{{ pt.cy }}" r="3.5" fill="{{ lineColor }}" stroke="var(--panel, #ffffff)" stroke-width="1.5" />
+              <circle
+                cx="{{ pt.cx }}" cy="{{ pt.cy }}" r="10"
+                fill="transparent"
+                class="chart-hit"
+                tabindex="-1"
+                role="img"
+                aria-label="{{ lineSeries?.key }} {{ pt.label }}: {{ pt.display }}"
+                data-series="{{ lineSeries?.key }}"
+                data-label="{{ pt.label }}"
+                data-bucket="{{ pt.label }}"
+                data-value="{{ pt.display }}"
+              >
+                <title>{{ lineSeries?.key }} ({{ pt.label }}): {{ pt.display }}</title>
+              </circle>
+            @endforeach
+          @endif
+        </svg>
+      </div>
+
+      @if (legend.length > 0)
+        <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs">
+          @foreach (legend as item)
+            <span class="flex gap-2 items-center text-muted">
+              <svg class="rhq-swatch" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="{{ item.color }}" /></svg>
+              <span>{{ item.key }}</span>
+              <span class="text-ink num">{{ item.value }}</span>
+            </span>
+          @endforeach
+        </div>
+      @endif
+    @endif
+  </figure>
+</template>

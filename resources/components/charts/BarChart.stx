@@ -1,57 +1,66 @@
 <script>
 import { defineProps, withDefaults } from 'stx'
-import { DEFAULT_BOX, alignSeriesByTime, formatAxisValue, formatValue, groupedBars, longDate, plotArea, seriesColor, shortDate, ticks, timeLabels } from '../../functions/charts'
+import { DEFAULT_BOX, alignSeriesByTime, formatAxisValue, formatValue, goalLineY, groupedBars, longDate, percent, plotArea, seriesColor, shortDate, stackedBars, ticks, timeLabels } from '../../functions/charts'
 
 /**
- * Counts per bucket.
- *
- * A bar rather than a line when the reader is comparing discrete periods rather
- * than following a trend: bars invite comparison of height, lines invite
- * reading a slope.
+ * Counts per bucket, supporting grouped, stacked, and 100% stacked variants
+ * plus optional horizontal target/goal line.
  */
 interface BarChartProps {
   result: any
   title?: string
+  variant?: 'grouped' | 'stacked' | 'stacked_100'
   height?: number
-  unit?: 'number' | 'currency'
+  unit?: 'number' | 'currency' | 'percent'
   currency?: string
 }
 
 // Numeric literal default avoids STX web-component compiler zero-initialization & TDZ issues.
-const { result, title, height, unit, currency } = withDefaults(
+const { result, title, variant, height, unit, currency } = withDefaults(
   defineProps<BarChartProps>(),
-  { height: 260, unit: 'number', currency: 'USD' },
+  { variant: 'grouped', height: 260, unit: 'number', currency: 'USD' },
 )
 
 const error = typeof result?.error === 'string' && result.error.trim() ? result.error.trim() : null
 const safeResult = alignSeriesByTime({ series: Array.isArray(result?.series) ? result.series : [], grain: result?.grain })
 const effectiveHeight = Number(height) > 0 ? Number(height) : 260
-const effectiveUnit = unit === 'currency' ? 'currency' : 'number'
+const effectiveUnit = unit === 'currency' ? 'currency' : unit === 'percent' ? 'percent' : 'number'
 const effectiveCurrency = currency || 'USD'
+const isStacked100 = variant === 'stacked_100'
+const isStacked = (variant === 'stacked' || isStacked100) && safeResult.series.length > 1
 const fmt = (v: number) => formatValue(v, effectiveUnit, effectiveCurrency)
-const fmtAxis = (v: number) => formatAxisValue(v, effectiveUnit, effectiveCurrency)
+const fmtAxis = (v: number) => isStacked100 ? percent(v) : formatAxisValue(v, effectiveUnit, effectiveCurrency)
 const box = { ...DEFAULT_BOX, height: effectiveHeight }
-const plot = plotArea(safeResult, box)
+const stacked = isStacked ? stackedBars(safeResult, box, isStacked100) : null
+const plot = stacked ? stacked.plot : plotArea(safeResult, box)
 const gridlines = ticks(safeResult, plot, 4, fmtAxis)
-const showZeroLine = plot.yMin < 0 && plot.yMax > 0
+const showZeroLine = !isStacked && plot.yMin < 0 && plot.yMax > 0
 const zeroY = plot.y(0)
-const grouped = groupedBars(safeResult, plot)
-const xLabels = grouped.categorical
+const grouped = isStacked ? null : groupedBars(safeResult, plot)
+const xLabels = grouped && grouped.categorical
   ? grouped.xLabels
   : timeLabels(safeResult, plot, iso => shortDate(iso, safeResult.grain), true)
+
+const goalVal = !isStacked100 && result?.goal && typeof result.goal.value === 'number' ? result.goal.value : undefined
+const goalPos = goalLineY(goalVal, plot)
+const goalText = goalVal !== undefined ? (result.goal.label || `Goal: ${fmt(goalVal)}`) : ''
+
 let firstFocusableFound = false
-const rects = grouped.rects.map((rect: any) => {
+const rawRects = stacked ? stacked.rects : (grouped?.rects ?? [])
+const rects = rawRects.map((rect: any) => {
   const focusable = rect.height > 0 && !firstFocusableFound
   if (focusable) firstFocusableFound = true
+  const rawDisplay = isStacked100 ? `${percent(rect.value)} (${fmt(rect.rawValue)})` : fmt(rect.value)
   return {
     ...rect,
-    rx: Math.min(4, rect.width / 2, rect.height / 2),
+    rx: isStacked ? 0 : Math.min(4, rect.width / 2, rect.height / 2),
     tabIndex: rect.height > 0 ? (focusable ? 0 : -1) : null,
-    display: fmt(rect.value),
-    when: grouped.categorical ? rect.label : longDate(rect.label, safeResult.grain),
+    display: rawDisplay,
+    bucket: String(rect.label ?? ''),
+    when: grouped && grouped.categorical ? rect.label : longDate(rect.label, safeResult.grain),
   }
 })
-const legend = !grouped.categorical && safeResult.series.length > 1
+const legend = (isStacked || (grouped && !grouped.categorical)) && safeResult.series.length > 1
   ? safeResult.series.map((entry: any, index: number) => ({
       key: entry.key,
       color: seriesColor(index, entry.key),
@@ -92,6 +101,11 @@ const emptyMessage = 'No data in this range'
         <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ zeroY }}" y2="{{ zeroY }}" class="chart-zero-line" />
       @endif
 
+      @if (goalPos !== null)
+        <line x1="{{ box.left }}" x2="{{ box.width - box.right }}" y1="{{ goalPos }}" y2="{{ goalPos }}" class="chart-goal-line" />
+        <text x="{{ box.width - box.right - 4 }}" y="{{ goalPos - 5 }}" text-anchor="end" class="chart-goal-label">{{ goalText }}</text>
+      @endif
+
       @foreach (xLabels as label)
         <text x="{{ label.x }}" y="{{ box.height - 8 }}" text-anchor="middle" class="chart-tick">{{ label.label }}</text>
       @endforeach
@@ -108,6 +122,7 @@ const emptyMessage = 'No data in this range'
             aria-label="{{ rect.seriesKey }} {{ rect.when }}: {{ rect.display }}"
             data-series="{{ rect.seriesKey }}"
             data-label="{{ rect.when }}"
+            data-bucket="{{ rect.bucket }}"
             data-value="{{ rect.display }}"
             class="chart-bar"
           >

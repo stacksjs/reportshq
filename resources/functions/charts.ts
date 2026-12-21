@@ -129,14 +129,30 @@ export function compactMoney(value: number, currency = 'USD'): string {
   }
 }
 
-/** Format a chart value as either a compact number or full currency (headlines, tooltips). */
-export function formatValue(value: number, unit: 'number' | 'currency' = 'number', currency = 'USD'): string {
-  return unit === 'currency' ? money(value, currency) : compact(value)
+/** Format a fraction (0..1) as a concise percentage (e.g. 0.425 -> "42.5%"). */
+export function percent(value: number): string {
+  const safeValue = Number.isFinite(value) ? value : 0
+  const pct = safeValue * 100
+  const digits = Math.abs(pct) >= 100 || Number.isInteger(pct) ? 0 : 1
+  return `${pct.toFixed(digits)}%`
+}
+
+/** Format a chart value as a compact number, currency, or percentage (headlines, tooltips). */
+export function formatValue(value: number, unit: 'number' | 'currency' | 'percent' = 'number', currency = 'USD'): string {
+  if (unit === 'currency')
+    return money(value, currency)
+  if (unit === 'percent')
+    return percent(value)
+  return compact(value)
 }
 
 /** Format a Y-axis tick label concisely so large currency values never clip the SVG left margin. */
-export function formatAxisValue(value: number, unit: 'number' | 'currency' = 'number', currency = 'USD'): string {
-  return unit === 'currency' ? compactMoney(value, currency) : compact(value)
+export function formatAxisValue(value: number, unit: 'number' | 'currency' | 'percent' = 'number', currency = 'USD'): string {
+  if (unit === 'currency')
+    return compactMoney(value, currency)
+  if (unit === 'percent')
+    return percent(value)
+  return compact(value)
 }
 
 /** A percentage change, signed, or a dash when there is nothing to compare to. */
@@ -649,4 +665,158 @@ function arcPath(start: number, end: number, outer: number, inner: number): stri
 /** Whether a chart should carry a legend (always for 2+ series). */
 export function needsLegend(result: EngineResult): boolean {
   return Array.isArray(result?.series) && result.series.length > 1
+}
+
+/** Stacked bar geometry for `bar_stacked` and `bar_stacked_100` variants. */
+export function stackedBars(
+  result: EngineResult,
+  box: Box = DEFAULT_BOX,
+  hundredPercent = false,
+): {
+  plot: PlotArea
+  rects: Array<{ x: number, y: number, width: number, height: number, value: number, rawValue: number, label: string, seriesKey: string, color: string }>
+} {
+  const list = Array.isArray(result?.series) ? result.series : []
+  const count = list.reduce((max, s) => Math.max(max, Array.isArray(s?.points) ? s.points.length : 0), 0)
+  if (count === 0 || list.length === 0)
+    return { plot: plotArea(result, box), rects: [] }
+
+  const totalsBySlot: number[] = Array.from({ length: count }, () => 0)
+  for (let i = 0; i < count; i++) {
+    let posSum = 0
+    for (const s of list) {
+      const v = s.points?.[i]?.value
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0)
+        posSum += v
+    }
+    totalsBySlot[i] = posSum
+  }
+
+  const maxStack = hundredPercent ? 1 : Math.max(1, ...totalsBySlot)
+  const syntheticResult: EngineResult = {
+    series: [{ key: '_stack', total: maxStack, points: Array.from({ length: count }, (_, i) => ({ t: list[0]?.points?.[i]?.t ?? String(i), value: i === 0 ? maxStack : 0 })) }],
+    grain: result.grain,
+  }
+  const plot = plotArea(syntheticResult, box)
+  const slotWidth = plot.innerWidth / Math.max(1, count)
+  const barW = Math.max(8, Math.min(48, slotWidth * 0.64))
+
+  const rects: Array<{ x: number, y: number, width: number, height: number, value: number, rawValue: number, label: string, seriesKey: string, color: string }> = []
+  for (let i = 0; i < count; i++) {
+    let running = 0
+    const slotTotal = totalsBySlot[i] || 0
+    const cx = count === 1 ? box.left + plot.innerWidth / 2 : box.left + slotWidth * (i + 0.5)
+    const x = cx - barW / 2
+    for (let sIdx = 0; sIdx < list.length; sIdx++) {
+      const s = list[sIdx]!
+      const pt = s.points?.[i]
+      const raw = typeof pt?.value === 'number' && Number.isFinite(pt.value) && pt.value > 0 ? pt.value : 0
+      const plottedVal = hundredPercent ? (slotTotal > 0 ? raw / slotTotal : 0) : raw
+      if (plottedVal <= 0)
+        continue
+      const yBottom = plot.y(running)
+      const yTop = plot.y(running + plottedVal)
+      running += plottedVal
+      rects.push({
+        x,
+        y: Math.min(yTop, yBottom),
+        width: barW,
+        height: Math.max(0, Math.abs(yBottom - yTop)),
+        value: plottedVal,
+        rawValue: raw,
+        label: pt?.t ?? String(i),
+        seriesKey: s.key,
+        color: seriesColor(sIdx, s.key),
+      })
+    }
+  }
+
+  return { plot, rects }
+}
+
+/** Stacked area SVG polygons for `area_stacked` multi-series composition. */
+export function stackedAreaPaths(
+  result: EngineResult,
+  box: Box = DEFAULT_BOX,
+): {
+  plot: PlotArea
+  bands: Array<{ key: string, color: string, fill: string, line: string, total: number }>
+} {
+  const list = Array.isArray(result?.series) ? result.series : []
+  const count = list.reduce((max, s) => Math.max(max, Array.isArray(s?.points) ? s.points.length : 0), 0)
+  if (count === 0 || list.length === 0)
+    return { plot: plotArea(result, box), bands: [] }
+
+  const cumTop: number[][] = []
+  let maxStack = 0
+  for (let sIdx = 0; sIdx < list.length; sIdx++) {
+    const row: number[] = []
+    for (let i = 0; i < count; i++) {
+      const prev = sIdx === 0 ? 0 : cumTop[sIdx - 1]![i]!
+      const raw = list[sIdx]!.points?.[i]?.value
+      const val = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0
+      const next = prev + val
+      if (next > maxStack) maxStack = next
+      row.push(next)
+    }
+    cumTop.push(row)
+  }
+
+  const synthetic: EngineResult = {
+    series: [{ key: '_stack', total: maxStack, points: Array.from({ length: count }, (_, i) => ({ t: list[0]?.points?.[i]?.t ?? String(i), value: i === 0 ? maxStack : 0 })) }],
+    grain: result.grain,
+  }
+  const plot = plotArea(synthetic, box)
+
+  const bands = list.map((s, sIdx) => {
+    const topPts = cumTop[sIdx]!
+    const botPts = sIdx === 0 ? Array.from({ length: count }, () => 0) : cumTop[sIdx - 1]!
+    const topCoords = topPts.map((v, i) => `${plot.x(i).toFixed(1)},${plot.y(v).toFixed(1)}`)
+    const botCoords = botPts.map((v, i) => `${plot.x(i).toFixed(1)},${plot.y(v).toFixed(1)}`).reverse()
+    const line = topCoords.length > 0 ? `M${topCoords.join(' L')}` : ''
+    const fill = topCoords.length > 1 ? `M${topCoords.join(' L')} L${botCoords.join(' L')} Z` : ''
+    return {
+      key: s.key,
+      color: seriesColor(sIdx, s.key),
+      fill,
+      line,
+      total: Number(s.total ?? 0),
+    }
+  })
+
+  return { plot, bands }
+}
+
+/** Compact inline sparkline SVG path for KPI tiles. */
+export function sparklinePath(series: Series | undefined, width = 128, height = 28): string {
+  const pts = (series?.points ?? []).filter(p => typeof p?.value === 'number' && Number.isFinite(p.value))
+  if (pts.length < 2)
+    return ''
+  let min = pts[0]!.value
+  let max = pts[0]!.value
+  for (const p of pts) {
+    if (p.value < min) min = p.value
+    if (p.value > max) max = p.value
+  }
+  const span = max - min || 1
+  const pad = 2
+  const innerW = Math.max(1, width - pad * 2)
+  const innerH = Math.max(1, height - pad * 2)
+  return pts.map((p, idx) => {
+    const x = pad + (idx / (pts.length - 1)) * innerW
+    const y = pad + innerH - ((p.value - min) / span) * innerH
+    return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+}
+
+/** Y pixel position of a horizontal goal/target reference line, or null if out of plot bounds. */
+export function goalLineY(goalValue: number | undefined, plot: PlotArea): number | null {
+  if (typeof goalValue !== 'number' || !Number.isFinite(goalValue))
+    return null
+  const y = plot.y(goalValue)
+  if (!Number.isFinite(y))
+    return null
+  const top = plot.box.top
+  const bottom = plot.box.height - plot.box.bottom
+  return Math.max(top, Math.min(bottom, y))
 }
