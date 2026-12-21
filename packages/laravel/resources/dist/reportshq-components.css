@@ -364,6 +364,44 @@ reportshq-report {
   color: #ffffff;
 }
 
+.rhq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.rhq-preset-btn {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(20, 22, 28, .14));
+  background: var(--panel, #ffffff);
+  color: var(--muted, #4f5463);
+  text-decoration: none;
+}
+
+.rhq-preset-btn[data-active="true"] {
+  background: var(--accent, #6860f2);
+  border-color: var(--accent, #6860f2);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.rhq-check-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.rhq-check-field input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
 /*
  * The report grid.
  *

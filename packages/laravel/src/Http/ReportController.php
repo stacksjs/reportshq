@@ -8,6 +8,7 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use ReportsHQ\Laravel\Query\DatePreset;
 use ReportsHQ\Laravel\Reports\Export;
 use ReportsHQ\Laravel\Reports\Report;
 use ReportsHQ\Laravel\Reports\Runner;
@@ -46,6 +47,8 @@ final class ReportController
         // mistyped.
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
+        $preset = $this->validPresetParam($request->query('preset'));
+        $filters = $this->extractFilters($request);
         if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone))) {
             abort(422, 'Invalid date range parameters.');
         }
@@ -55,9 +58,11 @@ final class ReportController
             $report->timezone,
             $from,
             $to,
+            $filters,
+            $from === null && $to === null ? $preset : null,
         );
 
-        return view('reportshq::report', ['report' => $report, 'blocks' => $blocks]);
+        return view('reportshq::report', ['report' => $report, 'blocks' => $blocks, 'preset' => $preset]);
     }
 
     /**
@@ -79,6 +84,8 @@ final class ReportController
         $report = $this->find($slug);
         $from = $this->validDateParam($request->query('from'));
         $to = $this->validDateParam($request->query('to'));
+        $preset = $this->validPresetParam($request->query('preset'));
+        $filters = $this->extractFilters($request);
         if ($from === false || $to === false || ($from !== null && $to !== null && $this->isRangeInverted($from, $to, $report->timezone))) {
             abort(422, 'Invalid date range parameters.');
         }
@@ -88,6 +95,8 @@ final class ReportController
             $report->timezone,
             $from,
             $to,
+            $filters,
+            $from === null && $to === null ? $preset : null,
         );
 
         $bytes = $format === 'csv' ? Export::csv($blocks) : Export::xlsx($blocks);
@@ -157,6 +166,41 @@ final class ReportController
         } catch (\Throwable) {
             return true;
         }
+    }
+
+    private function validPresetParam(mixed $raw): ?string
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+        $trimmed = trim($raw);
+
+        return DatePreset::isValid($trimmed) ? $trimmed : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function extractFilters(Request $request): array
+    {
+        $filters = [];
+        $rawFilter = $request->query('filter');
+        if (is_array($rawFilter)) {
+            foreach ($rawFilter as $k => $v) {
+                if (is_string($k) && preg_match('/^[A-Za-z_]\w*$/', $k) === 1 && $v !== null && $v !== '') {
+                    $filters[$k] = $v;
+                }
+            }
+        }
+        foreach ($request->query() as $k => $v) {
+            if (! is_string($k) || ! str_starts_with($k, 'filter.')) {
+                continue;
+            }
+            $field = substr($k, 7);
+            if ($field !== '' && preg_match('/^[A-Za-z_]\w*$/', $field) === 1 && $v !== null && $v !== '') {
+                $filters[$field] = $v;
+            }
+        }
+
+        return $filters;
     }
 
     private function find(string $slug): Report

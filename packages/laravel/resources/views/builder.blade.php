@@ -61,6 +61,9 @@
                                  data-kind="{{ $block['kind'] }}"
                                  data-title="{{ $block['title'] ?? '' }}"
                                  data-body="{{ $block['body'] ?? '' }}"
+                                 data-unit="{{ $block['unit'] ?? 'number' }}"
+                                 data-currency="{{ $block['currency'] ?? 'USD' }}"
+                                 data-goal="{{ json_encode($block['goal'] ?? null) }}"
                                  data-x="{{ $block['x'] }}" data-y="{{ $block['y'] }}"
                                  data-w="{{ $block['w'] }}" data-h="{{ $block['h'] }}"
                                  data-query="{{ json_encode($block['query'] ?? new stdClass) }}"
@@ -101,6 +104,11 @@
                     <select id="rhq-dimension"></select>
                 </label>
 
+                <label class="rhq-field" id="rhq-dimension2-field" hidden>
+                    <span>Column group (Pivot)</span>
+                    <select id="rhq-dimension2"></select>
+                </label>
+
                 <label class="rhq-field">
                     <span>Over time</span>
                     <select id="rhq-time"></select>
@@ -112,7 +120,63 @@
                 </label>
 
                 <label class="rhq-field">
-                    <span><input type="checkbox" id="rhq-compare" style="width: auto; margin-right: 0.4rem;">Compare previous period</span>
+                    <span>Sort</span>
+                    <select id="rhq-sort">
+                        <option value="">Default</option>
+                        <option value="value_desc">Highest first</option>
+                        <option value="value_asc">Lowest first</option>
+                        <option value="label_asc">Label A to Z</option>
+                        <option value="label_desc">Label Z to A</option>
+                    </select>
+                </label>
+
+                <label class="rhq-field">
+                    <span>Top-N limit</span>
+                    <input type="number" id="rhq-limit" min="1" max="500" placeholder="All">
+                </label>
+
+                <label class="rhq-field rhq-check-field">
+                    <input type="checkbox" id="rhq-other">
+                    <span>Group tail as Other</span>
+                </label>
+
+                <label class="rhq-field">
+                    <span>Format</span>
+                    <select id="rhq-unit">
+                        <option value="number">Number</option>
+                        <option value="currency">Currency</option>
+                        <option value="percent">Percent</option>
+                    </select>
+                </label>
+
+                <label class="rhq-field">
+                    <span>Compare</span>
+                    <select id="rhq-compare">
+                        <option value="">Off</option>
+                        <option value="previous">Previous period</option>
+                        <option value="mom">Month over month</option>
+                        <option value="yoy">Year over year</option>
+                    </select>
+                </label>
+
+                <label class="rhq-field rhq-check-field">
+                    <input type="checkbox" id="rhq-cumulative">
+                    <span>Cumulative total</span>
+                </label>
+
+                <label class="rhq-field">
+                    <span>Rolling window</span>
+                    <input type="number" id="rhq-rolling" min="2" max="90" placeholder="Off">
+                </label>
+
+                <label class="rhq-field">
+                    <span>Goal target</span>
+                    <input type="number" id="rhq-goal" step="any" placeholder="None">
+                </label>
+
+                <label class="rhq-field">
+                    <span>Goal label</span>
+                    <input type="text" id="rhq-goal-label" maxlength="60" placeholder="Target">
                 </label>
             </div>
 

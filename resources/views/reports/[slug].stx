@@ -11,7 +11,7 @@
  * customized-built-in form, which renders a plain div carrying an attribute
  * nobody reads. That failure is silent, which is why it is worth a comment.
  */
-import { elementHtml, isNotFound, License, resolveConfig } from '@reportshq/stacks'
+import { elementHtml, isDatePreset, isNotFound, License, resolveConfig } from '@reportshq/stacks'
 import { param, sessionFrom } from '~/app/Support/session'
 import { reportHandlers } from '~/app/Support/reports'
 import { canAccessInternalReports } from '~/app/Support/reports-access'
@@ -34,12 +34,51 @@ function readDateParam(raw: unknown): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : ''
 }
 
+function readStringParam(raw: unknown): string {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 const queryVal = typeof query !== 'undefined' ? query : undefined
 const fromParam = readDateParam(param(queryVal, 'from'))
 const toParam = readDateParam(param(queryVal, 'to'))
+const rawPreset = readStringParam(param(queryVal, 'preset'))
+const presetParam = !fromParam && !toParam && isDatePreset(rawPreset) ? rawPreset : ''
+const freshParam = readStringParam(param(queryVal, 'fresh'))
+const fresh = freshParam === '1' || freshParam === 'true'
+const requestedTab = readStringParam(param(queryVal, 'tab'))
 const invertedRange = Boolean(fromParam && toParam && fromParam > toParam)
 const activeRange = !invertedRange && (fromParam || toParam)
   ? { ...(fromParam ? { from: fromParam } : {}), ...(toParam ? { to: toParam } : {}) }
+  : presetParam
+    ? { preset: presetParam }
+    : undefined
+
+function readFilterParams(rawQuery: typeof queryVal): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!rawQuery || typeof rawQuery !== 'object')
+    return out
+  if (rawQuery instanceof URLSearchParams) {
+    rawQuery.forEach((value, key) => {
+      if (key.startsWith('filter.') && value.trim())
+        out[key.slice('filter.'.length)] = value.trim()
+    })
+    return out
+  }
+  for (const [key, raw] of Object.entries(rawQuery as Record<string, string | string[] | undefined>)) {
+    if (!key.startsWith('filter.'))
+      continue
+    const val = readStringParam(raw)
+    if (val)
+      out[key.slice('filter.'.length)] = val
+  }
+  return out
+}
+
+const activeFilters = readFilterParams(queryVal)
+const hasFilters = Object.keys(activeFilters).length > 0
+const runOptions = (hasFilters || fresh)
+  ? { ...(hasFilters ? { reportFilters: activeFilters } : {}), ...(fresh ? { fresh: true } : {}) }
   : undefined
 
 let report: any = null
@@ -49,7 +88,7 @@ let failed = false
 
 if (user && authorized) {
   try {
-    const result = await reportHandlers.show(requested, true, activeRange)
+    const result = await reportHandlers.show(requested, true, activeRange, runOptions)
 
     report = result.report
     tiles = result.blocks.map((block: any) => ({ ...block, html: elementHtml(block) }))
@@ -63,15 +102,83 @@ if (user && authorized) {
 }
 
 const safeSlug = encodeURIComponent(String(report?.slug ?? requested))
+const basePageHref = `/reports/${safeSlug}`
+
+function buildQueryUrl(base: string, overrides: Record<string, string | null>): string {
+  const next = new URLSearchParams()
+  if (!invertedRange && fromParam)
+    next.set('from', fromParam)
+  if (!invertedRange && toParam)
+    next.set('to', toParam)
+  if (presetParam)
+    next.set('preset', presetParam)
+  for (const [key, value] of Object.entries(activeFilters))
+    next.set(`filter.${key}`, value)
+  if (requestedTab)
+    next.set('tab', requestedTab)
+
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === null || value === '')
+      next.delete(key)
+    else
+      next.set(key, value)
+  }
+
+  const qs = next.toString()
+  return qs ? `${base}?${qs}` : base
+}
+
+const presetChoices = [
+  { key: '7d', label: '7d' },
+  { key: '30d', label: '30d' },
+  { key: '90d', label: '90d' },
+  { key: 'mtd', label: 'MTD' },
+  { key: 'qtd', label: 'QTD' },
+  { key: 'ytd', label: 'YTD' },
+].map(item => ({
+  ...item,
+  active: presetParam === item.key,
+  href: buildQueryUrl(basePageHref, { from: null, to: null, preset: item.key, fresh: null }),
+}))
+
+const reportFilterControls = Array.isArray(report?.filters)
+  ? report.filters.map((def: any) => ({
+      key: String(def.key),
+      label: String(def.label || def.key),
+      value: activeFilters[String(def.key)] ?? '',
+      options: Array.isArray(def.options) ? def.options.map(String) : [],
+    }))
+  : []
+
+const availableTabs = Array.from(new Set(tiles.map((t: any) => t.tab).filter((t: any) => typeof t === 'string' && t.trim()))) as string[]
+const activeTab = availableTabs.length > 0
+  ? (availableTabs.includes(requestedTab) ? requestedTab : availableTabs[0])
+  : ''
+const visibleTiles = activeTab ? tiles.filter((t: any) => !t.tab || t.tab === activeTab) : tiles
+const tabLinks = availableTabs.map(tabName => ({
+  name: tabName,
+  active: tabName === activeTab,
+  href: buildQueryUrl(basePageHref, { tab: tabName, fresh: null }),
+}))
+
+const cachedAtRaw = tiles.map((t: any) => t.cachedAt).find((v: any) => typeof v === 'string' && v.length > 0) || ''
+const cachedAtLabel = cachedAtRaw ? cachedAtRaw.slice(11, 16) : ''
+
 const rangeParams = new URLSearchParams()
 if (!invertedRange && fromParam)
   rangeParams.set('from', fromParam)
 if (!invertedRange && toParam)
   rangeParams.set('to', toParam)
+if (presetParam)
+  rangeParams.set('preset', presetParam)
+for (const [key, value] of Object.entries(activeFilters))
+  rangeParams.set(`filter.${key}`, value)
 const rangeSuffix = rangeParams.toString() ? `?${rangeParams.toString()}` : ''
 const csvHref = `/api/reports/${safeSlug}/download/csv${rangeSuffix}`
 const xlsxHref = `/api/reports/${safeSlug}/download/xlsx${rangeSuffix}`
-const clearRangeHref = `/reports/${safeSlug}`
+const clearRangeHref = basePageHref
+const refreshHref = buildQueryUrl(basePageHref, { fresh: '1' })
+const hasActiveControls = Boolean(fromParam || toParam || presetParam || hasFilters)
 const reportTimezone = String(report?.timezone || resolveConfig(reportshqConfig).timezone || 'UTC')
 
 useSeoMeta({
@@ -120,7 +227,17 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
             <p class="mt-2 text-muted">{{ report.description }}</p>
           @endif
 
-          <div class="flex print:hidden flex-wrap gap-4 items-end justify-between mt-4">
+          <div class="flex print:hidden flex-wrap gap-2 items-center mt-4" role="group" aria-label="Date presets">
+            @foreach (presetChoices as item)
+              @if (item.active)
+                <a href="{{ item.href }}" class="px-2.5 py-1 font-medium text-accent-ink text-xs bg-accent rounded-md" aria-current="true">{{ item.label }}</a>
+              @else
+                <a href="{{ item.href }}" class="px-2.5 py-1 text-muted hover:text-ink text-xs bg-surface border border-line rounded-md transition">{{ item.label }}</a>
+              @endif
+            @endforeach
+          </div>
+
+          <div class="flex print:hidden flex-wrap gap-4 items-end justify-between mt-3">
             <form method="get" action="{{ clearRangeHref }}" class="flex flex-wrap gap-2 items-end text-sm">
               <label class="flex flex-col gap-1 text-subtle text-xs">
                 <span>From</span>
@@ -140,16 +257,34 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
                   class="px-2.5 py-1.5 text-ink text-sm bg-surface border border-line rounded-md"
                 />
               </label>
+              @foreach (reportFilterControls as filter)
+                <label class="flex flex-col gap-1 text-subtle text-xs">
+                  <span>{{ filter.label }}</span>
+                  <select
+                    name="filter.{{ filter.key }}"
+                    class="px-2.5 py-1.5 text-ink text-sm bg-surface border border-line rounded-md"
+                  >
+                    <option value="">All</option>
+                    @foreach (filter.options as opt)
+                      <option value="{{ opt }}" @if (filter.value === opt) selected @endif>{{ opt }}</option>
+                    @endforeach
+                  </select>
+                </label>
+              @endforeach
               <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent rounded-md hover:opacity-90 cursor-pointer">
                 Apply
               </button>
-              @if (fromParam || toParam)
+              @if (hasActiveControls)
                 <a href="{{ clearRangeHref }}" class="px-2 py-1.5 text-muted text-sm hover:text-ink">Clear</a>
               @endif
             </form>
 
-            <p class="flex gap-3 items-center text-sm text-subtle">
+            <p class="flex flex-wrap gap-3 items-center text-sm text-subtle">
               <span>Timezone: {{ reportTimezone }}</span>
+              @if (cachedAtLabel)
+                <span class="text-xs">Cached {{ cachedAtLabel }} UTC</span>
+              @endif
+              <a href="{{ refreshHref }}" data-no-router class="text-muted hover:text-ink transition">Refresh</a>
               {{-- The API prefix, not the page one: the download is a route from
                    routes/reports.ts, and the page is an stx view. They share a
                    name and not a path. --}}
@@ -160,10 +295,22 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
           @if (invertedRange)
             <p class="mt-3 text-neg text-sm" role="alert">Start date must be on or before end date. Showing the default range instead.</p>
           @endif
+
+          @if (tabLinks.length > 0)
+            <nav class="flex print:hidden gap-2 mt-4 border-b border-line" aria-label="Report tabs">
+              @foreach (tabLinks as tabItem)
+                @if (tabItem.active)
+                  <a href="{{ tabItem.href }}" class="px-3 py-2 font-medium text-ink text-sm border-b-2 border-accent" aria-current="page">{{ tabItem.name }}</a>
+                @else
+                  <a href="{{ tabItem.href }}" class="px-3 py-2 text-muted hover:text-ink text-sm transition">{{ tabItem.name }}</a>
+                @endif
+              @endforeach
+            </nav>
+          @endif
         </header>
 
         <div class="rhq-grid">
-          @foreach (tiles as tile)
+          @foreach (visibleTiles as tile)
             <div class="rhq-cell" style="--x: {{ tile.x + 1 }}; --y: {{ tile.y + 1 }}; --w: {{ tile.w }}; --h: {{ tile.h }}">
               @if (tile.error)
                 {{-- The refusal goes on the tile's face. A blank cell reads as

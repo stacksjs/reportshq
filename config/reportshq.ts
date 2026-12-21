@@ -33,6 +33,8 @@ export const models: Record<string, ModelDescription> = {
       // grouping by, it is a way to accidentally publish a customer list.
       plan: 'plan',
     },
+    // Allowlisted drill-through columns (never password hashes, tokens, or emails).
+    drillThroughColumns: ['id', 'plan', 'created_at'],
   },
 }
 
@@ -52,6 +54,9 @@ export const reports = [
     slug: 'accounts',
     description: 'Who has signed up, and when.',
     status: 'published',
+    filters: [
+      { key: 'plan', label: 'Plan', options: ['free', 'hobby', 'pro'] },
+    ],
     blocks: [
       {
         id: 11,
@@ -87,6 +92,21 @@ export const reports = [
         w: 4,
         h: 3,
         body: 'Every registered account, including ones that never signed in again.',
+      },
+      {
+        id: 14,
+        kind: 'bar' as const,
+        title: 'Accounts by plan',
+        x: 0,
+        y: 6,
+        w: 12,
+        h: 4,
+        query: {
+          model: 'user',
+          measure: 'accounts',
+          dimension: { key: 'plan' },
+          sort: 'value_desc' as const,
+        },
       },
     ],
   },

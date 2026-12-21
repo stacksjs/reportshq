@@ -9,10 +9,11 @@ interface ReportPageProps {
   assetPrefix?: string
   from?: string
   to?: string
+  preset?: string
   notice?: string
 }
 
-const { report, blocks, downloadUrl, assetPrefix = '/reportshq', from, to, notice } = defineProps<ReportPageProps>()
+const { report, blocks, downloadUrl, assetPrefix = '/reportshq', from, to, preset, notice } = defineProps<ReportPageProps>()
 
 function safeUrl(value: string | undefined, fallback: string): string {
   const trimmed = String(value ?? '').trim()
@@ -48,9 +49,25 @@ const baseXlsx = baseCsv.replace(/\/download\/csv(\?|$)/, '/download/xlsx$1')
 const qs = new URLSearchParams()
 if (from) qs.set('from', from)
 if (to) qs.set('to', to)
+if (!from && !to && preset) qs.set('preset', preset)
 const suffix = qs.toString()
 const csvHref = suffix ? `${baseCsv}${baseCsv.includes('?') ? '&' : '?'}${suffix}` : baseCsv
 const xlsxHref = suffix ? `${baseXlsx}${baseXlsx.includes('?') ? '&' : '?'}${suffix}` : baseXlsx
+const refreshQs = new URLSearchParams(qs)
+refreshQs.set('fresh', '1')
+const refreshHref = `?${refreshQs.toString()}`
+const presetChoices = [
+  { key: '7d', label: '7d' },
+  { key: '30d', label: '30d' },
+  { key: '90d', label: '90d' },
+  { key: 'mtd', label: 'MTD' },
+  { key: 'qtd', label: 'QTD' },
+  { key: 'ytd', label: 'YTD' },
+].map(item => ({
+  ...item,
+  active: !from && !to && preset === item.key,
+  href: `?preset=${item.key}`,
+}))
 const zoneLabel = report.timezone || 'UTC'
 </script>
 
@@ -64,6 +81,11 @@ const zoneLabel = report.timezone || 'UTC'
       @if (report.description)
         <p class="rhq-lede">{{ report.description }}</p>
       @endif
+      <div class="rhq-presets" role="group" aria-label="Date presets">
+        @foreach (presetChoices as item)
+          <a href="{{ item.href }}" class="rhq-preset-btn" data-active="{{ item.active ? 'true' : 'false' }}" data-no-router>{{ item.label }}</a>
+        @endforeach
+      </div>
       <div class="rhq-toolbar">
         <form method="get" class="rhq-range-form">
           <label>
@@ -75,13 +97,14 @@ const zoneLabel = report.timezone || 'UTC'
             <input type="date" name="to" value="{{ to ?? '' }}" />
           </label>
           <button type="submit" class="rhq-publish">Apply</button>
-          @if (from || to)
+          @if (from || to || preset)
             <a href="?" class="rhq-panel-close" data-no-router>Clear</a>
           @endif
         </form>
 
         <p class="rhq-meta">
           Numbers are for {{ zoneLabel }}.
+          <a href="{{ refreshHref }}" data-no-router>Refresh</a>
           <a href="{{ csvHref }}" data-no-router>Download CSV</a>
           <a href="{{ xlsxHref }}" data-no-router>Download XLSX</a>
         </p>

@@ -552,6 +552,10 @@
   // stx-strict-ignore-next-line document.getElementById
   const dimension = document.getElementById('rhq-dimension')
   // stx-strict-ignore-next-line document.getElementById
+  const dimension2 = document.getElementById('rhq-dimension2')
+  // stx-strict-ignore-next-line document.getElementById
+  const dimension2Field = document.getElementById('rhq-dimension2-field')
+  // stx-strict-ignore-next-line document.getElementById
   const time = document.getElementById('rhq-time')
   // stx-strict-ignore-next-line document.getElementById
   const grain = document.getElementById('rhq-grain')
@@ -584,39 +588,44 @@
     measure.value = selectedValue || (measure.options[0] ? measure.options[0].value : '')
   }
 
-  function populateDimensionsAndTime(modelKey, selectedDim, selectedTime) {
-    if (dimension) {
-      dimension.textContent = ''
-      option(dimension, '', 'Nothing')
-      const allowedModels = new Set([modelKey])
-      const rels = choices.modelRelations[modelKey]
-      if (Array.isArray(rels)) {
-        rels.forEach((rel) => {
-          if (Array.isArray(rel.models)) {
-            rel.models.forEach(t => allowedModels.add(t))
-          }
-          if (rel.target) {
-            allowedModels.add(String(rel.target))
-          }
-          if (rel.table) {
-            const targets = choices.tableToModels[rel.table] || []
-            targets.forEach(t => allowedModels.add(t))
-          }
-        })
-      }
-      const filterByModel = Boolean(modelKey && choices.models.length > 1 && Array.isArray(rels))
-      let dimMatched = !selectedDim
+  function populateDimensionsAndTime(modelKey, selectedDim, selectedTime, selectedDim2) {
+    const allowedModels = new Set([modelKey])
+    const rels = choices.modelRelations[modelKey]
+    if (Array.isArray(rels)) {
+      rels.forEach((rel) => {
+        if (Array.isArray(rel.models)) {
+          rel.models.forEach(t => allowedModels.add(t))
+        }
+        if (rel.target) {
+          allowedModels.add(String(rel.target))
+        }
+        if (rel.table) {
+          const targets = choices.tableToModels[rel.table] || []
+          targets.forEach(t => allowedModels.add(t))
+        }
+      })
+    }
+    const filterByModel = Boolean(modelKey && choices.models.length > 1 && Array.isArray(rels))
+
+    function fillDimensionSelect(selectEl, chosenVal) {
+      if (!selectEl) return
+      selectEl.textContent = ''
+      option(selectEl, '', 'Nothing')
+      let matched = !chosenVal
       choices.dimensions.forEach((entry) => {
         if (filterByModel && !allowedModels.has(entry.model)) return
         const val = entry.model + '::' + entry.key
-        if (val === selectedDim) dimMatched = true
-        option(dimension, val, entry.label)
+        if (val === chosenVal) matched = true
+        option(selectEl, val, entry.label)
       })
-      if (selectedDim && !dimMatched) {
-        option(dimension, selectedDim, selectedDim.replace('::', ': '))
+      if (chosenVal && !matched) {
+        option(selectEl, chosenVal, chosenVal.replace('::', ': '))
       }
-      dimension.value = selectedDim || ''
+      selectEl.value = chosenVal || ''
     }
+
+    fillDimensionSelect(dimension, selectedDim)
+    fillDimensionSelect(dimension2, selectedDim2 || '')
 
     if (time) {
       time.textContent = ''
@@ -636,10 +645,11 @@
   }
 
   choices.grains.forEach((value) => {
-    option(grain, value, value.charAt(0).toUpperCase() + value.slice(1))
+    const pretty = value.replace(/_/g, ' ')
+    option(grain, value, pretty.charAt(0).toUpperCase() + pretty.slice(1))
   })
 
-  // Optional extended block controls (unit, currency, compare, grain field wrapper, explicit save).
+  // Optional extended block controls (unit, currency, compare, sort, limit, other, cumulative, rolling, goal, save).
   // stx-strict-ignore-next-line document.getElementById
   const grainField = document.getElementById('rhq-grain-field')
   // stx-strict-ignore-next-line document.getElementById
@@ -648,6 +658,20 @@
   const currencyInput = document.getElementById('rhq-currency')
   // stx-strict-ignore-next-line document.getElementById
   const compareInput = document.getElementById('rhq-compare')
+  // stx-strict-ignore-next-line document.getElementById
+  const sortSelect = document.getElementById('rhq-sort')
+  // stx-strict-ignore-next-line document.getElementById
+  const limitInput = document.getElementById('rhq-limit')
+  // stx-strict-ignore-next-line document.getElementById
+  const otherInput = document.getElementById('rhq-other')
+  // stx-strict-ignore-next-line document.getElementById
+  const cumulativeInput = document.getElementById('rhq-cumulative')
+  // stx-strict-ignore-next-line document.getElementById
+  const rollingInput = document.getElementById('rhq-rolling')
+  // stx-strict-ignore-next-line document.getElementById
+  const goalInput = document.getElementById('rhq-goal')
+  // stx-strict-ignore-next-line document.getElementById
+  const goalLabelInput = document.getElementById('rhq-goal-label')
   // stx-strict-ignore-next-line document.getElementById
   const saveBtn = document.getElementById('rhq-save')
 
@@ -703,15 +727,37 @@
     const activeModel = (activeMeasured && activeMeasured.model) || stored.model || ''
     const dimModel = stored.dimension && (stored.dimension.model || stored.model)
     const dimVal = stored.dimension && dimModel && stored.dimension.key ? dimModel + '::' + stored.dimension.key : ''
+    const dim2Model = stored.secondaryDimension && (stored.secondaryDimension.model || stored.model)
+    const dim2Val = stored.secondaryDimension && dim2Model && stored.secondaryDimension.key
+      ? dim2Model + '::' + stored.secondaryDimension.key
+      : ''
     const timeModel = stored.time && (stored.time.model || stored.model)
     const timeVal = stored.time && timeModel && stored.time.key ? timeModel + '::' + stored.time.key : ''
 
-    populateDimensionsAndTime(activeModel, dimVal, timeVal)
+    populateDimensionsAndTime(activeModel, dimVal, timeVal, dim2Val)
+    if (dimension2Field) dimension2Field.hidden = tile.dataset.kind !== 'pivot'
     if (grain) grain.value = stored.grain || 'day'
     syncGrainField()
     if (unitSelect) unitSelect.value = tile.dataset.unit || 'number'
     if (currencyInput) currencyInput.value = tile.dataset.currency || 'USD'
-    if (compareInput) compareInput.checked = Boolean(stored.compare)
+    if (compareInput) {
+      if (compareInput.tagName === 'SELECT') {
+        compareInput.value = stored.compare === true
+          ? 'previous'
+          : (typeof stored.compare === 'string' ? stored.compare : '')
+      }
+      else {
+        compareInput.checked = Boolean(stored.compare)
+      }
+    }
+    if (sortSelect) sortSelect.value = typeof stored.sort === 'string' ? stored.sort : ''
+    if (limitInput) limitInput.value = stored.limit ? String(stored.limit) : ''
+    if (otherInput) otherInput.checked = Boolean(stored.otherBucket)
+    if (cumulativeInput) cumulativeInput.checked = Boolean(stored.cumulative)
+    if (rollingInput) rollingInput.value = stored.rollingWindow ? String(stored.rollingWindow) : ''
+    const parsedGoal = parseJson(tile.dataset.goal, null)
+    if (goalInput) goalInput.value = parsedGoal && typeof parsedGoal.value === 'number' ? String(parsedGoal.value) : ''
+    if (goalLabelInput) goalLabelInput.value = parsedGoal && typeof parsedGoal.label === 'string' ? parsedGoal.label : ''
   }
 
   function split(value) {
@@ -752,22 +798,66 @@
       ) {
         nextDim.relation = stored.dimension.relation
       }
+      const nextDim2 = dimension2 && targetTile.dataset.kind === 'pivot' ? split(dimension2.value) : null
       const nextQuery = Object.assign(baseQuery, {
         model: measured ? measured.model : (stored.model || null),
         measure: measured ? measured.key : (stored.measure || null),
         dimension: nextDim,
+        secondaryDimension: nextDim2,
         time: time ? split(time.value) : null,
         grain: time && time.value && grain ? grain.value : null,
       })
       if (compareInput) {
-        nextQuery.compare = Boolean(compareInput.checked)
+        if (compareInput.tagName === 'SELECT') {
+          nextQuery.compare = compareInput.value ? compareInput.value : false
+        }
+        else {
+          nextQuery.compare = Boolean(compareInput.checked)
+        }
+      }
+      if (sortSelect) {
+        if (sortSelect.value) nextQuery.sort = sortSelect.value
+        else delete nextQuery.sort
+      }
+      if (limitInput) {
+        const parsedLimit = Number(limitInput.value)
+        if (limitInput.value && Number.isFinite(parsedLimit) && parsedLimit >= 1)
+          nextQuery.limit = Math.floor(parsedLimit)
+        else
+          delete nextQuery.limit
+      }
+      if (otherInput) {
+        if (otherInput.checked) nextQuery.otherBucket = true
+        else delete nextQuery.otherBucket
+      }
+      if (cumulativeInput) {
+        if (cumulativeInput.checked) nextQuery.cumulative = true
+        else delete nextQuery.cumulative
+      }
+      if (rollingInput) {
+        const parsedRolling = Number(rollingInput.value)
+        if (rollingInput.value && Number.isFinite(parsedRolling) && parsedRolling >= 2)
+          nextQuery.rollingWindow = Math.floor(parsedRolling)
+        else
+          delete nextQuery.rollingWindow
       }
       payload.query = nextQuery
-      if (unitSelect && (unitSelect.value === 'number' || unitSelect.value === 'currency')) {
+      if (unitSelect && (unitSelect.value === 'number' || unitSelect.value === 'currency' || unitSelect.value === 'percent')) {
         payload.unit = unitSelect.value
       }
       if (currencyInput && /^[A-Za-z]{3}$/.test(currencyInput.value.trim())) {
         payload.currency = currencyInput.value.trim().toUpperCase()
+      }
+      if (goalInput) {
+        const rawGoal = goalInput.value.trim()
+        const goalNum = Number(rawGoal)
+        if (rawGoal !== '' && Number.isFinite(goalNum)) {
+          const gLabel = goalLabelInput ? goalLabelInput.value.trim() : ''
+          payload.goal = gLabel ? { value: goalNum, label: gLabel } : { value: goalNum }
+        }
+        else {
+          payload.goal = null
+        }
       }
     }
 
@@ -791,16 +881,18 @@
       const measured = split(measure.value)
       const nextModel = measured ? measured.model : ''
       const currentDim = dimension ? split(dimension.value) : null
+      const currentDim2 = dimension2 ? split(dimension2.value) : null
       const currentTime = time ? split(time.value) : null
       const keepDim = currentDim && currentDim.model === nextModel ? dimension.value : ''
+      const keepDim2 = currentDim2 && currentDim2.model === nextModel ? dimension2.value : ''
       const keepTime = currentTime && currentTime.model === nextModel ? time.value : ''
-      populateDimensionsAndTime(nextModel, keepDim, keepTime)
+      populateDimensionsAndTime(nextModel, keepDim, keepTime, keepDim2)
       syncGrainField()
       saveBlock()
     })
   }
 
-  ;[title, body, currencyInput].forEach((field) => {
+  ;[title, body, currencyInput, limitInput, rollingInput, goalInput, goalLabelInput].forEach((field) => {
     if (!field) return
     field.addEventListener('input', () => { panelDirty = true })
     // Save text inputs only when focus leaves the panel (or Enter on single-line input)
@@ -826,7 +918,7 @@
     })
   }
 
-  ;[dimension, grain, unitSelect, compareInput].forEach((field) => {
+  ;[dimension, dimension2, grain, unitSelect, compareInput, sortSelect, otherInput, cumulativeInput].forEach((field) => {
     if (!field) return
     field.addEventListener('change', saveBlock)
   })

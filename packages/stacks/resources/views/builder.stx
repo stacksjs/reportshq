@@ -24,10 +24,16 @@ interface BuilderProps {
     series?: any[]
     total?: number
     grain?: any
-    unit?: 'number' | 'currency'
+    unit?: 'number' | 'currency' | 'percent'
     currency?: string
     invert?: boolean
-    comparison?: { change: number | null } | null
+    comparison?: { change: number | null, series?: any[] } | null
+    goal?: { value: number, label?: string } | null
+    mode?: string
+    thresholds?: any[]
+    columns?: any[]
+    tableRows?: any[]
+    pivot?: any
     error?: string | null
   }>
   choices: unknown
@@ -80,6 +86,12 @@ const renderedTiles = (tiles ?? []).map((tile) => {
     total: tile.total ?? 0,
     grain: tile.grain,
     comparison: tile.comparison ?? null,
+    goal: tile.goal ?? null,
+    mode: tile.mode,
+    thresholds: tile.thresholds,
+    columns: tile.columns,
+    tableRows: tile.tableRows,
+    pivot: tile.pivot,
     error: tile.error ?? null,
   })
   return { ...tile, x, y, w, h, html }
@@ -89,9 +101,14 @@ const palette = [
   { kind: 'big_number', label: 'Big number', paths: ['M4 16h16', 'M6 12h4', 'M6 8h12'] },
   { kind: 'line', label: 'Line', paths: ['M4 18V6', 'M4 18h16', 'M6 14l4-4 3 2 5-6'] },
   { kind: 'area', label: 'Area', paths: ['M4 18V6', 'M4 18h16', 'M6 16l4-5 3 2 5-6v9H6z'] },
+  { kind: 'area_stacked', label: 'Stacked area', paths: ['M4 18V6', 'M4 18h16', 'M6 15l4-3 4 1 4-4', 'M6 11l4-3 4 2 4-4'] },
   { kind: 'bar', label: 'Bar', paths: ['M4 18h16', 'M7 18v-5', 'M12 18V8', 'M17 18v-8'] },
+  { kind: 'bar_stacked', label: 'Stacked bar', paths: ['M4 18h16', 'M7 18v-9', 'M7 13h0', 'M12 18V7', 'M17 18v-10'] },
+  { kind: 'bar_stacked_100', label: '100% bar', paths: ['M4 18h16', 'M7 18V6', 'M12 18V6', 'M17 18V6', 'M6 12h12'] },
+  { kind: 'combo', label: 'Combo', paths: ['M4 18h16', 'M7 18v-5', 'M12 18v-7', 'M17 18v-4', 'M6 9l6-3 6 4'] },
   { kind: 'donut', label: 'Donut', paths: ['M12 4a8 8 0 1 0 8 8h-4a4 4 0 1 1-4-4V4z'] },
   { kind: 'table', label: 'Table', paths: ['M4 6h16v12H4z', 'M4 10h16', 'M4 14h16', 'M10 6v12'] },
+  { kind: 'pivot', label: 'Pivot', paths: ['M4 5h16v14H4z', 'M4 9h16', 'M9 5v14', 'M15 9v10'] },
   { kind: 'funnel', label: 'Funnel', paths: ['M4 6h16l-5 6v5l-6 2v-7L4 6z'] },
   { kind: 'heatmap', label: 'Heatmap', paths: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'] },
   { kind: 'note', label: 'Note', paths: ['M5 4h14v16H5z', 'M8 9h8', 'M8 13h8', 'M8 17h5'] },
@@ -144,6 +161,7 @@ const palette = [
               data-body="{{ tile.body ?? '' }}"
               data-unit="{{ tile.unit ?? 'number' }}"
               data-currency="{{ tile.currency ?? 'USD' }}"
+              data-goal="{{ JSON.stringify(tile.goal ?? null) }}"
               data-query="{{ JSON.stringify(tile.query ?? {}) }}"
               data-x="{{ tile.x }}"
               data-y="{{ tile.y }}"
@@ -201,6 +219,10 @@ const palette = [
             <span>Group by</span>
             <select id="rhq-dimension"></select>
           </label>
+          <label id="rhq-dimension2-field" class="rhq-field" hidden>
+            <span>Column group (Pivot)</span>
+            <select id="rhq-dimension2"></select>
+          </label>
           <label class="rhq-field">
             <span>Time column</span>
             <select id="rhq-time"></select>
@@ -210,10 +232,29 @@ const palette = [
             <select id="rhq-grain"></select>
           </label>
           <label class="rhq-field">
+            <span>Sort</span>
+            <select id="rhq-sort">
+              <option value="">Default</option>
+              <option value="value_desc">Highest first</option>
+              <option value="value_asc">Lowest first</option>
+              <option value="label_asc">Label A to Z</option>
+              <option value="label_desc">Label Z to A</option>
+            </select>
+          </label>
+          <label class="rhq-field">
+            <span>Top-N limit</span>
+            <input id="rhq-limit" type="number" min="1" max="500" placeholder="All" />
+          </label>
+          <label class="rhq-field rhq-check-field">
+            <input id="rhq-other" type="checkbox" />
+            <span>Group tail as Other</span>
+          </label>
+          <label class="rhq-field">
             <span>Format</span>
             <select id="rhq-unit">
               <option value="number">Number</option>
               <option value="currency">Currency</option>
+              <option value="percent">Percent</option>
             </select>
           </label>
           <label class="rhq-field">
@@ -221,7 +262,29 @@ const palette = [
             <input id="rhq-currency" type="text" maxlength="3" placeholder="USD" />
           </label>
           <label class="rhq-field">
-            <span><input id="rhq-compare" type="checkbox" style="width: auto; margin-right: 0.4rem;" />Compare previous period</span>
+            <span>Compare</span>
+            <select id="rhq-compare">
+              <option value="">Off</option>
+              <option value="previous">Previous period</option>
+              <option value="mom">Month over month</option>
+              <option value="yoy">Year over year</option>
+            </select>
+          </label>
+          <label class="rhq-field rhq-check-field">
+            <input id="rhq-cumulative" type="checkbox" />
+            <span>Cumulative total</span>
+          </label>
+          <label class="rhq-field">
+            <span>Rolling window</span>
+            <input id="rhq-rolling" type="number" min="2" max="90" placeholder="Off" />
+          </label>
+          <label class="rhq-field">
+            <span>Goal target</span>
+            <input id="rhq-goal" type="number" step="any" placeholder="None" />
+          </label>
+          <label class="rhq-field">
+            <span>Goal label</span>
+            <input id="rhq-goal-label" type="text" maxlength="60" placeholder="Target" />
           </label>
         </div>
         <button id="rhq-save" type="button" class="rhq-publish">Save block</button>

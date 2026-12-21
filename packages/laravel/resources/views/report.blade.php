@@ -21,7 +21,14 @@
 
         @php($fromVal = is_string(request()->query('from')) ? trim((string) request()->query('from')) : '')
         @php($toVal = is_string(request()->query('to')) ? trim((string) request()->query('to')) : '')
-        @php($rangeQuery = array_filter(['from' => $fromVal, 'to' => $toVal], static fn (string $v): bool => $v !== ''))
+        @php($presetVal = is_string($preset ?? request()->query('preset')) ? trim((string) ($preset ?? request()->query('preset'))) : '')
+        @php($rangeQuery = array_filter(['from' => $fromVal, 'to' => $toVal, 'preset' => ($fromVal === '' && $toVal === '') ? $presetVal : ''], static fn (string $v): bool => $v !== ''))
+        @php($presets = ['7d' => '7d', '30d' => '30d', '90d' => '90d', 'mtd' => 'MTD', 'qtd' => 'QTD', 'ytd' => 'YTD'])
+        <div class="rhq-presets" role="group" aria-label="Date presets">
+            @foreach ($presets as $pKey => $pLabel)
+                <a href="{{ url()->current() }}?preset={{ $pKey }}" class="rhq-preset-btn" data-active="{{ ($fromVal === '' && $toVal === '' && $presetVal === $pKey) ? 'true' : 'false' }}">{{ $pLabel }}</a>
+            @endforeach
+        </div>
         <div class="rhq-toolbar">
             <form method="get" action="{{ url()->current() }}" class="rhq-range-form">
                 <label>
