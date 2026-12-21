@@ -39,6 +39,7 @@ function toggleTheme(): void {
 }
 </script>
 
+<script type="module" src="/launch-intro.js" data-dashboard-launch async></script>
 <div>
   <a href="#main" class="skip-link">Skip to content</a>
 
