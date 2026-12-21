@@ -10,6 +10,15 @@ export interface ReportsHQConfig {
   /** The zone buckets are computed in. */
   timezone?: string
 
+  /** Optional read-replica database connection name for heavy report queries. */
+  readConnection?: string | null
+
+  /** Query caching configuration for repeated dashboard loads. */
+  cache?: {
+    enabled?: boolean
+    ttlSeconds?: number
+  }
+
   routes?: {
     enabled?: boolean
     prefix?: string
@@ -28,6 +37,11 @@ export interface ResolvedReportsHQConfig {
   models: Record<string, ModelDescription>
   license: string | null
   timezone: string
+  readConnection: string | null
+  cache: {
+    enabled: boolean
+    ttlSeconds: number
+  }
   routes: {
     enabled: boolean
     prefix: string
@@ -43,6 +57,11 @@ export interface ResolvedReportsHQConfig {
 
 export const defaults: Omit<ResolvedReportsHQConfig, 'models' | 'license'> = {
   timezone: 'UTC',
+  readConnection: null,
+  cache: {
+    enabled: false,
+    ttlSeconds: 300,
+  },
   routes: {
     enabled: true,
     prefix: '/reports',
@@ -84,10 +103,21 @@ export function resolveConfig(config: ReportsHQConfig): ResolvedReportsHQConfig 
   const timezone = normalizeTimezone(config.timezone, defaults.timezone)
   const rawLicense = typeof config.license === 'string' ? config.license.trim() : ''
 
+  const rawReadConn = typeof config.readConnection === 'string' ? config.readConnection.trim() : ''
+  const rawTtl = config.cache?.ttlSeconds
+  const ttlSeconds = typeof rawTtl === 'number' && Number.isFinite(rawTtl) && rawTtl > 0
+    ? Math.max(1, Math.min(86_400, Math.floor(rawTtl)))
+    : defaults.cache.ttlSeconds
+
   return {
     models: config.models,
     license: rawLicense || null,
     timezone,
+    readConnection: rawReadConn || null,
+    cache: {
+      enabled: config.cache?.enabled ?? defaults.cache.enabled,
+      ttlSeconds,
+    },
     routes: {
       enabled: config.routes?.enabled ?? defaults.routes.enabled,
       prefix: normalizePrefix(config.routes?.prefix, defaults.routes.prefix),

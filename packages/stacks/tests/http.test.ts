@@ -208,14 +208,21 @@ describe('routes', () => {
     const handlers: Handlers = {
       editable: true,
       index: async () => { calls.push(['index']); return { reports: [] } },
-      schema: () => { calls.push(['schema']); return { models: [], grains: [], operators: [] } },
+      schema: () => { calls.push(['schema']); return { models: [], grains: [], operators: [], presets: [] } },
       show: async (slug, published, range) => { calls.push(['show', slug, published, range]); return { report: { id: 1, name: 'Sales', slug }, blocks: [] } },
       download: async (slug, format, range) => { calls.push(['download', slug, format, range]); return { body: '', headers: {} } },
+      drillThrough: async () => ({ columns: [], rows: [], total: 0, limit: 50, offset: 0 }),
       saveLayout: async (slug, blocks) => { calls.push(['layout', slug, blocks]); return { layout: [] } },
       addBlock: async (slug, kind) => { calls.push(['add', slug, kind]); return { block: { kind: 'note' } } },
       saveBlock: async (slug, id, body) => { calls.push(['save', slug, id, body]); return { saved: true } },
       removeBlock: async (slug, id) => { calls.push(['remove', slug, id]); return { removed: true } },
       publish: async (slug) => { calls.push(['publish', slug]); return { published: true } },
+      createShare: async () => { throw new Error('unused') },
+      listShares: async () => ({ shares: [] }),
+      revokeShare: async () => ({ revoked: true }),
+      showShared: async () => { throw new Error('unused') },
+      revisions: async () => ({ revisions: [] }),
+      restoreRevision: async () => { throw new Error('unused') },
     }
     const routes = new Map(reportRoutes(handlers).map(route => [route.name, route]))
 

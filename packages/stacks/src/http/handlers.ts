@@ -1,9 +1,26 @@
-import type { BlockQuery, Grain, RenderedBlock, RunRange } from '../types'
-import type { Registry } from '../semantic'
+import type { RevisionRecord, RevisionService } from '../revisions'
 import type { Runner, StoredBlock } from '../runner'
+import type { Registry } from '../semantic'
+import type { CreatedShare, ShareRecord, ShareService } from '../shares'
+import type {
+  BlockQuery,
+  CompareMode,
+  DatePreset,
+  DrillThroughOptions,
+  DrillThroughResult,
+  GoalConfig,
+  Grain,
+  RenderedBlock,
+  ReportFilterDefinition,
+  RunOptions,
+  RunRange,
+  ScopeMap,
+  SortOrder,
+  TableThreshold,
+} from '../types'
 import { csv, filename, xlsx } from '../export'
 import { pack } from '../layout'
-import { GRAINS } from '../types'
+import { DATE_PRESETS, GRAINS } from '../types'
 
 const MAX_TITLE_LENGTH = 200
 const MAX_BODY_LENGTH = 10_000
@@ -16,6 +33,9 @@ const MAX_COORD_Y = 500
 const MAX_SPAN_W = 12
 const MAX_SPAN_H = 12
 const CURRENCY_RE = /^[A-Z]{3}$/
+const SORT_ORDERS = new Set<string>(['value_desc', 'value_asc', 'label_asc', 'label_desc'])
+const THRESHOLD_OPS = new Set<string>(['>', '>=', '<', '<=', '='])
+const THRESHOLD_TONES = new Set<string>(['good', 'warn', 'bad'])
 const utf8Encoder = new TextEncoder()
 
 export interface ReportSummary {
@@ -25,6 +45,8 @@ export interface ReportSummary {
   description?: string
   status?: string
   timezone?: string
+  filters?: ReportFilterDefinition[]
+  tabs?: string[]
 }
 
 export interface LayoutItem {
@@ -44,6 +66,12 @@ export interface ReportStore {
   saveBlock?: (reportId: number, blockId: number, patch: Partial<StoredBlock>) => Promise<void>
   removeBlock?: (reportId: number, blockId: number) => Promise<void>
   publish?: (reportId: number) => Promise<void>
+  restoreBlocks?: (reportId: number, blocks: StoredBlock[]) => Promise<void>
+}
+
+export interface HandlerServices {
+  shares?: ShareService
+  revisions?: RevisionService
 }
 
 export interface DownloadResponse {
@@ -53,14 +81,21 @@ export interface DownloadResponse {
 
 export interface Handlers {
   index: () => Promise<{ reports: ReportSummary[] }>
-  show: (slug: string, published?: boolean, range?: RunRange) => Promise<{ report: Omit<ReportSummary, 'status'>, blocks: RenderedBlock[] }>
+  show: (slug: string, published?: boolean, range?: RunRange, options?: RunOptions) => Promise<{ report: Omit<ReportSummary, 'status'>, blocks: RenderedBlock[] }>
   schema: () => ReturnType<Registry['choices']>
-  download: (slug: string, format: string, range?: RunRange, published?: boolean) => Promise<DownloadResponse>
+  download: (slug: string, format: string, range?: RunRange, published?: boolean, options?: RunOptions) => Promise<DownloadResponse>
+  drillThrough: (slug: string, blockId: number, range?: RunRange, options?: DrillThroughOptions) => Promise<DrillThroughResult>
   saveLayout: (slug: string, blocks: LayoutItem[], movedId?: number) => Promise<{ layout: LayoutItem[] }>
   addBlock: (slug: string, kind: string) => Promise<{ block: StoredBlock }>
   saveBlock: (slug: string, blockId: number, patch: Record<string, unknown>) => Promise<{ saved: true }>
   removeBlock: (slug: string, blockId: number) => Promise<{ removed: true }>
-  publish: (slug: string) => Promise<{ published: true }>
+  publish: (slug: string) => Promise<{ published: true, revision?: RevisionRecord }>
+  createShare: (slug: string, input?: { label?: string, scope?: ScopeMap, filters?: ScopeMap, range?: RunRange, expiresInSeconds?: number | null }) => Promise<CreatedShare>
+  listShares: (slug: string) => Promise<{ shares: ShareRecord[] }>
+  revokeShare: (shareId: number) => Promise<{ revoked: true }>
+  showShared: (token: string, range?: RunRange, options?: RunOptions) => Promise<{ report: Omit<ReportSummary, 'status'>, blocks: RenderedBlock[], share: Pick<ShareRecord, 'id' | 'label' | 'expiresAt'> }>
+  revisions: (slug: string) => Promise<{ revisions: RevisionRecord[] }>
+  restoreRevision: (slug: string, revisionId: number) => Promise<{ restored: true, revision: RevisionRecord }>
   /** Whether this store can be written to at all, so a page can hide the builder. */
   editable: boolean
 }
@@ -88,7 +123,22 @@ export class BadRequest extends Error {
 }
 
 /** The kinds a block may be. Checked rather than trusted, since it is posted. */
-export const KINDS = ['big_number', 'line', 'area', 'bar', 'donut', 'table', 'funnel', 'heatmap', 'note'] as const as readonly string[]
+export const KINDS = [
+  'big_number',
+  'line',
+  'area',
+  'area_stacked',
+  'bar',
+  'bar_stacked',
+  'bar_stacked_100',
+  'donut',
+  'table',
+  'pivot',
+  'combo',
+  'funnel',
+  'heatmap',
+  'note',
+] as const as readonly string[]
 
 function strictFiniteInt(value: unknown, fallback: number, min: number, max: number): number {
   if (value === null || value === undefined || value === '' || typeof value === 'boolean')
@@ -104,6 +154,7 @@ export function createHandlers(
   runner: Runner,
   registry: Registry,
   timezone = 'UTC',
+  services: HandlerServices = {},
 ): Handlers {
   const locate = async (slug: string) => {
     const report = await store.find(slug)
@@ -116,7 +167,6 @@ export function createHandlers(
 
   const writable = Boolean(store.addBlock && store.saveBlock && store.removeBlock && store.publish && store.saveLayout)
 
-  /** The block, if it belongs to this report. Both ids arrive from a browser. */
   const ownedBlock = async (slug: string, blockId: number) => {
     if (!Number.isSafeInteger(blockId) || blockId <= 0)
       throw new NotFound(`No block ${blockId} on '${slug}'.`)
@@ -175,8 +225,8 @@ export function createHandlers(
       }
 
       if ('unit' in patch && patch.unit !== undefined) {
-        if (patch.unit !== 'number' && patch.unit !== 'currency')
-          throw new BadRequest("Block unit must be 'number' or 'currency'.")
+        if (patch.unit !== 'number' && patch.unit !== 'currency' && patch.unit !== 'percent')
+          throw new BadRequest("Block unit must be 'number', 'currency', or 'percent'.")
         clean.unit = patch.unit
       }
 
@@ -195,9 +245,73 @@ export function createHandlers(
         clean.invert = patch.invert
       }
 
+      if ('tab' in patch && patch.tab !== undefined) {
+        if (patch.tab === null || patch.tab === '') {
+          clean.tab = undefined
+        }
+        else if (typeof patch.tab === 'string') {
+          clean.tab = patch.tab.trim().slice(0, 80) || undefined
+        }
+        else {
+          throw new BadRequest('Block tab must be a string.')
+        }
+      }
+
+      if ('mode' in patch && patch.mode !== undefined) {
+        if (patch.mode !== 'default' && patch.mode !== 'cohort')
+          throw new BadRequest("Block mode must be 'default' or 'cohort'.")
+        clean.mode = patch.mode
+      }
+
+      if ('goal' in patch && patch.goal !== undefined) {
+        if (patch.goal === null) {
+          clean.goal = undefined
+        }
+        else if (typeof patch.goal === 'object' && !Array.isArray(patch.goal)) {
+          const g = patch.goal as Record<string, unknown>
+          const val = Number(g.value)
+          if (!Number.isFinite(val))
+            throw new BadRequest('Block goal.value must be a finite number.')
+          const goal: GoalConfig = {
+            value: val,
+            ...(typeof g.label === 'string' && g.label.trim() ? { label: g.label.trim().slice(0, 80) } : {}),
+          }
+          clean.goal = goal
+        }
+        else {
+          throw new BadRequest('Block goal must be an object or null.')
+        }
+      }
+
+      if ('thresholds' in patch && patch.thresholds !== undefined) {
+        if (patch.thresholds === null) {
+          clean.thresholds = undefined
+        }
+        else if (Array.isArray(patch.thresholds)) {
+          const parsed: TableThreshold[] = []
+          for (const item of patch.thresholds.slice(0, 20)) {
+            if (!item || typeof item !== 'object')
+              continue
+            const t = item as Record<string, unknown>
+            const val = Number(t.value)
+            if (typeof t.op === 'string' && THRESHOLD_OPS.has(t.op) && typeof t.tone === 'string' && THRESHOLD_TONES.has(t.tone) && Number.isFinite(val)) {
+              parsed.push({
+                ...(typeof t.column === 'string' && t.column.trim() ? { column: t.column.trim() } : {}),
+                op: t.op as TableThreshold['op'],
+                value: val,
+                tone: t.tone as TableThreshold['tone'],
+              })
+            }
+          }
+          clean.thresholds = parsed
+        }
+        else {
+          throw new BadRequest('Block thresholds must be an array or null.')
+        }
+      }
+
       if ('query' in patch && patch.query !== undefined) {
         if (patch.query === null) {
-          // Note blocks carry no query; allow callers to omit or send null cleanly.
           clean.query = undefined
         }
         else {
@@ -220,7 +334,6 @@ export function createHandlers(
       const report = await ownedBlock(slug, blockId)
       await store.removeBlock!(report.id, blockId)
 
-      // Compact remaining blocks after deletion so removing a tile closes its gap.
       if (store.saveLayout) {
         const remaining = (await store.blocks(report.id, false))
           .filter((block): block is StoredBlock & { id: number } => typeof block.id === 'number' && block.id !== blockId)
@@ -244,21 +357,26 @@ export function createHandlers(
       mustWrite()
       const report = await locate(slug)
       await store.publish?.(report.id)
+      let revision: RevisionRecord | undefined
+      if (services.revisions) {
+        const blocks = await store.blocks(report.id, true)
+        revision = await services.revisions.snapshot(report.id, blocks)
+      }
 
-      return { published: true as const }
+      return revision ? { published: true as const, revision } : { published: true as const }
     },
 
     async index() {
       return { reports: await store.list() }
     },
 
-    async show(slug, published = true, range) {
+    async show(slug, published = true, range, options) {
       const report = await locate(slug)
       const blocks = await store.blocks(report.id, published)
 
       return {
         report,
-        blocks: await runner.report(blocks, report.timezone ?? timezone, range),
+        blocks: await runner.report(blocks, report.timezone ?? timezone, range, options),
       }
     },
 
@@ -266,13 +384,26 @@ export function createHandlers(
       return registry.choices()
     },
 
-    async download(slug, format, range, published = true) {
+    async drillThrough(slug, blockId, range, options = {}) {
+      const report = await locate(slug)
+      const blocks = await store.blocks(report.id, true)
+      const block = blocks.find(b => b.id === blockId)
+      if (!block)
+        throw new NotFound(`No block ${blockId} on '${slug}'.`)
+
+      return runner.drillThrough(block, range, {
+        ...options,
+        timezone: options.timezone ?? report.timezone ?? timezone,
+      })
+    },
+
+    async download(slug, format, range, published = true, options) {
       const normalizedFormat = typeof format === 'string' ? format.trim().toLowerCase() : ''
       if (normalizedFormat !== 'csv' && normalizedFormat !== 'xlsx')
         throw new NotFound(`Reports export as csv or xlsx, not '${format}'.`)
 
       const report = await locate(slug)
-      const blocks = await runner.report(await store.blocks(report.id, published), report.timezone ?? timezone, range)
+      const blocks = await runner.report(await store.blocks(report.id, published), report.timezone ?? timezone, range, options)
 
       if (normalizedFormat === 'xlsx') {
         const body = xlsx(blocks, report.name)
@@ -301,11 +432,80 @@ export function createHandlers(
       }
     },
 
-    /**
-     * Save block positions. Intentionally permitted when a store supplies only
-     * `saveLayout` (partial-write contract), and returns only the packed layout
-     * without re-running every block's SQL query.
-     */
+    async createShare(slug, input = {}) {
+      if (!services.shares)
+        throw new ReadOnly('Share links are not enabled on this report store.')
+      const report = await locate(slug)
+      return services.shares.create({
+        reportId: report.id,
+        reportSlug: report.slug,
+        ...input,
+      })
+    },
+
+    async listShares(slug) {
+      if (!services.shares)
+        throw new ReadOnly('Share links are not enabled on this report store.')
+      const report = await locate(slug)
+      return { shares: await services.shares.list(report.id) }
+    },
+
+    async revokeShare(shareId) {
+      if (!services.shares)
+        throw new ReadOnly('Share links are not enabled on this report store.')
+      const ok = await services.shares.revoke(shareId)
+      if (!ok)
+        throw new NotFound(`No share link ${shareId}.`)
+      return { revoked: true as const }
+    },
+
+    async showShared(token, range, options = {}) {
+      if (!services.shares)
+        throw new NotFound('Shared reports are not enabled.')
+      const share = await services.shares.resolve(token)
+      if (!share)
+        throw new NotFound('This share link is invalid or has expired.')
+      const report = await locate(share.reportSlug)
+      const blocks = await store.blocks(report.id, true)
+      // Locked share scope, filters, and range take precedence over caller query parameters.
+      const effectiveRange = share.range ?? range
+      const effectiveScope: ScopeMap | undefined = share.scope
+        ? { ...(options.scope ?? {}), ...share.scope }
+        : options.scope
+      const effectiveFilters: ScopeMap | undefined = share.filters
+        ? { ...(options.reportFilters ?? {}), ...share.filters }
+        : options.reportFilters
+      const rendered = await runner.report(blocks, report.timezone ?? timezone, effectiveRange, {
+        ...options,
+        scope: effectiveScope,
+        reportFilters: effectiveFilters,
+      })
+      return {
+        report,
+        blocks: rendered,
+        share: { id: share.id, label: share.label, expiresAt: share.expiresAt },
+      }
+    },
+
+    async revisions(slug) {
+      if (!services.revisions)
+        throw new ReadOnly('Revision history is not enabled on this report store.')
+      const report = await locate(slug)
+      return { revisions: await services.revisions.history(report.id) }
+    },
+
+    async restoreRevision(slug, revisionId) {
+      mustWrite()
+      if (!services.revisions || !store.restoreBlocks)
+        throw new ReadOnly('Revision restore is not enabled on this report store.')
+      const report = await locate(slug)
+      const revision = await services.revisions.find(report.id, revisionId)
+      if (!revision)
+        throw new NotFound(`No revision ${revisionId} on '${slug}'.`)
+      await store.restoreBlocks(report.id, revision.blocks)
+      return { restored: true as const, revision }
+    },
+
     async saveLayout(slug, incoming, movedId) {
       if (!store.saveLayout)
         throw new ReadOnly('This report is defined in code and is not edited from the browser.')
@@ -324,8 +524,6 @@ export function createHandlers(
           byId.set(block.id, block)
       }
 
-      // Deduplicate (last entry wins) and accept only blocks owned by this report,
-      // then merge any omitted owned blocks so partial payloads cannot create overlaps.
       const updates = new Map<number, LayoutItem>()
 
       for (const item of incoming) {
@@ -442,10 +640,26 @@ function readOptionalDateString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined
 }
 
+function readCompareMode(value: unknown): CompareMode | undefined {
+  if (typeof value === 'boolean')
+    return value
+  if (value === 'previous' || value === 'yoy' || value === 'mom')
+    return value
+  return undefined
+}
+
 /** The query a builder panel posts, validated and narrowed before it reaches storage. */
 export function readQuery(input: Record<string, unknown>): BlockQuery {
   const rawGrain = typeof input.grain === 'string' && (GRAINS as readonly string[]).includes(input.grain)
     ? input.grain as Grain
+    : undefined
+
+  const rawPreset = typeof input.preset === 'string' && (DATE_PRESETS as readonly string[]).includes(input.preset)
+    ? input.preset as DatePreset
+    : undefined
+
+  const rawSort = typeof input.sort === 'string' && SORT_ORDERS.has(input.sort)
+    ? input.sort as SortOrder
     : undefined
 
   const rawLimit = input.limit !== undefined && input.limit !== null && input.limit !== '' && typeof input.limit !== 'boolean'
@@ -453,6 +667,20 @@ export function readQuery(input: Record<string, unknown>): BlockQuery {
     : undefined
   const limit = rawLimit !== undefined && Number.isFinite(rawLimit) && rawLimit > 0
     ? Math.floor(rawLimit)
+    : undefined
+
+  const rawRolling = input.rollingWindow !== undefined && input.rollingWindow !== null && input.rollingWindow !== '' && typeof input.rollingWindow !== 'boolean'
+    ? Number(input.rollingWindow)
+    : undefined
+  const rollingWindow = rawRolling !== undefined && Number.isFinite(rawRolling) && rawRolling >= 2
+    ? Math.min(90, Math.floor(rawRolling))
+    : undefined
+
+  const measures = Array.isArray(input.measures)
+    ? input.measures
+        .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+        .map(m => m.trim())
+        .slice(0, 10)
     : undefined
 
   let filters: BlockQuery['filters']
@@ -475,16 +703,26 @@ export function readQuery(input: Record<string, unknown>): BlockQuery {
     filters = clean.length > 0 ? clean : undefined
   }
 
+  const compare = readCompareMode(input.compare)
+  const secondaryDimension = readDimensionRef(input.secondaryDimension)
+
   return {
     model: readStringField(input.model),
     measure: readStringField(input.measure),
+    ...(measures && measures.length > 0 ? { measures } : {}),
     dimension: readDimensionRef(input.dimension),
+    ...(secondaryDimension ? { secondaryDimension } : {}),
     time: readTimeRef(input.time),
     grain: rawGrain,
     from: readOptionalDateString(input.from),
     to: readOptionalDateString(input.to),
+    ...(rawPreset ? { preset: rawPreset } : {}),
     filters,
     limit,
-    ...(typeof input.compare === 'boolean' ? { compare: input.compare } : {}),
+    ...(rawSort ? { sort: rawSort } : {}),
+    ...(typeof input.otherBucket === 'boolean' ? { otherBucket: input.otherBucket } : {}),
+    ...(typeof input.cumulative === 'boolean' ? { cumulative: input.cumulative } : {}),
+    ...(rollingWindow !== undefined ? { rollingWindow } : {}),
+    ...(compare !== undefined ? { compare } : {}),
   }
 }

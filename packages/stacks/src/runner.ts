@@ -1,5 +1,19 @@
-import type { BlockQuery, RenderedBlock, RunRange } from './types'
+import type { CacheStore } from './cache'
 import type { Compiler } from './compiler'
+import type {
+  BlockQuery,
+  DrillThroughOptions,
+  DrillThroughResult,
+  GoalConfig,
+  MeasureUnit,
+  QueryResult,
+  RenderedBlock,
+  RunOptions,
+  RunRange,
+  TableThreshold,
+} from './types'
+import { canonicalJson } from './cache'
+import { resolveDatePreset } from './presets'
 import { SemanticError } from './semantic'
 
 /** A block as stored: geometry, identity, and the question it asks. */
@@ -8,9 +22,13 @@ export interface StoredBlock {
   kind: RenderedBlock['kind']
   title?: string
   body?: string
-  unit?: 'number' | 'currency'
+  unit?: MeasureUnit
   currency?: string
   invert?: boolean
+  goal?: GoalConfig
+  tab?: string
+  mode?: 'default' | 'cohort'
+  thresholds?: TableThreshold[]
   x?: number
   y?: number
   w?: number
@@ -23,6 +41,10 @@ export interface RunnerOptions {
   concurrency?: number
   /** Optional per-block timeout in milliseconds (clamped 100..300000). */
   timeoutMs?: number
+  /** Optional pluggable query cache store. */
+  cache?: CacheStore
+  /** Cache entry lifetime in milliseconds when `cache` is set. Defaults to 60000ms. */
+  cacheTtlMs?: number
   /** Optional hook for unexpected non-semantic failures. Defaults to `console.error`. */
   onError?: (context: { id?: number, error: unknown }) => void
 }
@@ -51,17 +73,38 @@ function resolveTimeoutMs(value: number | undefined): number | undefined {
   return Math.max(100, Math.min(300_000, Math.floor(value)))
 }
 
+function resolveCacheTtlMs(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    return 60_000
+  return Math.max(1000, Math.min(86_400_000, Math.floor(value)))
+}
+
+function effectiveRange(range: RunRange | undefined, timezone: string): { from?: string, to?: string } | undefined {
+  if (!range)
+    return undefined
+  if (range.from || range.to)
+    return { from: range.from, to: range.to }
+  if (range.preset)
+    return resolveDatePreset(range.preset, timezone)
+  return undefined
+}
+
 /**
- * A report's blocks, run with bounded concurrency and isolated failures.
+ * A report's blocks, run with bounded concurrency, optional caching, tenant
+ * scoping, report-level filters, and isolated failures.
  */
 export class Runner {
   private readonly concurrency: number
   private readonly timeoutMs?: number
+  private readonly cache?: CacheStore
+  private readonly cacheTtlMs: number
   private readonly onError: (context: { id?: number, error: unknown }) => void
 
   constructor(private readonly compiler: Compiler, options: RunnerOptions = {}) {
     this.concurrency = resolveConcurrency(options.concurrency)
     this.timeoutMs = resolveTimeoutMs(options.timeoutMs)
+    this.cache = options.cache
+    this.cacheTtlMs = resolveCacheTtlMs(options.cacheTtlMs)
     this.onError = options.onError ?? (({ id, error }) => console.error('[reportshq] block failed', { id, error }))
   }
 
@@ -74,14 +117,19 @@ export class Runner {
     }
   }
 
-  async report(blocks: StoredBlock[], timezone = 'UTC', range?: RunRange): Promise<RenderedBlock[]> {
+  async report(
+    blocks: StoredBlock[],
+    timezone = 'UTC',
+    range?: RunRange,
+    options: RunOptions = {},
+  ): Promise<RenderedBlock[]> {
     const results: RenderedBlock[] = new Array(blocks.length)
     let cursor = 0
 
     const worker = async () => {
       while (cursor < blocks.length) {
         const index = cursor++
-        results[index] = await this.block(blocks[index]!, timezone, range)
+        results[index] = await this.block(blocks[index]!, timezone, range, options)
       }
     }
 
@@ -90,7 +138,44 @@ export class Runner {
     return results
   }
 
-  async block(block: StoredBlock, timezone = 'UTC', range?: RunRange): Promise<RenderedBlock> {
+  async drillThrough(
+    block: StoredBlock,
+    range?: RunRange,
+    options: DrillThroughOptions = {},
+  ): Promise<DrillThroughResult> {
+    if (block.kind === 'note' || !block.query)
+      throw new SemanticError('This block has no query to drill into.')
+
+    const timezone = options.timezone ?? 'UTC'
+    const effectiveQuery = this.applyRangeToQuery(block.query, range, timezone)
+    return this.compiler.drillThrough(effectiveQuery, options)
+  }
+
+  private applyRangeToQuery(query: BlockQuery, range: RunRange | undefined, timezone: string): BlockQuery {
+    const resolved = effectiveRange(range, timezone)
+    const hasRangeOverride = Boolean(resolved && (resolved.from || resolved.to))
+    const canApplyRange = hasRangeOverride && (
+      typeof this.compiler.hasTimeColumn !== 'function'
+      || this.compiler.hasTimeColumn(query.model)
+    )
+
+    if (!canApplyRange || !resolved)
+      return query
+
+    const { from: _oldFrom, to: _oldTo, preset: _oldPreset, ...rest } = query
+    return {
+      ...rest,
+      ...(resolved.from ? { from: resolved.from } : {}),
+      ...(resolved.to ? { to: resolved.to } : {}),
+    }
+  }
+
+  async block(
+    block: StoredBlock,
+    timezone = 'UTC',
+    range?: RunRange,
+    options: RunOptions = {},
+  ): Promise<RenderedBlock> {
     const frame: RenderedBlock = {
       id: block.id,
       kind: block.kind,
@@ -99,6 +184,10 @@ export class Runner {
       ...(block.unit ? { unit: block.unit } : {}),
       ...(block.currency ? { currency: block.currency } : {}),
       ...(block.invert !== undefined ? { invert: block.invert } : {}),
+      ...(block.goal ? { goal: block.goal } : {}),
+      ...(block.tab ? { tab: block.tab } : {}),
+      ...(block.mode ? { mode: block.mode } : {}),
+      ...(block.thresholds ? { thresholds: block.thresholds } : {}),
       x: finiteInt(block.x, 0, 0, MAX_COORD_X),
       y: finiteInt(block.y, 0, 0, MAX_COORD_Y),
       w: finiteInt(block.w, 4, 1, MAX_SPAN_W),
@@ -112,31 +201,38 @@ export class Runner {
     if (block.kind === 'note' || !block.query)
       return frame
 
-    // Only apply a report-level date range to models that actually declare a time
-    // column (so timeless summary tiles keep rendering), and replace both `from`
-    // and `to` cleanly instead of mixing an open-ended override with a stale bound.
-    const hasRangeOverride = Boolean(range && (range.from || range.to))
-    const canApplyRange = hasRangeOverride && (
-      typeof this.compiler.hasTimeColumn !== 'function'
-      || this.compiler.hasTimeColumn(block.query.model)
-    )
+    const effectiveQuery = this.applyRangeToQuery(block.query, range, timezone)
+    const queryMeta: RenderedBlock['queryMeta'] = {
+      model: effectiveQuery.model,
+      measure: effectiveQuery.measure,
+      ...(effectiveQuery.dimension ? { dimensionKey: effectiveQuery.dimension.key } : {}),
+      ...(effectiveQuery.time ? { timeKey: effectiveQuery.time.key } : {}),
+      drillable: true,
+    }
 
-    let effectiveQuery: BlockQuery = block.query
-    if (canApplyRange && range) {
-      const { from: _oldFrom, to: _oldTo, ...rest } = block.query
-      effectiveQuery = {
-        ...rest,
-        ...(range.from ? { from: range.from } : {}),
-        ...(range.to ? { to: range.to } : {}),
+    // Only cache when there is no opaque viewer object (or viewer is primitive/plain serializable).
+    const canCache = Boolean(this.cache) && options.viewer === undefined
+    const cacheKey = canCache
+      ? `rhq:block:${canonicalJson({ q: effectiveQuery, tz: timezone, scope: options.scope ?? null, filters: options.reportFilters ?? null })}`
+      : ''
+
+    if (canCache && !options.fresh && this.cache) {
+      const hit = await this.cache.get<QueryResult>(cacheKey)
+      if (hit) {
+        return {
+          ...frame,
+          ...hit.value,
+          ...(block.unit ? { unit: block.unit } : hit.value.unit ? { unit: hit.value.unit } : {}),
+          cachedAt: hit.cachedAt,
+          queryMeta,
+        }
       }
     }
 
     try {
-      const runPromise = this.compiler.run(effectiveQuery, timezone)
-      let result
+      const runPromise = this.compiler.run(effectiveQuery, timezone, options)
+      let result: QueryResult
       if (this.timeoutMs !== undefined) {
-        // Attach a no-op rejection handler so an orphaned DB query that rejects
-        // after timeout wins Promise.race never becomes an unhandled rejection.
         runPromise.catch(() => {})
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
@@ -156,10 +252,21 @@ export class Runner {
         result = await runPromise
       }
 
+      const computedAt = new Date().toISOString()
+      if (canCache && this.cache) {
+        await this.cache.set(
+          cacheKey,
+          { value: result, cachedAt: computedAt, expiresAt: Date.now() + this.cacheTtlMs },
+          this.cacheTtlMs,
+        )
+      }
+
       return {
         ...frame,
         ...result,
         ...(block.unit ? { unit: block.unit } : result.unit ? { unit: result.unit } : {}),
+        cachedAt: canCache ? computedAt : null,
+        queryMeta,
       }
     }
     catch (error) {
