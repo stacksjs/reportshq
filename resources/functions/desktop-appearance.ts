@@ -39,13 +39,13 @@ export function reportshqThemeVariables(scheme: DesktopScheme, id?: string): Rec
   const vars = appearance.cssVariables(scheme, id)
   return {
     ...vars,
-    '--bg': vars['--stx-desktop-canvas'],
-    '--panel': vars['--stx-desktop-surface-raised'],
-    '--border': vars['--stx-desktop-stroke-subtle'],
-    '--text': vars['--stx-desktop-content'],
-    '--text-2': vars['--stx-desktop-content-secondary'],
-    '--text-3': vars['--stx-desktop-content-secondary'],
-    '--accent': vars['--stx-desktop-accent-solid'],
+    '--bg': vars['--stx-desktop-canvas'] ?? '',
+    '--panel': vars['--stx-desktop-surface-raised'] ?? '',
+    '--border': vars['--stx-desktop-stroke-subtle'] ?? '',
+    '--text': vars['--stx-desktop-content'] ?? '',
+    '--text-2': vars['--stx-desktop-content-secondary'] ?? '',
+    '--text-3': vars['--stx-desktop-content-secondary'] ?? '',
+    '--accent': vars['--stx-desktop-accent-solid'] ?? '',
   }
 }
 

@@ -36,5 +36,8 @@ declare const shotCaption: string
  */
 declare const slug: string | undefined
 
+/** reports/[slug].stx: the request's query string, as the render passes it. */
+declare const query: Record<string, string | string[] | undefined> | URLSearchParams | undefined
+
 /** AppNav receives the authenticated page's session user through @include. */
 declare const user: { name?: string | null, email?: string | null } | null
