@@ -15,6 +15,7 @@ declare global {
   const compact: typeof autoImports.compact
   const money: typeof autoImports.money
   const compactMoney: typeof autoImports.compactMoney
+  const percent: typeof autoImports.percent
   const formatValue: typeof autoImports.formatValue
   const formatAxisValue: typeof autoImports.formatAxisValue
   const delta: typeof autoImports.delta
@@ -31,8 +32,21 @@ declare global {
   const groupedBars: typeof autoImports.groupedBars
   const donut: typeof autoImports.donut
   const needsLegend: typeof autoImports.needsLegend
+  const stackedBars: typeof autoImports.stackedBars
+  const stackedAreaPaths: typeof autoImports.stackedAreaPaths
+  const sparklinePath: typeof autoImports.sparklinePath
+  const goalLineY: typeof autoImports.goalLineY
   const SERIES_SLOTS: typeof autoImports.SERIES_SLOTS
   const DEFAULT_BOX: typeof autoImports.DEFAULT_BOX
+  const reportshqThemeVariables: typeof autoImports.reportshqThemeVariables
+  const applyReportshqTheme: typeof autoImports.applyReportshqTheme
+  const defaultThemes: typeof autoImports.defaultThemes
+  const paletteFor: typeof autoImports.paletteFor
+  const themeOptions: typeof autoImports.themeOptions
+  const selectedTheme: typeof autoImports.selectedTheme
+  const selectTheme: typeof autoImports.selectTheme
+  const desktopTheme: typeof autoImports.desktopTheme
+  const desktopThemeCss: typeof autoImports.desktopThemeCss
   const createHoneypot: typeof autoImports.createHoneypot
 }
 

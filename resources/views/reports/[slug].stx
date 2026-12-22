@@ -21,8 +21,9 @@ const session = await sessionFrom(typeof cookies !== 'undefined' ? cookies : und
 const user = session.user
 const authorized = await canAccessInternalReports(user)
 
-declare const slug: string | undefined
-declare const query: Record<string, string | string[] | undefined> | URLSearchParams | undefined
+// `slug` and `query` come from the render context; they are declared in
+// types/render-context.d.ts. stx wraps this block in a function scope, where
+// an inline `declare` stops the whole page from parsing.
 
 const requested = String(typeof slug !== 'undefined' && slug ? slug : '')
 
