@@ -508,9 +508,7 @@
 
     "@stacksjs/build/@dtsx/bun": ["@dtsx/bun@0.11.57", "", { "dependencies": { "@dtsx/dtsx": "0.11.57" } }, "sha512-hGMysBp3yZjULrd8btmcE2DdH86+ZrScoC+7jmra241Kytts0FYiUO1PRFVNcu350y0Q1fpP7GZngddEGhMN6g=="],
 
-    "@stacksjs/defaults/@stacksjs/desktop": ["@stacksjs/desktop@0.2.1035", "", { "dependencies": { "craft-native": ">=0.0.442" } }, "sha512-faLNccTtqnnTVMIFovH4caqQKVltaMOM2jPFTUVTjtksgUBsVHX1rIdAj61v3XQzfgeRNInRFm2o67+ohdSiIg=="],
 
-    "@stacksjs/defaults/@stacksjs/sanitizer": ["@stacksjs/sanitizer@0.2.1035", "", {}, "sha512-f4zUtfDUWxmIKVvac0IpXZQYmfDHW7TSWwl3AkKQKkxGDqnIcOHXZoltAsjFGAevy2UKVTMpR/hcI6qEUIEm3Q=="],
 
     "@stacksjs/realtime/ts-broadcasting": ["ts-broadcasting@0.0.14", "", { "bin": { "broadcast": "./dist/bin/cli.js" } }, "sha512-bO7QU7XP+CJ0hbAhCw879/fA+izaJFGVDn6Oyn5d3+LuPQ2uSPIRv/4pGqad4JKSuLWWahrYPVEwW3oD5tuy5Q=="],
 
