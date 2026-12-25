@@ -3,6 +3,7 @@ import { passwordResets } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { defer, response } from '@stacksjs/router'
 import { checkForgotAddressLimit, checkForgotLimits, clientAddress } from '../../Support/signin-limits'
+import { checkInput } from '../../Support/action-input'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -13,11 +14,13 @@ export default new Action({
   apiResponse: false,
 
   async handle(request) {
-    const email = String(request.get('email') ?? '').trim().toLowerCase()
+    const input = await checkInput<{ email: string }>({ email: request.get('email') }, { email: 'AccountEmail' })
     const ip = clientAddress(request as any)
     const sent = { message: 'If that email has an account, a reset link is on its way.' }
 
-    if (!email || !email.includes('@')) {
+    // A malformed address gets the same answer as any other, counted against
+    // the caller's address rather than an email bucket.
+    if (!input.ok) {
       const addr = await checkForgotAddressLimit(ip)
       if (!addr.ok) {
         return response.json(
@@ -28,6 +31,7 @@ export default new Action({
       return response.json(sent, { status: 200, headers: NO_STORE_HEADERS })
     }
 
+    const { email } = input.value
     const limit = await checkForgotLimits(email, ip)
     if (!limit.ok) {
       return response.json(
