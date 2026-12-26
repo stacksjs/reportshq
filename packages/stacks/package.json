@@ -44,9 +44,9 @@
     "prepublishOnly": "test -f resources/dist/charts.js && test -f resources/dist/charts.css && test -f resources/dist/builder.js && bun run build && bun run typecheck && bun test ./tests"
   },
   "peerDependencies": {
-    "@stacksjs/database": ">=0.70.0",
-    "@stacksjs/orm": ">=0.70.0",
-    "@stacksjs/stx": ">=0.2.0"
+    "@stacksjs/database": ">=0.76.14",
+    "@stacksjs/orm": ">=0.76.14",
+    "@stacksjs/stx": ">=0.2.1089"
   },
   "peerDependenciesMeta": {
     "@stacksjs/database": {
@@ -60,7 +60,7 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.5.0",
     "typescript": "^5.9.3"
   },
   "module": "dist/index.js"
