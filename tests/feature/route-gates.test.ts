@@ -55,6 +55,7 @@ const ALLOWED = new Map<string, string>([
   // approved, on the third route, which is gated.
   ['POST /connect', 'A CLI asking for a connect code. Creates a pending row that expires in ten minutes and grants nothing. Rate limited per address.'],
   ['GET /connect/{code}', 'The code is the credential: 256 bits, stored only as a hash, single use. Answers the licence once, after a signed-in person approved it. Rate limited per address.'],
+  ['POST /theme', 'Saves a display preference in a cookie on the caller\'s own browser and grants or reveals nothing. same-origin stops another site from setting it, and ids outside the Rex catalog are refused with 422.'],
   ['POST /logout', 'Revokes whatever token the caller presents. Presenting someone else\'s is signing them out with a credential already held.'],
 ])
 
