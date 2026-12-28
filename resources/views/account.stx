@@ -9,7 +9,7 @@ import { db as __db, getDatabaseDialect as __dialect, parseSqlDateTime as __pars
 import { allowanceFor, planFor } from '~/app/Billing/limits'
 import { licensesOwnedBy as __licensesOwnedBy, tierOf as __tierOf } from '~/app/Hq/service'
 import { sessionFrom } from '~/app/Support/session'
-import { resolveThemeIds, themeCards, themeHead, themeStyleTag } from '~/app/Support/web-theme'
+import { resolveThemeIds, themeCards, themeHead, themeStyleTag, themeSwatchStyleTag } from '~/app/Support/web-theme'
 
 // The Rex theme (#69). Its useHead comes before any other on the page: a later
 // head merge drops the second theme-color (stacksjs/stx#2364). The style tag
@@ -22,6 +22,7 @@ const themeStyle = themeStyleTag(typeof cookies !== 'undefined' ? cookies : unde
 // redirects back here, and every app page reads it on the server. No client
 // code, so it keeps working after a router swap.
 const themeIds = resolveThemeIds(typeof cookies !== 'undefined' ? cookies : undefined)
+const swatchStyle = themeSwatchStyleTag()
 const lightCards = themeCards('light', themeIds.light)
 const darkCards = themeCards('dark', themeIds.dark)
 const lightThemeName = lightCards.find(c => c.isOn)?.name ?? ''
@@ -312,6 +313,7 @@ async function handleSignOut(): Promise<void> {
 
 <template>
   {!! themeStyle !!}
+  {!! swatchStyle !!}
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('AppNav')
 
@@ -474,7 +476,7 @@ async function handleSignOut(): Promise<void> {
                     name="theme"
                     value="{{ c.id }}"
                     class="{{ c.cls }}"
-                    style="{{ c.style }}"
+                    data-swatch="{{ c.id }}"
                     aria-pressed="{{ c.pressed }}"
                   >
                     <span class="theme-card-preview" aria-hidden="true">
@@ -504,7 +506,7 @@ async function handleSignOut(): Promise<void> {
                     name="theme"
                     value="{{ c.id }}"
                     class="{{ c.cls }}"
-                    style="{{ c.style }}"
+                    data-swatch="{{ c.id }}"
                     aria-pressed="{{ c.pressed }}"
                   >
                     <span class="theme-card-preview" aria-hidden="true">

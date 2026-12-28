@@ -148,7 +148,7 @@ export interface ThemeCard {
   /** Precomputed for the template, which should not branch inside attributes. */
   cls: string
   pressed: 'true' | 'false'
-  /** Inline custom properties for the swatch: background, ink, accent, three ANSI hues. */
+  /** The swatch's custom properties: background, ink, accent, three ANSI hues. */
   style: string
 }
 
@@ -164,6 +164,19 @@ export function themeCards(scheme: DesktopScheme, selected: string): ThemeCard[]
     pressed: s.id === selected ? 'true' : 'false',
     style: `--sw-bg: ${s.backgroundHex}; --sw-ink: ${s.foregroundHex}; --sw-accent: ${s.accentSolid}; --sw-a: ${s.ansi[1] ?? s.accentSolid}; --sw-b: ${s.ansi[2] ?? s.accentSolid}; --sw-c: ${s.ansi[4] ?? s.accentSolid};`,
   }))
+}
+
+/**
+ * The picker's swatch colors as one stylesheet, a rule per catalog theme keyed
+ * by the card's `data-swatch`. Inline `style=""` attributes are what the stx
+ * standards forbid (rule 11.5), and the ids are catalog slugs, so nothing a
+ * visitor sends reaches this CSS.
+ */
+export function themeSwatchStyleTag(): string {
+  const rules = (['light', 'dark'] as const)
+    .flatMap(scheme => themeCards(scheme, ''))
+    .map(c => `.theme-card[data-swatch='${c.id}'] { ${c.style} }`)
+  return `<style data-reportshq-swatches>${rules.join('\n')}</style>`
 }
 
 /** The Set-Cookie value that stores `id` for `scheme`. */

@@ -13,6 +13,7 @@ import {
   themeCss,
   themeHead,
   themeStyleTag,
+  themeSwatchStyleTag,
   themeTokens,
 } from '../../app/Support/web-theme'
 
@@ -122,6 +123,17 @@ describe('web Rex theme catalog (#69)', () => {
     expect(cards[0]).toMatchObject({ id: THEME_DEFAULTS.dark, isDefault: true, isOn: false, cls: 'theme-card', pressed: 'false' })
     expect(cards.filter(c => c.isOn).map(c => c.id)).toEqual(['abyssal-trench'])
     expect(cards.find(c => c.isOn)).toMatchObject({ cls: 'theme-card is-on', pressed: 'true' })
+  })
+
+  it('colors every swatch from one stylesheet, with no inline style attribute', () => {
+    const tag = themeSwatchStyleTag()
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const { value } of themeOptions(scheme))
+        expect(tag).toContain(`.theme-card[data-swatch='${value}'] { --sw-bg: `)
+    }
+    const account = readFileSync(join(ROOT, 'resources/views/account.stx'), 'utf8')
+    expect(account).toContain('{!! swatchStyle !!}')
+    expect(account).not.toContain('style="{{ c.style }}"')
   })
 
   it('stores the choice for a year, secure only over https', () => {
