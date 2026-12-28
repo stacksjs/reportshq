@@ -13,6 +13,13 @@ import { withConnectReturn } from '@stacksjs/hq/connect-return'
 // terminal at all.
 import { describeApproval as __describeApproval } from '~/app/Hq/service'
 import { param, sessionFrom } from '~/app/Support/session'
+import { themeHead, themeStyleTag } from '~/app/Support/web-theme'
+
+// The Rex theme picked on the account page (#69). Its useHead comes before any
+// other on the page (stacksjs/stx#2364), and the style tag printed at the top
+// of the template is lifted into the head, so the first paint is themed.
+useHead(themeHead(typeof cookies !== 'undefined' ? cookies : undefined))
+const themeStyle = themeStyleTag(typeof cookies !== 'undefined' ? cookies : undefined)
 
 useSeoMeta({
   title: 'Connect an application - ReportsHQ',
@@ -125,6 +132,7 @@ async function approve(event: SubmitEvent): Promise<void> {
 </script>
 
 <template>
+  {!! themeStyle !!}
   <div class="min-h-[100dvh] text-ink bg-canvas">
     <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">

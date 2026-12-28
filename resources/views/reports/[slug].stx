@@ -13,6 +13,13 @@
  */
 import { elementHtml, isDatePreset, isNotFound, License, resolveConfig } from '@reportshq/stacks'
 import { param, sessionFrom } from '~/app/Support/session'
+import { themeHead, themeStyleTag } from '~/app/Support/web-theme'
+
+// The Rex theme picked on the account page (#69). Its useHead comes before any
+// other on the page (stacksjs/stx#2364), and the style tag printed at the top
+// of the template is lifted into the head, so the first paint is themed.
+useHead(themeHead(typeof cookies !== 'undefined' ? cookies : undefined))
+const themeStyle = themeStyleTag(typeof cookies !== 'undefined' ? cookies : undefined)
 import { reportHandlers } from '~/app/Support/reports'
 import { canAccessInternalReports } from '~/app/Support/reports-access'
 import reportshqConfig from '~/config/reportshq'
@@ -197,6 +204,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
 </script>
 
 <template>
+  {!! themeStyle !!}
   <div class="min-h-[100dvh] text-ink bg-canvas">
     {{-- The server is the only side that can see the HttpOnly session cookie, so
          it is the side that gates: a visitor it could not identify throws into
