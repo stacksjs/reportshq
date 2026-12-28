@@ -71,7 +71,16 @@ if (unique.length < 10)
  * and not another is the bug this check is for.
  */
 const themeIndependent = new Set(['--sans', '--mono'])
-const themed = unique.filter(token => !themeIndependent.has(token))
+
+/**
+ * The Rex theme picker's swatch colours on /account. Each card shows another
+ * theme, so these are declared per card by `themeSwatchStyleTag()` in
+ * app/Support/web-theme.ts (`.theme-card[data-swatch='<id>']`), never on a
+ * theme block. Declaring them per theme would paint every swatch the same.
+ */
+const elementScoped = (token: string): boolean => token.startsWith('--sw-')
+
+const themed = unique.filter(token => !themeIndependent.has(token) && !elementScoped(token))
 
 for (const token of themeIndependent) {
   if (!blockFor(':root {').includes(`${token}:`))
