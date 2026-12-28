@@ -263,6 +263,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/auth/theme
+   */
+  postAuthTheme(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/auth/theme", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/auth/verify-two-factor-login
    */
   postAuthVerifyTwoFactorLogin(input: { body: { "challenge_token": string; "code": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

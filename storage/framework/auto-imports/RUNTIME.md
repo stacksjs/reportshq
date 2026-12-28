@@ -58,12 +58,12 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `DashboardApiEnvironmentError`, `DashboardApiError`, `LARGEST_PAGE`, `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY` |
 | `auto-imports/functions.ts` | `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS`, `MODEL_FILTER_PRESETS`, `NO_WRITES`, `PASSWORD_CHANGE_PAGE`, `SERIES_SLOTS` |
 | `auto-imports/functions.ts` | `addProject`, `afterSignIn`, `alignSeriesByTime`, `answerMessage`, `applicationSearchPages`, `applyMarkdown` |
-| `auto-imports/functions.ts` | `applyMigrationOperations`, `applyReportshqTheme`, `areaPath`, `askBuddy`, `assignLocation`, `authGuard`, `authMessage` |
-| `auto-imports/functions.ts` | `badgeClassToggles`, `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot`, `bars`, `blockIconFor` |
-| `auto-imports/functions.ts` | `blockLabelFor`, `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses`, `buttonStateToggles` |
-| `auto-imports/functions.ts` | `buttonVariantClasses`, `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches` |
-| `auto-imports/functions.ts` | `cloneBuilderDocument`, `closeTerminalSession`, `compact`, `compactMoney`, `compareTableValues`, `compileClientStxPreview` |
-| `auto-imports/functions.ts` | `copyToClipboard`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource`, `createDashboardResource` |
+| `auto-imports/functions.ts` | `applyMigrationOperations`, `areaPath`, `askBuddy`, `assignLocation`, `authGuard`, `authMessage`, `badgeClassToggles` |
+| `auto-imports/functions.ts` | `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot`, `bars`, `blockIconFor`, `blockLabelFor` |
+| `auto-imports/functions.ts` | `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses`, `buttonStateToggles`, `buttonVariantClasses` |
+| `auto-imports/functions.ts` | `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches`, `cloneBuilderDocument` |
+| `auto-imports/functions.ts` | `closeTerminalSession`, `compact`, `compactMoney`, `compareTableValues`, `compileClientStxPreview`, `copyToClipboard` |
+| `auto-imports/functions.ts` | `createBuilderHistory`, `createClientBlock`, `createCommerceResource`, `createDashboardResource` |
 | `auto-imports/functions.ts` | `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot` |
 | `auto-imports/functions.ts` | `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
 | `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `defaultThemes` |
