@@ -24,3 +24,8 @@ route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middlewar
 route.post('/disable-two-factor', 'Actions/Auth/DisableTwoFactorAction').middleware('auth').middleware('same-origin').skipCsrf().rateLimit(10, 'minute')
 route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').middleware('same-origin').skipCsrf().rateLimit(3, 'minute')
 route.post('/reset', 'Actions/Auth/ResetPasswordAction').middleware('same-origin').skipCsrf().rateLimit(5, 'minute')
+
+// The Rex theme picker on the account page posts here (#69). A display
+// preference in a cookie, so it needs no session; same-origin stops another
+// site from re-theming a visitor.
+route.post('/theme', 'Actions/Account/SaveThemeAction').middleware('same-origin').skipCsrf().rateLimit(30, 'minute')

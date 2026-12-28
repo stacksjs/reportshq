@@ -5,6 +5,7 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const actions = {
+  'Actions/Account/SaveThemeAction': '../../../app/Actions/Account/SaveThemeAction.ts',
   'Actions/Auth/ForgotPasswordAction': '../../../app/Actions/Auth/ForgotPasswordAction.ts',
   'Actions/Auth/ResetPasswordAction': '../../../app/Actions/Auth/ResetPasswordAction.ts',
   'Actions/Hq/ApproveConnectAction': '../../../app/Actions/Hq/ApproveConnectAction.ts',
