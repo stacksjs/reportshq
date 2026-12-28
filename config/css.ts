@@ -448,6 +448,26 @@ stacks-funnel-chart svg { width: 100%; height: 100%; display: block; }
   outline-offset: 2px;
 }
 summary::-webkit-details-marker { display: none; }
+
+/* Rex theme picker on the account page (#69). Each card previews its palette
+ * through inline --sw-* properties set by app/Support/web-theme.ts, so the
+ * swatch shows the theme's own colors whatever theme is active. */
+.theme-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 10px; }
+.theme-card { display: flex; flex-direction: column; gap: 8px; padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+.theme-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.theme-card:active { transform: translateY(1px); }
+.theme-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-card.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-card-preview { display: flex; flex-direction: column; gap: 6px; height: 62px; padding: 10px; border: 1px solid color-mix(in srgb, var(--sw-ink) 14%, transparent); border-radius: 8px; background: var(--sw-bg); }
+.theme-card-line { width: 78%; height: 5px; border-radius: 3px; background: var(--sw-ink); opacity: 0.7; }
+.theme-card-line.is-short { width: 46%; background: var(--sw-accent); opacity: 1; }
+.theme-card-dots { display: flex; gap: 4px; margin-top: auto; }
+.theme-card-dots > span { width: 8px; height: 8px; border-radius: 999px; background: var(--sw-a); }
+.theme-card-dots > span + span { background: var(--sw-b); }
+.theme-card-dots > span + span + span { background: var(--sw-c); }
+.theme-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 3px 2px; font-size: 12.5px; font-weight: 500; line-height: 1.25; }
+.theme-card-tag { flex: none; color: var(--text-3); font: 500 10px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
 `
 
 /**

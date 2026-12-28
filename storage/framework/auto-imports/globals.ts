@@ -39,7 +39,6 @@ declare global {
   const SERIES_SLOTS: typeof autoImports.SERIES_SLOTS
   const DEFAULT_BOX: typeof autoImports.DEFAULT_BOX
   const reportshqThemeVariables: typeof autoImports.reportshqThemeVariables
-  const applyReportshqTheme: typeof autoImports.applyReportshqTheme
   const defaultThemes: typeof autoImports.defaultThemes
   const paletteFor: typeof autoImports.paletteFor
   const themeOptions: typeof autoImports.themeOptions

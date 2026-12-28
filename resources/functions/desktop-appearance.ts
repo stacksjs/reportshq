@@ -48,20 +48,3 @@ export function reportshqThemeVariables(scheme: DesktopScheme, id?: string): Rec
     '--accent': vars['--stx-desktop-accent-solid'] ?? '',
   }
 }
-
-export function applyReportshqTheme(mode: DesktopScheme, id: string): { light: string, dark: string } {
-  selectTheme(mode, id)
-  const light = selectedTheme('light')
-  const dark = selectedTheme('dark')
-  if (typeof document !== 'undefined') {
-    const prefersDark = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
-    const activeScheme: DesktopScheme = prefersDark ? 'dark' : 'light'
-    const vars = reportshqThemeVariables(activeScheme, activeScheme === 'dark' ? dark : light)
-    const root = document.documentElement
-    for (const [key, value] of Object.entries(vars))
-      root.style.setProperty(key, value)
-  }
-  return { light, dark }
-}

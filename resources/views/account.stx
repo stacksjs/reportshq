@@ -9,6 +9,23 @@ import { db as __db, getDatabaseDialect as __dialect, parseSqlDateTime as __pars
 import { allowanceFor, planFor } from '~/app/Billing/limits'
 import { licensesOwnedBy as __licensesOwnedBy, tierOf as __tierOf } from '~/app/Hq/service'
 import { sessionFrom } from '~/app/Support/session'
+import { resolveThemeIds, themeCards, themeHead, themeStyleTag } from '~/app/Support/web-theme'
+
+// The Rex theme (#69). Its useHead comes before any other on the page: a later
+// head merge drops the second theme-color (stacksjs/stx#2364). The style tag
+// is printed at the top of the template, and stx lifts it into the head, so
+// the first paint is already themed.
+useHead(themeHead(typeof cookies !== 'undefined' ? cookies : undefined))
+const themeStyle = themeStyleTag(typeof cookies !== 'undefined' ? cookies : undefined)
+// The picker's cards, the current choice marked. Each card is a submit button
+// in a plain form: POST /api/auth/theme stores the choice in a cookie and
+// redirects back here, and every app page reads it on the server. No client
+// code, so it keeps working after a router swap.
+const themeIds = resolveThemeIds(typeof cookies !== 'undefined' ? cookies : undefined)
+const lightCards = themeCards('light', themeIds.light)
+const darkCards = themeCards('dark', themeIds.dark)
+const lightThemeName = lightCards.find(c => c.isOn)?.name ?? ''
+const darkThemeName = darkCards.find(c => c.isOn)?.name ?? ''
 
 useSeoMeta({
   title: 'Account - ReportsHQ',
@@ -63,26 +80,6 @@ defineClientPayload({ twoFactorEnabled })
 </script>
 
 <script client>
-import {
-  applyReportshqTheme,
-  selectedTheme,
-  themeOptions,
-} from '../functions/desktop-appearance'
-
-const lightThemes = themeOptions('light')
-const darkThemes = themeOptions('dark')
-const lightThemeId = state(selectedTheme('light'))
-const darkThemeId = state(selectedTheme('dark'))
-
-function handleThemeChange(mode: 'light' | 'dark', event: Event): void {
-  const target = event.target as HTMLSelectElement | null
-  if (!target?.value)
-    return
-  const next = applyReportshqTheme(mode, target.value)
-  lightThemeId.set(next.light)
-  darkThemeId.set(next.dark)
-}
-
 // Signing out, as stx client code rather than the DOM-walking script this used
 // to be (stx-standards rule 8). It replaced a bare script that held the button
 // by id and wrote its label and `disabled` by hand; `signingOut` owns both now.
@@ -314,6 +311,7 @@ async function handleSignOut(): Promise<void> {
 </script>
 
 <template>
+  {!! themeStyle !!}
   <div class="min-h-[100dvh] text-ink bg-canvas">
     @include('AppNav')
 
@@ -459,34 +457,70 @@ async function handleSignOut(): Promise<void> {
 
         <div class="mt-6">
           <Card padding="none" className="report-action-panel">
-            <h2 class="font-medium text-sm">Appearance</h2>
+            <h2 id="appearance" class="font-medium text-sm">Appearance</h2>
             <p class="mt-1 max-w-[60ch] text-muted text-sm">
-              Choose from all 41 Rex light and dark themes. Defaults to Sunlit Parchment in light mode and Saffron Nightfall in dark mode.
+              Pick a light and a dark theme from the Rex catalog. The sun and moon button in the top bar switches between them.
             </p>
-            <div class="grid gap-4 mt-4 sm:grid-cols-2">
-              <label class="block">
-                <span class="block mb-1 text-muted text-xs">Light theme</span>
-                <select
-                  name="light-theme"
-                  :value="lightThemeId()"
-                  @change="handleThemeChange('light', $event)"
-                  class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
-                >
-                  <option :for="opt in lightThemes" :key="opt.value" :value="opt.value" :selected="opt.value === lightThemeId()">{{ opt.label }}</option>
-                </select>
-              </label>
-              <label class="block">
-                <span class="block mb-1 text-muted text-xs">Dark theme</span>
-                <select
-                  name="dark-theme"
-                  :value="darkThemeId()"
-                  @change="handleThemeChange('dark', $event)"
-                  class="px-3 py-2 w-full text-ink text-sm bg-panel border border-line rounded-lg"
-                >
-                  <option :for="opt in darkThemes" :key="opt.value" :value="opt.value" :selected="opt.value === darkThemeId()">{{ opt.label }}</option>
-                </select>
-              </label>
-            </div>
+            <form method="POST" action="/api/auth/theme" class="mt-5">
+              <input type="hidden" name="scheme" value="light">
+              <div class="theme-group-head">
+                <span class="font-medium text-sm">Light themes</span>
+                <span class="text-muted text-xs">{{ lightThemeName }}</span>
+              </div>
+              <div class="theme-grid">
+                @foreach (lightCards as c)
+                  <button
+                    type="submit"
+                    name="theme"
+                    value="{{ c.id }}"
+                    class="{{ c.cls }}"
+                    style="{{ c.style }}"
+                    aria-pressed="{{ c.pressed }}"
+                  >
+                    <span class="theme-card-preview" aria-hidden="true">
+                      <span class="theme-card-line"></span>
+                      <span class="is-short theme-card-line"></span>
+                      <span class="theme-card-dots">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                      </span>
+                    </span>
+                    <span class="theme-card-meta"><span class="theme-card-name">{{ c.name }}</span>@if (c.isDefault)<span class="theme-card-tag">Default</span>@endif</span>
+                  </button>
+                @endforeach
+              </div>
+            </form>
+            <form method="POST" action="/api/auth/theme" class="mt-6">
+              <input type="hidden" name="scheme" value="dark">
+              <div class="theme-group-head">
+                <span class="font-medium text-sm">Dark themes</span>
+                <span class="text-muted text-xs">{{ darkThemeName }}</span>
+              </div>
+              <div class="theme-grid">
+                @foreach (darkCards as c)
+                  <button
+                    type="submit"
+                    name="theme"
+                    value="{{ c.id }}"
+                    class="{{ c.cls }}"
+                    style="{{ c.style }}"
+                    aria-pressed="{{ c.pressed }}"
+                  >
+                    <span class="theme-card-preview" aria-hidden="true">
+                      <span class="theme-card-line"></span>
+                      <span class="is-short theme-card-line"></span>
+                      <span class="theme-card-dots">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                      </span>
+                    </span>
+                    <span class="theme-card-meta"><span class="theme-card-name">{{ c.name }}</span>@if (c.isDefault)<span class="theme-card-tag">Default</span>@endif</span>
+                  </button>
+                @endforeach
+              </div>
+            </form>
           </Card>
         </div>
 
