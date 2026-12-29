@@ -4,8 +4,11 @@
  * The view stays a template: every animated line, tab, step and pillar is
  * declared here as plain data, highlighted on the server, and timed on one
  * millisecond clock so the desktop window and the phone tell one story in
- * lockstep. The CSS reads three custom properties per line (`--delay`,
- * `--chars`, `--dur`) and does the rest; nothing here runs in the browser.
+ * lockstep. Timing reaches the page as classes, never as an inline style:
+ * `dl-N` and `in-N`/`out-N` are N hundred milliseconds, `ch-N` is a line's
+ * length and `to-N` a bar's width in percent. resources/data/home-css.ts emits
+ * one rule per class the data uses, so the clock runs in 100ms steps, and
+ * nothing here runs in the browser.
  *
  * Honesty notes, because this is marketing copy:
  * - The reporting packages are not on npm or Packagist yet. npm serves
@@ -43,9 +46,19 @@ export interface TimedLine {
   delayMs: number
   chars: number
   durMs: number
-  /** The three custom properties the CSS animates from, as an inline style value. */
-  style: string
+  /** `dl-N ch-M`: the delay and length classes the typing animation reads. */
+  cls: string
 }
+
+/** The clock's resolution: every delay is a whole number of these. */
+export const STEP_MS = 100
+
+/** Round up to the next step, so a line never starts before the one above has finished. */
+export function onStep(ms: number): number {
+  return Math.ceil(Math.max(0, ms) / STEP_MS) * STEP_MS
+}
+
+const tick = (ms: number): number => onStep(ms) / STEP_MS
 
 /** Typing speed: about 18ms a character, never faster than 260ms or slower than 900ms. */
 export function typingDuration(chars: number): number {
@@ -56,7 +69,8 @@ export function timed(html: string, delayMs: number, kind = 'line'): TimedLine {
   const text = visibleText(html)
   const chars = Math.max(1, text.length)
   const durMs = typingDuration(chars)
-  return { html, text, kind, delayMs, chars, durMs, style: `--delay:${delayMs}ms;--chars:${chars};--dur:${durMs}ms` }
+  const at = onStep(delayMs)
+  return { html, text, kind, delayMs: at, chars, durMs, cls: `dl-${tick(at)} ch-${chars}` }
 }
 
 /** A value that appears at `inMs` and, unless it is the last one, leaves at `outMs`. */
@@ -65,14 +79,16 @@ export interface TimedState {
   inMs: number
   outMs: number | null
   final: boolean
-  style: string
+  /** `in-N`, plus `out-N` for every state but the last. */
+  cls: string
 }
 
 export function states(list: Array<[string, number]>): TimedState[] {
   return list.map(([label, inMs], index) => {
     const next = list[index + 1]
-    const outMs = next ? next[1] : null
-    return { label, inMs, outMs, final: !next, style: `--in:${inMs}ms;--out:${outMs ?? 0}ms` }
+    const at = onStep(inMs)
+    const outMs = next ? onStep(next[1]) : null
+    return { label, inMs: at, outMs, final: !next, cls: outMs === null ? `in-${tick(at)}` : `in-${tick(at)} out-${tick(outMs)}` }
   })
 }
 
@@ -117,7 +133,7 @@ function layout(lines: Array<[string, number]>, start: number): TimedLine[] {
   const out: TimedLine[] = []
   let at = start
   for (const [text, pause] of lines) {
-    at += pause
+    at = onStep(at + pause)
     const line = timed(highlightTs(text), at, 'term-line')
     out.push(line)
     at = line.delayMs + line.durMs
@@ -137,12 +153,12 @@ function typedBy(prefix: string): number {
 
 /** The beats of the story, on one clock: each block answers once its part of the description exists. */
 export const BEATS = {
-  revenue: typedBy('column: \'total\'') + 150,
-  orders: typedBy('orders:') + 150,
-  time: typedBy('time:') + 150,
-  status: typedBy('dimensions:') + 150,
+  revenue: onStep(typedBy('column: \'total\'') + 150),
+  orders: onStep(typedBy('orders:') + 150),
+  time: onStep(typedBy('time:') + 150),
+  status: onStep(typedBy('dimensions:') + 150),
   // After the closing brace: the last line, not the first one that starts with a brace.
-  refused: (editorLines.at(-1)?.delayMs ?? 0) + (editorLines.at(-1)?.durMs ?? 0) + 350,
+  refused: onStep((editorLines.at(-1)?.delayMs ?? 0) + (editorLines.at(-1)?.durMs ?? 0) + 350),
 } as const
 
 /** A fixed thirty days of sample revenue: a gentle rise, a weekend dip, a fixed wobble. Never random. */
@@ -176,7 +192,7 @@ const largestStatus = Math.max(...statusBars.map(bar => bar.value))
 export const statusBarRows = statusBars.map(bar => ({
   ...bar,
   display: bar.value.toLocaleString('en-US'),
-  style: `--to:${Math.round((bar.value / largestStatus) * 100)}%;--in:${BEATS.status}ms`,
+  cls: `to-${Math.round((bar.value / largestStatus) * 100)} in-${tick(BEATS.status)}`,
 }))
 
 /** The line chart's path in a 300 by 90 box, drawn on the server. */
@@ -193,7 +209,8 @@ export function linePath(series: number[], width = 300, height = 90, pad = 6): s
 
 export const revenuePath = linePath(SERIES)
 export const revenueArea = `${revenuePath} L300 90 L0 90 Z`
-export const lineStyle = `--in:${BEATS.time}ms`
+export const lineCls = `in-${tick(BEATS.time)}`
+export const barsCls = `in-${tick(BEATS.status)}`
 
 /** The blocks in the report pane, each with what it shows before and after its beat. */
 export const heroBlocks = {
@@ -205,6 +222,7 @@ export const heroBlocks = {
     title: 'Revenue by email',
     status: blockStates([['Waiting', 0], ['Refused', BEATS.refused]]),
     message: '\'order\' has no dimension called \'email\'. It has: status.',
+    messageCls: `in-${tick(BEATS.refused)}`,
   },
 }
 
@@ -221,7 +239,7 @@ export const phoneRevenue = states([['No measure yet', 0], [revenueLabel, BEATS.
 /** The sample's own dates, stated rather than compared with a period it does not have. */
 export const samplePeriod = '17 Jul to 15 Aug, by day'
 export const phoneChange = states([['', 0], [samplePeriod, BEATS.time]])
-export const phoneSpark = { path: linePath(SERIES, 120, 32, 3), style: `--in:${BEATS.time}ms` }
+export const phoneSpark = { path: linePath(SERIES, 120, 32, 3), cls: `in-${tick(BEATS.time)}` }
 export const phoneBars = statusBarRows
 
 /** The note the phone shows once the last block has had its answer. */
@@ -230,7 +248,7 @@ const PHONE_NOTE: Array<[string, number]> = [
   ['It says why, not a number', BEATS.refused + 900],
 ]
 export const phoneNote: TimedLine[] = PHONE_NOTE.map(([text, delay]) => timed(escapeHtml(text), delay, 'phone-note-line'))
-export const phoneNoteStyle = `--in:${BEATS.refused + 200}ms`
+export const phoneNoteCls = `in-${tick(BEATS.refused + 200)}`
 
 // Hero pitch
 
@@ -250,12 +268,12 @@ export const platforms = [
 
 /** Rows of a list panel, each typing in at its own delay. */
 function rows(list: RowLine[]): TimedLine[] {
-  return list.map((line, index) => timed(highlightRow(line), 120 + index * 260, `row row--${line.tone}`))
+  return list.map((line, index) => timed(highlightRow(line), 100 + index * 300, `row row--${line.tone}`))
 }
 
 /** Code in a panel: each line starts a beat after the one above, so the block reads top to bottom. */
 function code(list: string[], highlight: (line: string) => string): TimedLine[] {
-  return list.map((line, index) => timed(highlight(line), 120 + index * 140, 'code'))
+  return list.map((line, index) => timed(highlight(line), 100 + index * 100, 'code'))
 }
 
 export interface ExplorerTab {
@@ -525,3 +543,31 @@ export const faqs = [
     answer: 'The one your app is written in. Both run the same reports, exports, share links and schedules. The Laravel package also ships its own tables, mail delivery and Filament pages; in Stacks your app says where reports are kept and how a schedule is delivered.',
   },
 ]
+
+// The timing classes in use
+
+/** Every `cls` value in the scene data, walked rather than listed so a new panel cannot be missed. */
+function collectClasses(value: unknown, into: Set<string>): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value)
+      collectClasses(item, into)
+  }
+  else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if ((key === 'cls' || key === 'messageCls') && typeof item === 'string')
+        item.split(/\s+/).forEach(name => into.add(name))
+      else
+        collectClasses(item, into)
+    }
+  }
+  return into
+}
+
+/**
+ * The `dl-`, `ch-`, `in-`, `out-` and `to-` classes the page renders, so the
+ * stylesheet emits a rule for each of them and for nothing else.
+ */
+export const timingClasses: string[] = [...collectClasses(
+  [editorLines, editorStats, heroBlocks, statusBarRows, phoneRevenue, phoneChange, phoneSpark, phoneNote, explorerTabs, workflowSteps, { cls: `${lineCls} ${barsCls} ${phoneNoteCls}` }],
+  new Set<string>(),
+)].filter(name => /^(?:dl|ch|in|out|to)-\d+$/.test(name)).sort()

@@ -13,18 +13,19 @@
 import { PLANS } from '~/app/Billing/limits'
 import { pagesIn } from '~/app/Marketing/pages'
 import {
+  barsCls,
   editorLines,
   editorStats,
   explorerTabs,
   faqs,
   heroBlocks,
   heroSnippetHtml,
-  lineStyle,
+  lineCls,
   ordersLabel,
   phoneBars,
   phoneChange,
   phoneNote,
-  phoneNoteStyle,
+  phoneNoteCls,
   phoneRevenue,
   phoneSpark,
   phoneUrl,
@@ -121,7 +122,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
               Start free
               <span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span>
             </a>
-            <a class="cta-pill cta-pill--ghost" href="/docs">Docs</a>
+            <a class="cta-pill cta-pill--ghost" href="/docs" data-no-router>Docs</a>
           </div>
           <p class="hero-snippet"><code>{!! heroSnippetHtml !!}</code></p>
           <div class="hero-platforms-wrap">
@@ -152,7 +153,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
               <div class="hero-pane-head"><span>config/reportshq.ts</span><span>one model</span></div>
               <div class="term-body">
                 @foreach(editorLines as line)
-                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                  <span class="{{ line.kind }} typed {{ line.cls }}">{!! line.html !!}</span>
                 @endforeach
               </div>
               <dl class="pane-stats">
@@ -161,7 +162,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     <dt class="pane-stat-label">{{ stat.label }}</dt>
                     <dd class="pane-stat-value state-stack">
                       @foreach(stat.states as st)
-                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </dd>
                   </div>
@@ -176,7 +177,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     <p class="block-title">{{ heroBlocks.revenue.title }}</p>
                     <span class="block-value state-stack">
                       @foreach(heroBlocks.revenue.value as st)
-                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </span>
                   </div>
@@ -184,7 +185,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     <p class="block-title">{{ heroBlocks.orders.title }}</p>
                     <span class="block-value state-stack">
                       @foreach(heroBlocks.orders.value as st)
-                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </span>
                   </div>
@@ -194,11 +195,11 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     {{ heroBlocks.line.title }}
                     <span class="block-caption state-stack">
                       @foreach(heroBlocks.line.caption as st)
-                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </span>
                   </p>
-                  <svg class="line-chart" style="{{ lineStyle }}" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <svg class="line-chart {{ lineCls }}" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                     <path class="area-fill" d="{{ revenueArea }}" />
                     <path class="line-draw" d="{{ revenuePath }}" vector-effect="non-scaling-stroke" />
                   </svg>
@@ -208,15 +209,15 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     {{ heroBlocks.bars.title }}
                     <span class="block-caption state-stack">
                       @foreach(heroBlocks.bars.caption as st)
-                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </span>
                   </p>
-                  <div class="bars" style="{{ statusBarRows[0].style }}">
+                  <div class="bars {{ barsCls }}">
                     @foreach(statusBarRows as bar)
                       <div class="bar-row">
                         <span>{{ bar.label }}</span>
-                        <span class="bar-track"><span class="bar-fill" style="{{ bar.style }}"></span></span>
+                        <span class="bar-track"><span class="bar-fill {{ bar.cls }}"></span></span>
                         <span class="bar-value">{{ bar.display }}</span>
                       </div>
                     @endforeach
@@ -227,11 +228,11 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                     {{ heroBlocks.refused.title }}
                     <span class="state-stack">
                       @foreach(heroBlocks.refused.status as st)
-                        <span class="state block-badge block-badge--{{ st.tone }} {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                        <span class="state block-badge block-badge--{{ st.tone }} {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                       @endforeach
                     </span>
                   </p>
-                  <p class="block-message" style="{{ heroBlocks.refused.status[1].style }}">{{ heroBlocks.refused.message }}</p>
+                  <p class="block-message {{ heroBlocks.refused.messageCls }}">{{ heroBlocks.refused.message }}</p>
                 </div>
               </div>
             </div>
@@ -249,34 +250,34 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
               <p class="phone-block-label">Revenue, 30 days</p>
               <span class="phone-kpi-value state-stack">
                 @foreach(phoneRevenue as st)
-                  <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                  <span class="state {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                 @endforeach
               </span>
               <span class="phone-change state-stack">
                 @foreach(phoneChange as st)
-                  <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                  <span class="state {{ st.final ? 'state--final' : '' }} {{ st.cls }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
                 @endforeach
               </span>
-              <svg class="phone-spark" style="{{ phoneSpark.style }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <svg class="phone-spark {{ phoneSpark.cls }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                 <path d="{{ phoneSpark.path }}" vector-effect="non-scaling-stroke" />
               </svg>
             </div>
             <div class="phone-block">
               <p class="phone-block-label">Orders by status, {{ ordersLabel }}</p>
-              <div class="bars" style="{{ phoneBars[0].style }}">
+              <div class="bars {{ barsCls }}">
                 @foreach(phoneBars as bar)
                   <div class="bar-row">
                     <span>{{ bar.label }}</span>
-                    <span class="bar-track"><span class="bar-fill" style="{{ bar.style }}"></span></span>
+                    <span class="bar-track"><span class="bar-fill {{ bar.cls }}"></span></span>
                     <span class="bar-value">{{ bar.display }}</span>
                   </div>
                 @endforeach
               </div>
             </div>
-            <div class="phone-note" style="{{ phoneNoteStyle }}">
+            <div class="phone-note {{ phoneNoteCls }}">
               <span class="phone-note-from"><i class="i-hugeicons-alert-circle" aria-hidden="true"></i>Revenue by email</span>
               @foreach(phoneNote as line)
-                <span class="{{ line.kind }} typed" style="{{ line.style }}">{{ line.text }}</span>
+                <span class="{{ line.kind }} typed {{ line.cls }}">{{ line.text }}</span>
               @endforeach
             </div>
           </div>
@@ -327,13 +328,13 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
               @if(tab.scroll)
                 <div class="term-body term-scroll" tabindex="0" aria-label="{{ tab.panelTitle }}">
                   @foreach(tab.lines as line)
-                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                    <span class="{{ line.kind }} typed {{ line.cls }}">{!! line.html !!}</span>
                   @endforeach
                 </div>
               @else
                 <div class="term-body">
                   @foreach(tab.lines as line)
-                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                    <span class="{{ line.kind }} typed {{ line.cls }}">{!! line.html !!}</span>
                   @endforeach
                 </div>
               @endif
@@ -395,7 +396,7 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
                 <div class="term-card-head">{{ step.paneTitle }}</div>
                 <div class="term-body">
                   @foreach(step.output as line)
-                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                    <span class="{{ line.kind }} typed {{ line.cls }}">{!! line.html !!}</span>
                   @endforeach
                 </div>
               </div>
@@ -436,19 +437,19 @@ const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.tit
             </details>
           @endforeach
         </div>
-        <p class="faq-more">Reporting on a particular kind of business? <a href="/use-cases">Start from a use case.</a></p>
+        <p class="faq-more">Reporting on a particular kind of business? <StxLink to="/use-cases">Start from a use case.</StxLink></p>
       </section>
       <section class="bento-pane cta-card hero-backdrop" aria-labelledby="cta-heading">
         <h2 id="cta-heading">Describe one model and see.</h2>
         <p>Create an account, read the quickstart and run the packages from the source. One application stays free.</p>
         <div class="hero-ctas">
           <a class="cta-pill cta-pill--primary" href="/register" data-no-router>Start free<span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span></a>
-          <a class="cta-pill cta-pill--on-wallpaper" href="/docs/quickstart">Quickstart</a>
+          <a class="cta-pill cta-pill--on-wallpaper" href="/docs/quickstart" data-no-router>Quickstart</a>
         </div>
         <p class="cta-compare-label">Weighing it against something else?</p>
         <ul class="cta-compare">
           @foreach(rivals as rival)
-            <li><a class="cta-pill cta-pill--on-wallpaper" href="/compare/{{ rival.slug }}">{{ rival.name }}</a></li>
+            <li><StxLink to="/compare/{{ rival.slug }}" class="cta-pill cta-pill--on-wallpaper">{{ rival.name }}</StxLink></li>
           @endforeach
         </ul>
       </section>

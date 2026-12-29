@@ -19,6 +19,7 @@
  * server (resources/data/highlight.ts) and revealed with clip-path plus steps().
  */
 import { SYNTAX_DARK, SYNTAX_LIGHT, syntaxVariables } from '@stacksjs/components'
+import { STEP_MS, timingClasses, typingDuration } from './home'
 
 /** The page that renders the bento. */
 export const HOME = 'html:has(.home-bento)'
@@ -64,6 +65,27 @@ const DARK_TOKENS = `--bento-canvas: #06070b;
   --pill-disc: rgba(17, 26, 77, 0.1);
   --home-accent: #8fa2ff;
   ${flat(syntaxVariables(SYNTAX_DARK, ''))}`
+
+/**
+ * One rule per timing class the scene data renders (resources/data/home.ts
+ * `timingClasses`). Timing is a class rather than a style attribute because
+ * the stx standards keep style="" out of templates (rule 11.5).
+ */
+function timingRules(): string {
+  return timingClasses.map((name) => {
+    const [kind, raw] = name.split('-') as [string, string]
+    const n = Number(raw)
+    if (kind === 'dl')
+      return `  .${name} { --delay: ${n * STEP_MS}ms; }`
+    if (kind === 'ch')
+      return `  .${name} { --chars: ${n}; --dur: ${typingDuration(n)}ms; }`
+    if (kind === 'in')
+      return `  .${name} { --in: ${n * STEP_MS}ms; }`
+    if (kind === 'out')
+      return `  .${name} { --out: ${n * STEP_MS}ms; }`
+    return `  .${name} { --to: ${n}%; }`
+  }).join('\n')
+}
 
 /** One `:checked` rule per tab: show its panel and invert its pill. */
 function tabSelectors(): string {
@@ -709,6 +731,7 @@ ${HOME} {
   .tab-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; }
   .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
   .text-link:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 3px; border-radius: 4px; }
+${timingRules()}
 ${tabSelectors()}
 
   /* Where it runs: four quiet cards, each with its honest status. */

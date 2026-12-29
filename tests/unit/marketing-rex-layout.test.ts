@@ -40,6 +40,7 @@ import {
   sampleSeries,
   statusBars,
   timed,
+  timingClasses,
   typingDuration,
   workflowSteps,
 } from '../../resources/data/home'
@@ -110,7 +111,21 @@ describe('scene timing', () => {
     expect(typingDuration(200)).toBe(900)
     const line = timed('hello', 120)
     expect(line.chars).toBe(5)
-    expect(line.style).toBe(`--delay:${120}ms;--chars:5;--dur:${typingDuration(5)}ms`)
+    // Delays run on 100ms steps, rounded up so nothing starts early.
+    expect(line.delayMs).toBe(200)
+    expect(line.cls).toBe('dl-2 ch-5')
+  })
+
+  test('every timing class has a rule, and the rule says what the data meant', () => {
+    expect(timingClasses.length).toBeGreaterThan(20)
+    for (const name of timingClasses)
+      expect({ name, ruled: CSS.includes(`.${name} {`) }).toEqual({ name, ruled: true })
+    expect(CSS).toContain('.dl-4 { --delay: 400ms; }')
+    const first = editorLines[0]
+    expect(CSS).toContain(`.ch-${first.chars} { --chars: ${first.chars}; --dur: ${first.durMs}ms; }`)
+    expect(CSS).toContain('.to-100 { --to: 100%; }')
+    for (const line of editorLines)
+      expect(line.cls).toBe(`dl-${line.delayMs / 100} ch-${line.chars}`)
   })
 
   test('each editor line finishes typing before the next one starts', () => {
@@ -335,6 +350,17 @@ describe('first paint stays cheap and readable', () => {
 })
 
 describe('the page contract', () => {
+  test('no style attribute: timing reaches the page as classes (stx rule 11.5)', () => {
+    expect(PAGE).not.toContain('style=')
+  })
+
+  test('internal links go through the router, docs links leave it', () => {
+    expect(PAGE).toContain('<StxLink to="/use-cases">')
+    expect(PAGE).toContain('<StxLink to="/compare/{{ rival.slug }}"')
+    expect(PAGE).toContain('href="/docs" data-no-router')
+    expect(PAGE).toContain('href="/docs/quickstart" data-no-router')
+  })
+
   test('no client script of its own, only the structured data', () => {
     expect(INDEX).not.toContain('<script client>')
     expect(PAGE.match(/<script/g)).toHaveLength(1)
@@ -362,7 +388,6 @@ describe('the page contract', () => {
       const exists = href.startsWith('/docs/') ? existsSync(join(ROOT, `docs/${href.slice(6)}.md`)) : href === '/pricing' || marketing.has(href)
       expect({ href, exists }).toEqual({ href, exists: true })
     }
-    expect(PAGE).toContain('href="/compare/{{ rival.slug }}"')
     expect(existsSync(join(ROOT, 'docs/quickstart.md'))).toBe(true)
   })
 
