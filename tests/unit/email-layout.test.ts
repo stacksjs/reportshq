@@ -101,6 +101,12 @@ describe('the HQ lockup', () => {
     expect(html).toContain('href="https://reportshq.org" style="text-decoration:none')
   })
 
+  test('a header that links deeper still loads the mark from the site root', () => {
+    expect(OURS).toContain('const siteOrigin = /^https?:\\/\\/[^/?#]+/i.exec(siteUrl)?.[0] || siteUrl')
+    const origin = /^https?:\/\/[^/?#]+/i.exec('https://reportshq.org/dashboard/keys?x=1')?.[0]
+    expect(origin).toBe('https://reportshq.org')
+  })
+
   test('the chip turns dark with the rest of the card', () => {
     expect(OURS).toContain('\'  .email-brand-chip { background-color: #27272a !important;')
     expect(OURS).toContain('\'[data-ogsc] .email-brand-chip { background-color: #27272a !important;')
