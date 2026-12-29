@@ -80,7 +80,10 @@ const fontStack = '-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvet
 // HQ: config.app.url can be a bare host (`mapshq.org`), which a mail client
 // reads as a relative link and an image it cannot load, so add the scheme.
 const siteUrl = brandUrl ? (/^https?:\/\//i.test(brandUrl) ? brandUrl : `https://${brandUrl}`).replace(/\/+$/, '') : ''
-const logo = props.logo || (siteUrl ? `${siteUrl}/email-mark.png` : '')
+// The mark lives at the site root even when the header links deeper
+// (SearchHQ's welcome links to its dashboard).
+const siteOrigin = /^https?:\/\/[^/?#]+/i.exec(siteUrl)?.[0] || siteUrl
+const logo = props.logo || (siteOrigin ? `${siteOrigin}/email-mark.png` : '')
 const hqName = /^(.+?)HQ$/.exec(brand)
 const wordmark = hqName ? hqName[1] : brand
 const monoStack = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace'
