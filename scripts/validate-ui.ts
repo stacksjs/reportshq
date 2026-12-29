@@ -166,7 +166,9 @@ for (const file of filesIn(resources, /\.(?:stx|html|ts)$/)) {
  * them:
  *
  *   resources/emails/            an HTML email has no stylesheet that can reach
- *                                it and mail clients honour inline CSS only.
+ *   resources/components/Email/  it and mail clients honour inline CSS only. The
+ *                                second holds the email layout those templates
+ *                                render through, so the same holds for it.
  *
  *   a component directory that   the chart components are distributed to
  *   ships its own .css           applications that have never heard of
@@ -190,7 +192,7 @@ const shipsOwnStylesheet = (file: string): boolean =>
   files.some(other => other.endsWith('.css') && other.slice(0, other.lastIndexOf('/')) === file.slice(0, file.lastIndexOf('/')))
 
 for (const file of markupFiles) {
-  if (file.includes('/emails/') || shipsOwnStylesheet(file))
+  if (file.includes('/emails/') || file.includes('/components/Email/') || shipsOwnStylesheet(file))
     continue
   const source = withoutComments(readFileSync(file, 'utf8'))
   for (const match of source.matchAll(/(?:^|[^:\w-])style="([^"]*)"/g)) {
