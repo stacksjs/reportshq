@@ -1,5 +1,6 @@
 import type { CrosswindConfig, Theme } from '@cwcss/crosswind'
 import { SYNTAX_DARK, SYNTAX_LIGHT, syntaxTokenRules, syntaxVariables } from '@stacksjs/components'
+import { HOME_CSS } from '../resources/data/home-css'
 
 /**
  * Crosswind (utility CSS) config.
@@ -548,7 +549,7 @@ export default {
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 ` },
-    { getCSS: () => ERROR_PAGE_CSS },{ getCSS: () => TOKENS }, { getCSS: () => SYNTAX }, { getCSS: () => PAGE_CSS }],
+    { getCSS: () => ERROR_PAGE_CSS },{ getCSS: () => TOKENS }, { getCSS: () => SYNTAX }, { getCSS: () => PAGE_CSS }, { getCSS: () => HOME_CSS }],
   shortcuts: {
     // Account action panels keep the page surface and existing 20px inset.
     // Do not clip keyboard focus rings on links or buttons inside a Card.
