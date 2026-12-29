@@ -14,6 +14,11 @@ import type { LintConfig } from '@stacksjs/types'
  */
 const config: LintConfig = {
   stx: {
+    // An HTML email has no stylesheet that reaches it, so its templates and the
+    // layout they render through (resources/components/Email) inline styles.
+    styleExempt: ['resources/emails/', 'resources/components/Email/'],
+    // The email layout writes the whole email document, DOCTYPE included.
+    doctypeExempt: ['resources/components/Email/EmailLayout.stx'],
     baselines: {
       // Held at zero - each of these breaks a page or silently drops content.
       'comment-landmine': 0,
@@ -26,8 +31,8 @@ const config: LintConfig = {
       'stx-config-keys': 0,
       'unmanaged-timer': 0,
 
-      // Three standalone shells still own their DOCTYPE.
-      'doctype-no-nolayout': 3,
+      // coming-soon.stx is a standalone shell that still owns its DOCTYPE.
+      'doctype-no-nolayout': 1,
 
       // Four custom-element chart components (whose `<style>` blocks are
       // extracted into `@reportshq/elements` by scripts/build-charts.ts) plus
