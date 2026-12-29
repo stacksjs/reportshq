@@ -33,7 +33,7 @@ useEventListener('click', (event: MouseEvent) => {
 <div>
   <a href="#main" class="skip-link">Skip to content</a>
 
-  <header class="bg-canvas border-b border-line">
+  <header class="bg-canvas border-b border-line site-nav">
     <div class="flex gap-1 items-center justify-between sm:gap-4 mx-auto px-3 py-4 sm:px-6 max-w-6xl">
       <StxLink to="/" class="flex gap-2 items-center no-underline">
         <Wordmark />

@@ -1,19 +1,44 @@
 <script server>
-// The landing page.
+// The landing page, as a cinema bento.
 //
-// The hero shows a **real report**: the same chart components the product
-// renders, drawn server-side from a fixed sample series. Not a screenshot, and
-// never a mockup dressed as one. If the charts ever break, this page breaks
-// with them, which is the point: a landing page that cannot go stale is one
-// nobody has to remember to update.
+// Every animated line, tab, step and pillar is plain data in
+// resources/data/home.ts, highlighted on the server and timed on one clock, and
+// the stylesheet is the HOME_CSS preflight in config/css.ts. The page ships no
+// client script: tabs and steps are radios, Play/Pause is a checkbox, the FAQ
+// is details, and the floating header is a scroll timeline.
 //
-// The sample is stated as a sample. Numbers on a marketing page that imply a
-// real customer's business are a lie with a chart on it.
-import { compact, money } from '~/resources/functions/charts'
+// The hero report is drawn from a fixed sample series and says so. Numbers on a
+// marketing page that imply a real customer's business are a lie with a chart
+// on it.
 import { PLANS } from '~/app/Billing/limits'
+import { pagesIn } from '~/app/Marketing/pages'
+import {
+  editorLines,
+  editorStats,
+  explorerTabs,
+  faqs,
+  heroBlocks,
+  heroSnippetHtml,
+  lineStyle,
+  ordersLabel,
+  phoneBars,
+  phoneChange,
+  phoneNote,
+  phoneNoteStyle,
+  phoneRevenue,
+  phoneSpark,
+  phoneUrl,
+  pillars,
+  platformTargets,
+  platforms,
+  revenueArea,
+  revenuePath,
+  statusBarRows,
+  workflowSteps,
+} from '~/resources/data/home'
 
 const siteUrl = 'https://reportshq.org'
-const siteDescription = 'Reports that run inside your own Stacks or Laravel application, against your own database. Install a package, point it at the models you already have, and the numbers never leave your servers.'
+const siteDescription = 'Reports that run inside your own Stacks or Laravel application, against your own database. Describe the models you already have, and the numbers never leave your servers.'
 
 useSeoMeta({
   title: 'ReportsHQ: reports that build themselves',
@@ -54,395 +79,381 @@ const structuredData = JSON.stringify({
         'priceCurrency': 'USD',
       },
     },
+    {
+      '@type': 'FAQPage',
+      'mainEntity': faqs.map(item => ({
+        '@type': 'Question',
+        'name': item.question,
+        'acceptedAnswer': { '@type': 'Answer', 'text': item.answer },
+      })),
+    },
   ],
 }).replace(/</g, '\\u003c')
 
-/**
- * A fixed thirty days of sample data.
- *
- * Deterministic rather than random: a landing page that renders a different
- * shape on every request is a landing page whose screenshot never matches what
- * the next person sees. The shape is a plausible week-on-week rhythm with a
- * weekend dip, because a straight line reads as fake and noise reads as broken.
- */
-function sampleSeries(): Array<{ t: string, value: number }> {
-  const points: Array<{ t: string, value: number }> = []
-  const start = Date.UTC(2026, 6, 17)
-
-  for (let day = 0; day < 30; day++) {
-    const at = new Date(start + day * 86_400_000)
-    const weekday = at.getUTCDay()
-    const weekend = weekday === 0 || weekday === 6
-
-    // A gentle upward drift, a weekend dip, and a fixed wobble.
-    const base = 2600 + day * 38
-    const wobble = [0, 210, -140, 90, -60, 260, -190][day % 7] ?? 0
-
-    points.push({
-      t: at.toISOString(),
-      value: Math.round((base + wobble) * (weekend ? 0.62 : 1)),
-    })
-  }
-
-  return points
-}
-
-const revenueSeries = sampleSeries()
-const revenueTotal = revenueSeries.reduce((sum, point) => sum + point.value, 0)
-
-const heroLine = {
-  series: [{ key: 'total', points: revenueSeries, total: revenueTotal }],
-  total: revenueTotal,
-  grain: 'day',
-}
-
-const heroPlans = {
-  series: [
-    { key: 'pro', points: [], total: 512 },
-    { key: 'scale', points: [], total: 431 },
-    { key: 'starter', points: [], total: 341 },
-  ],
-  total: 1284,
-}
-
-// Keep both totals readable before the interactive charts load.
-const heroRevenue = money(revenueTotal)
-const heroOrders = compact(heroPlans.total)
-
-/**
- * The install, in both ecosystems it actually ships for.
- *
- * There are two packages in this repository - `packages/stacks` and
- * `packages/laravel` - and for a long time this section showed neither
- * honestly: the snippet headed "From a Stacks app" was PHP, and the one headed
- * "anything that speaks HTTP" was `composer require`. Both are spelled out
- * now, side by side, because a reader arriving from either language should see
- * their own install rather than a translation exercise.
- *
- * Each snippet is the real thing. The Stacks one is what `config/reportshq.ts`
- * in this very application looks like, trimmed to one model.
- */
-const stacksSnippet = `bun add @reportshq/stacks
-
-// config/reportshq.ts
-import type { ModelDescription } from '@reportshq/stacks'
-
-export const models: Record<string, ModelDescription> = {
-  order: {
-    table: 'orders',
-    measures: {
-      revenue: { aggregate: 'sum', column: 'total_amount', unit: 'currency' },
-    },
-    time: {
-      placed: 'created_at',
-    },
-    dimensions: {
-      status: 'status',
-    },
-  },
-}`
-
-const laravelSnippet = `composer require reportshq/laravel
-php artisan vendor:publish --tag=reportshq-config
-
-// config/reportshq.php
-'models' => [
-    'order' => [
-        'table' => 'orders',
-        'measures' => [
-            'revenue' => ['aggregate' => 'sum', 'column' => 'total_amount', 'label' => 'Revenue'],
-        ],
-        'dimensions' => [
-            'created_at' => ['column' => 'created_at', 'type' => 'date'],
-            'status' => ['column' => 'status', 'type' => 'string'],
-        ],
-    ],
-],`
-
-// Coloured on the server (app/Support/highlight.ts), so the page ships no
-// highlighter. Each snippet is the install command, a blank line, then the
-// config file, so the command is highlighted as shell and the rest in its own
-// language.
-const { highlightCode } = await import('../../app/Support/highlight')
-async function highlightSetup(snippet: string, language: 'typescript' | 'php'): Promise<string> {
-  const split = snippet.indexOf('\n\n')
-  return `${await highlightCode(snippet.slice(0, split), 'bash')}\n\n${await highlightCode(snippet.slice(split + 2), language)}`
-}
-const stacksSnippetHtml = await highlightSetup(stacksSnippet, 'typescript')
-const laravelSnippetHtml = await highlightSetup(laravelSnippet, 'php')
-
-const steps = [
-  {
-    title: 'Install it into the application',
-    body: 'One package and a migration, in Stacks or in Laravel. No service to deploy beside it, no connection into production to hand out, and nothing to keep upgrading separately from the app it reports on.',
-    icon: 'i-hugeicons-package',
-  },
-  {
-    title: 'Name the models you already have',
-    body: 'An order, a customer, a subscription. Say which fields are measures and which are dates, and the reports have real numbers in them immediately, at the grain you described. A question the description cannot answer correctly is refused rather than guessed at.',
-    icon: 'i-hugeicons-magic-wand-01',
-  },
-  {
-    title: 'Then make them yours',
-    body: 'Drag blocks onto a grid, pick a measure and a dimension, and watch each one redraw. Publish when it is right, so a half finished edit is never what a teammate opens.',
-    icon: 'i-hugeicons-dashboard-square-01',
-  },
-]
-
-const features = [
-  {
-    title: 'A builder that behaves',
-    body: 'Twelve columns, drag to move, corner to resize, keyboard for everything. Blocks push each other out of the way while you hold them, and the server settles the layout so two blocks can never share a cell.',
-    icon: 'i-hugeicons-grid',
-  },
-  {
-    title: 'Every block explains itself',
-    body: 'One sentence, derived from the query the block actually runs. Two charts called Revenue can count different things, and a reader deserves to know which one they are looking at.',
-    icon: 'i-hugeicons-message-question',
-  },
-  {
-    title: 'Share without an account',
-    body: 'A link shows one published report and nothing around it. Revoke it and it stops working on the next request. Embed it in your own page if you would rather.',
-    icon: 'i-hugeicons-link-04',
-  },
-  {
-    title: 'Delivered on a schedule',
-    body: 'The headline numbers by email, daily, weekly or monthly, in your own timezone, with a spreadsheet attached if you want one. The hour stays the hour after the clocks change.',
-    icon: 'i-hugeicons-mail-01',
-  },
-  {
-    title: 'Yours to host',
-    body: 'Installed directly inside your own Stacks or Laravel application with public source. Queries run in process against your own database, and the licence check stays completely offline.',
-    icon: 'i-hugeicons-server-stack-01',
-  },
-  {
-    title: 'Honest about its numbers',
-    body: 'Comparisons say when there was no previous period rather than inventing a percentage. Fan-out joins are refused before a query runs rather than silently inflating totals.',
-    icon: 'i-hugeicons-scales-01',
-  },
-]
-
 const freeApplications = PLANS.free.applications
-
-const docLinks = [
-  {
-    title: 'The Stacks package',
-    body: 'Installing it, describing your models, and what the builder can compose once they are described.',
-    href: '/docs/stacks',
-  },
-  {
-    title: 'The Laravel package',
-    body: 'The same engine and the same charts, described in PHP and mounted through your own routes.',
-    href: '/docs/laravel',
-  },
-  {
-    title: 'The query API',
-    body: 'The JSON surface the charts read, and the refusals it returns rather than answering a question wrongly.',
-    href: '/docs/api',
-  },
-  {
-    title: 'Self-hosting',
-    body: 'There is no other kind. What a licence covers, and what happens when you leave the key unset.',
-    href: '/docs/self-hosting',
-  },
-]
+const repository = 'https://github.com/stacksjs/reportshq'
+const rivals = pagesIn('compare').map(page => ({ slug: page.slug, name: page.title.replace('ReportsHQ compared with ', '').replace(/^building/, 'Building') }))
 </script>
 
-<script client>
-const copiedSnippet = state('')
-const stacksPre = useRef<HTMLPreElement>('stacksSnippet')
-const laravelPre = useRef<HTMLPreElement>('laravelSnippet')
-const clearCopiedSnippet = useTimeout(() => {
-  copiedSnippet.set('')
-}, 2000)
+<div class="min-h-[100dvh] text-ink home-shell">
+  @include('SiteNav')
 
-async function copySnippet(which: 'stacks' | 'laravel'): Promise<void> {
-  const el = which === 'stacks' ? stacksPre.current : laravelPre.current
-  const text = el?.textContent?.trim() ?? ''
-  if (!text || !navigator.clipboard?.writeText)
-    return
-  try {
-    await navigator.clipboard.writeText(text)
-    copiedSnippet.set(which)
-    clearCopiedSnippet.stop()
-    clearCopiedSnippet.start()
-  }
-  catch {
-    // Clipboard unavailable; snippet remains selectable.
-  }
-}
-</script>
+  <main id="main" class="home-bento">
+    {{-- Inside <main> so SPA navigation from other marketing pages carries it. --}}
+    <script type="application/ld+json">{!! structuredData !!}</script>
+    {{-- Band 1: the masthead. The checkbox comes first so the label in the
+        desktop pane can pause the desktop and phone panes in lockstep through
+        sibling selectors, with no script. --}}
+    <section class="home-hero" aria-labelledby="hero-heading">
+      <input type="checkbox" id="hero-pause" class="hero-pause-input" aria-label="Pause the demo animation">
 
-  <div class="min-h-[100dvh] text-ink bg-canvas">
-    @include('SiteNav')
-
-    <main id="main" class="report-home">
-      {{-- Inside <main> so SPA navigation from other marketing pages loads
-           the compiled chart bundle and styles alongside the hero charts. --}}
-      <link rel="stylesheet" href="/reportshq/charts.css">
-      <script type="module" src="/preview-charts.js"></script>
-      <script type="application/ld+json">{!! structuredData !!}</script>
-      {{-- Hero. Split rather than centred: the claim and the proof belong side
-           by side, and a centred headline over a gradient is the shape every
-           other analytics landing page already has. --}}
-      <section class="mx-auto pb-12 pt-16 px-6 md:pt-24 max-w-6xl">
-        <div class="grid gap-12 items-center lg:grid-cols-[minmax(0,42%)_minmax(0,58%)]">
-          <div>
-            <h1 class="font-semibold leading-none text-4xl tracking-tighter md:text-6xl">
-              Reports that build themselves
-            </h1>
-
-            <p class="mt-6 max-w-[46ch] leading-relaxed text-base text-muted">
-              Name the models you already have. The Commerce, Users and Content reports
-              appear with real numbers in them, covering everything in your database rather
-              than starting at zero today.
-            </p>
-
-            <div class="flex flex-wrap gap-3 items-center mt-8">
-              <a href="/register" data-no-router class="px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-                Start free
-              </a>
-              <StxLink to="/pricing" class="px-5 py-2.5 no-underline text-ink text-sm border border-line rounded-lg hover:border-accent">
-                See pricing
-              </StxLink>
-            </div>
-
-            <p class="mt-4 text-sm text-subtle">
-              {{ freeApplications }} application free, with unlimited reports. No card.
-            </p>
-          </div>
-
-          {{-- The product, rendered. These are the components the app uses, so
-               this cannot drift from what a customer gets. --}}
-          <div class="p-5 bg-panel border border-line rounded-2xl shadow-sm">
-            <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-              <div class="p-4 bg-canvas border border-line rounded-xl">
-                <div class="flex flex-col justify-center h-16">
-                  <p class="text-muted text-sm">Revenue</p>
-                  <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">{{ heroRevenue }}</p>
-                </div>
-              </div>
-              <div class="p-4 bg-canvas border border-line rounded-xl">
-                <div class="flex flex-col justify-center h-16">
-                  <p class="text-muted text-sm">Orders</p>
-                  <p class="mt-1 font-semibold text-2xl text-ink tracking-tight sm:text-3xl num rhq-big-value">{{ heroOrders }}</p>
-                </div>
-              </div>
-            </div>
-
-            <report-preview class="block">
-              <div class="mt-4 p-4 bg-canvas border border-line rounded-xl">
-                <stacks-line-chart class="block h-64" result="{{ JSON.stringify(heroLine) }}" title="Revenue per day" variant="area"></stacks-line-chart>
-              </div>
-
-              <div class="mt-4 p-4 bg-canvas border border-line rounded-xl">
-                <stacks-donut-chart class="block h-80" result="{{ JSON.stringify(heroPlans) }}" title="Orders by plan"></stacks-donut-chart>
-              </div>
-            </report-preview>
-
-            <p class="mt-3 text-subtle text-xs">
-              A sample report, drawn by the same components the product uses. The numbers are made
-              up; the charts are not.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      @include('ProductPreview')
-
-      {{-- The narrative, as three steps rather than three equal boxes of
-           adjectives. --}}
-      <section class="mx-auto px-6 py-20 max-w-6xl">
-        <h2 class="font-semibold text-3xl tracking-tight">Three steps, and you write none of the reporting</h2>
-
-        <div class="grid gap-8 lg:grid-cols-3 mt-12">
-          @foreach (steps as step)
-            <div>
-              <i class="w-6 h-6 {{ step.icon }} text-accent" aria-hidden="true"></i>
-              <h3 class="mt-4 font-medium text-base text-ink">{{ step.title }}</h3>
-              <p class="mt-2 max-w-[42ch] leading-relaxed text-muted text-sm">{{ step.body }}</p>
-            </div>
-          @endforeach
-        </div>
-
-        {{-- `min-w-0` on the grid children is load-bearing. A grid item defaults
-             to `min-width: auto`, so a long unwrapped line inside the `<pre>`
-             widens the track rather than scrolling within it, and the whole page
-             picks up a horizontal scrollbar on a phone. --}}
-        <div class="grid gap-4 lg:grid-cols-2 mt-12">
-          <div class="min-w-0">
-            <div class="flex items-center justify-between mb-2">
-              <h3 class="font-medium text-ink text-sm">In a Stacks app</h3>
-              <button type="button" @click="copySnippet('stacks')" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">
-                <span :text="copiedSnippet() === 'stacks' ? 'Copied' : 'Copy'">Copy</span>
-              </button>
-            </div>
-            <pre ref="stacksSnippet" class="overflow-x-auto p-4 break-words font-mono leading-relaxed text-ink text-xs whitespace-pre-wrap bg-panel border border-line rounded-xl">{!! stacksSnippetHtml !!}</pre>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center justify-between mb-2">
-              <h3 class="font-medium text-ink text-sm">In a Laravel app</h3>
-              <button type="button" @click="copySnippet('laravel')" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">
-                <span :text="copiedSnippet() === 'laravel' ? 'Copied' : 'Copy'">Copy</span>
-              </button>
-            </div>
-            <pre ref="laravelSnippet" class="overflow-x-auto p-4 break-words font-mono leading-relaxed text-ink text-xs whitespace-pre-wrap bg-panel border border-line rounded-xl">{!! laravelSnippetHtml !!}</pre>
-          </div>
-        </div>
-      </section>
-
-      <section class="mx-auto px-6 py-20 max-w-6xl border-line border-t">
-        <h2 class="font-semibold text-3xl tracking-tight">What you get</h2>
-
-        <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mt-12">
-          @foreach (features as feature)
-            <div class="p-6 bg-panel border border-line rounded-xl">
-              <i class="w-5 h-5 {{ feature.icon }} text-accent" aria-hidden="true"></i>
-              <h3 class="mt-4 font-medium text-base text-ink">{{ feature.title }}</h3>
-              <p class="mt-2 leading-relaxed text-muted text-sm">{{ feature.body }}</p>
-            </div>
-          @endforeach
-        </div>
-      </section>
-
-      {{-- Docs teaser. Three real entry points rather than one "Read the docs"
-           button, because the question somebody has at this point is specific
-           and a landing page that knows which three it is saves them a search. --}}
-      <section class="mx-auto pb-20 px-6 max-w-6xl border-line border-t">
-        <div class="flex flex-wrap gap-4 items-end justify-between pt-20">
-          <div>
-            <h2 class="font-semibold text-3xl tracking-tight">Written down, not implied</h2>
-            <p class="mt-3 max-w-[52ch] leading-relaxed text-muted text-sm">
-              How a model is described, what the compiler will and will not answer, and why it
-              refuses rather than guessing. Every bound the query API enforces is stated.
-            </p>
-          </div>
-          <a href="/docs" data-no-router class="no-underline text-accent text-sm hover:underline">All documentation</a>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-10">
-          @foreach (docLinks as doc)
-            <a href="{{ doc.href }}" data-no-router class="block p-5 no-underline bg-panel border border-line rounded-xl hover:border-accent">
-              <h3 class="font-medium text-ink text-sm">{{ doc.title }}</h3>
-              <p class="mt-2 leading-relaxed text-muted text-sm">{{ doc.body }}</p>
+      <div class="bento-pane hero-pitch">
+        <a class="hero-announcement" href="{{ repository }}" target="_blank" rel="noopener">
+          <i class="i-hugeicons-github" aria-hidden="true"></i>
+          The source is public on GitHub
+        </a>
+        <div class="hero-pitch-main">
+          <img class="hero-mark" src="/icon-192.png" width="64" height="64" alt="">
+          <h1 id="hero-heading" class="home-title">Reports that build themselves.</h1>
+          <p class="hero-lead">Describe the models you already have. Reports run inside your Stacks or Laravel app, against your own database.</p>
+          <div class="hero-ctas">
+            <a class="cta-pill cta-pill--primary" href="/register" data-no-router>
+              Start free
+              <span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span>
             </a>
+            <a class="cta-pill cta-pill--ghost" href="/docs">Docs</a>
+          </div>
+          <p class="hero-snippet"><code>{!! heroSnippetHtml !!}</code></p>
+          <div class="hero-platforms-wrap">
+            <p class="hero-platforms-label">Works with</p>
+            <ul class="hero-platforms">
+              @foreach(platforms as platform)
+                <li title="{{ platform.label }}"><i class="{{ platform.icon }}" aria-hidden="true"></i><span class="home-sr">{{ platform.label }}</span></li>
+              @endforeach
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="bento-pane hero-backdrop hero-desktop-card">
+        <label for="hero-pause" class="hero-pause-btn">
+          <span class="when-playing"><i class="i-hugeicons-pause" aria-hidden="true"></i>Pause</span>
+          <span class="when-paused"><i class="i-hugeicons-play" aria-hidden="true"></i>Play</span>
+        </label>
+        <div class="hero-window term-surface">
+          <div class="hero-window-bar">
+            <img src="/favicon.svg" width="16" height="16" alt="">
+            <span class="hero-window-title">Store</span>
+            <span>sample data</span>
+            <span class="hero-window-live"><span class="live-pulse" aria-hidden="true"></span>Live</span>
+          </div>
+          <div class="hero-window-grid">
+            <div class="hero-pane hero-pane--term">
+              <div class="hero-pane-head"><span>config/reportshq.ts</span><span>one model</span></div>
+              <div class="term-body">
+                @foreach(editorLines as line)
+                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                @endforeach
+              </div>
+              <dl class="pane-stats">
+                @foreach(editorStats as stat)
+                  <div class="pane-stat">
+                    <dt class="pane-stat-label">{{ stat.label }}</dt>
+                    <dd class="pane-stat-value state-stack">
+                      @foreach(stat.states as st)
+                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </dd>
+                  </div>
+                @endforeach
+              </dl>
+            </div>
+            <div class="hero-pane hero-pane--report">
+              <div class="hero-pane-head"><span>Store</span><span>last 30 days</span></div>
+              <div class="report-blocks">
+                <div class="kpi-row">
+                  <div class="block">
+                    <p class="block-title">{{ heroBlocks.revenue.title }}</p>
+                    <span class="block-value state-stack">
+                      @foreach(heroBlocks.revenue.value as st)
+                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </span>
+                  </div>
+                  <div class="block">
+                    <p class="block-title">{{ heroBlocks.orders.title }}</p>
+                    <span class="block-value state-stack">
+                      @foreach(heroBlocks.orders.value as st)
+                        <span class="state {{ st.final ? 'state--final' : 'block-caption' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </span>
+                  </div>
+                </div>
+                <div class="block">
+                  <p class="block-title">
+                    {{ heroBlocks.line.title }}
+                    <span class="block-caption state-stack">
+                      @foreach(heroBlocks.line.caption as st)
+                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </span>
+                  </p>
+                  <svg class="line-chart" style="{{ lineStyle }}" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <path class="area-fill" d="{{ revenueArea }}" />
+                    <path class="line-draw" d="{{ revenuePath }}" vector-effect="non-scaling-stroke" />
+                  </svg>
+                </div>
+                <div class="block">
+                  <p class="block-title">
+                    {{ heroBlocks.bars.title }}
+                    <span class="block-caption state-stack">
+                      @foreach(heroBlocks.bars.caption as st)
+                        <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </span>
+                  </p>
+                  <div class="bars" style="{{ statusBarRows[0].style }}">
+                    @foreach(statusBarRows as bar)
+                      <div class="bar-row">
+                        <span>{{ bar.label }}</span>
+                        <span class="bar-track"><span class="bar-fill" style="{{ bar.style }}"></span></span>
+                        <span class="bar-value">{{ bar.display }}</span>
+                      </div>
+                    @endforeach
+                  </div>
+                </div>
+                <div class="block">
+                  <p class="block-title">
+                    {{ heroBlocks.refused.title }}
+                    <span class="state-stack">
+                      @foreach(heroBlocks.refused.status as st)
+                        <span class="state block-badge block-badge--{{ st.tone }} {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                      @endforeach
+                    </span>
+                  </p>
+                  <p class="block-message" style="{{ heroBlocks.refused.status[1].style }}">{{ heroBlocks.refused.message }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bento-pane hero-backdrop hero-phone-card">
+        <div class="hero-phone" role="group" aria-label="The same report in a phone browser">
+          <div class="hero-phone-screen">
+            <span class="hero-phone-island" aria-hidden="true"></span>
+            <p class="phone-url">{{ phoneUrl }}</p>
+            <p class="phone-title">Store <span class="phone-sample">Sample data</span></p>
+            <div class="phone-block">
+              <p class="phone-block-label">Revenue, 30 days</p>
+              <span class="phone-kpi-value state-stack">
+                @foreach(phoneRevenue as st)
+                  <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                @endforeach
+              </span>
+              <span class="phone-change state-stack">
+                @foreach(phoneChange as st)
+                  <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                @endforeach
+              </span>
+              <svg class="phone-spark" style="{{ phoneSpark.style }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path d="{{ phoneSpark.path }}" vector-effect="non-scaling-stroke" />
+              </svg>
+            </div>
+            <div class="phone-block">
+              <p class="phone-block-label">Orders by status, {{ ordersLabel }}</p>
+              <div class="bars" style="{{ phoneBars[0].style }}">
+                @foreach(phoneBars as bar)
+                  <div class="bar-row">
+                    <span>{{ bar.label }}</span>
+                    <span class="bar-track"><span class="bar-fill" style="{{ bar.style }}"></span></span>
+                    <span class="bar-value">{{ bar.display }}</span>
+                  </div>
+                @endforeach
+              </div>
+            </div>
+            <div class="phone-note" style="{{ phoneNoteStyle }}">
+              <span class="phone-note-from"><i class="i-hugeicons-alert-circle" aria-hidden="true"></i>Revenue by email</span>
+              @foreach(phoneNote as line)
+                <span class="{{ line.kind }} typed" style="{{ line.style }}">{{ line.text }}</span>
+              @endforeach
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {{-- Band 2: the code explorer. Five radios, then the UI they drive;
+        resources/data/home-css.ts holds one :checked rule per id. --}}
+    <section id="how" class="bento-pane home-band" aria-labelledby="how-heading">
+      <div class="band-head lead-group">
+        <h2 id="how-heading">A description, not a pipeline.</h2>
+        <p>Name the measures, dates and groupings a report may read, and every block becomes one query against your own tables.</p>
+      </div>
+      @foreach(explorerTabs as tab)
+        @if(tab.id === 'stacks')
+        <input type="radio" name="explorer-tab" id="it-{{ tab.id }}" class="tab-input" checked>
+        @endif
+        @if(tab.id !== 'stacks')
+        <input type="radio" name="explorer-tab" id="it-{{ tab.id }}" class="tab-input">
+        @endif
+      @endforeach
+      <div class="tabs-ui">
+        <div class="tab-list">
+          @foreach(explorerTabs as tab)
+            <label for="it-{{ tab.id }}" class="tab-pill"><i class="{{ tab.icon }}" aria-hidden="true"></i>{{ tab.label }}</label>
           @endforeach
         </div>
-      </section>
+        @foreach(explorerTabs as tab)
+          <div class="tab-panel" data-tab="{{ tab.id }}">
+            <div class="tab-copy">
+              <h3>{{ tab.title }}</h3>
+              <p>{{ tab.lead }}</p>
+              <ul class="tab-points">
+                @foreach(tab.points as point)
+                  <li><i class="i-hugeicons-tick-02" aria-hidden="true"></i>{{ point }}</li>
+                @endforeach
+              </ul>
+              <div class="tab-links">
+                <a class="text-link" href="{{ tab.href }}">Learn more<span class="home-sr"> about {{ tab.label }}</span><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></a>
+                @if(tab.preview)
+                  <a class="text-link" href="{{ tab.preview.href }}" data-no-router>{{ tab.preview.label }}<i class="i-hugeicons-image-01" aria-hidden="true"></i></a>
+                @endif
+              </div>
+            </div>
+            <div class="term-card term-surface">
+              <div class="term-card-head"><i class="{{ tab.icon }}" aria-hidden="true"></i>{{ tab.panelTitle }}</div>
+              @if(tab.scroll)
+                <div class="term-body term-scroll" tabindex="0" aria-label="{{ tab.panelTitle }}">
+                  @foreach(tab.lines as line)
+                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                  @endforeach
+                </div>
+              @else
+                <div class="term-body">
+                  @foreach(tab.lines as line)
+                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                  @endforeach
+                </div>
+              @endif
+            </div>
+          </div>
+        @endforeach
+      </div>
+    </section>
 
-      <section class="mx-auto pb-24 px-6 max-w-6xl">
-        <div class="p-10 bg-panel border border-line rounded-2xl">
-          <h2 class="font-semibold text-2xl tracking-tight">Describe one model and see</h2>
-          <p class="mt-3 max-w-[56ch] leading-relaxed text-muted text-sm">
-            Install the package, name a model you already have, and drop a block on the grid. It
-            reads rows that are already in your database, so the first chart covers all of them.
-          </p>
-          <a href="/register" data-no-router class="inline-block mt-6 px-5 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
-            Create an account
+    {{-- Band 3: where it runs, each with its honest status. --}}
+    <section class="bento-pane home-band" aria-labelledby="targets-heading">
+      <div class="band-head lead-group">
+        <h2 id="targets-heading">It runs where your data already is.</h2>
+        <p>Two packages, three databases, and nothing hosted in between.</p>
+      </div>
+      <div class="target-grid">
+        @foreach(platformTargets as target)
+          <a class="target" href="{{ target.href }}">
+            <span class="target-top"><i class="{{ target.icon }}" aria-hidden="true"></i><span class="target-status">{{ target.status }}</span></span>
+            <h3>{{ target.name }}</h3>
+            <p>{{ target.body }}</p>
           </a>
-        </div>
-      </section>
-    </main>
+        @endforeach
+      </div>
+    </section>
 
-    @include('SiteFooter')
-  </div>
+    {{-- Band 4: six steps, as a radio accordion with a live stage. --}}
+    <section id="steps" class="bento-pane" aria-labelledby="steps-heading">
+      <div class="home-band">
+        <div class="lead-group">
+          <h2 id="steps-heading">From a model to a report.</h2>
+          <p>Six steps, each one a file you edit or a page you open.</p>
+        </div>
+      </div>
+      @foreach(workflowSteps as step)
+        @if(step.id === 'source')
+        <input type="radio" name="workflow-step" id="wf-{{ step.id }}" class="tab-input" checked>
+        @endif
+        @if(step.id !== 'source')
+        <input type="radio" name="workflow-step" id="wf-{{ step.id }}" class="tab-input">
+        @endif
+      @endforeach
+      <div class="wf-grid">
+        <div class="wf-list">
+          @foreach(workflowSteps as step)
+            <div class="wf-item" data-step="{{ step.id }}">
+              <label for="wf-{{ step.id }}" class="wf-label"><span class="wf-num">{{ step.num }}</span><span class="wf-title">{{ step.title }}</span></label>
+              <div class="wf-detail">
+                <p>{{ step.body }}</p>
+                <code class="wf-command">{!! step.commandHtml !!}</code>
+              </div>
+            </div>
+          @endforeach
+        </div>
+        <div class="wf-stage">
+          @foreach(workflowSteps as step)
+            <div class="wf-out" data-step="{{ step.id }}">
+              <div class="term-card term-surface">
+                <div class="term-card-head">{{ step.paneTitle }}</div>
+                <div class="term-body">
+                  @foreach(step.output as line)
+                    <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                  @endforeach
+                </div>
+              </div>
+            </div>
+          @endforeach
+        </div>
+      </div>
+    </section>
+
+    {{-- Band 5: pillars. --}}
+    <section class="bento-pane home-band" aria-labelledby="pillars-heading">
+      <div class="band-head lead-group">
+        <h2 id="pillars-heading">Everything that is included.</h2>
+        <p>{{ freeApplications }} application free, with unlimited reports. No card.</p>
+      </div>
+      <div class="pillar-grid">
+        @foreach(pillars as pillar)
+          <a class="pillar" href="{{ pillar.href }}">
+            <i class="{{ pillar.icon }}" aria-hidden="true"></i>
+            <h3>{{ pillar.title }}</h3>
+            <p>{{ pillar.body }}</p>
+          </a>
+        @endforeach
+      </div>
+    </section>
+
+    {{-- Band 6: FAQ (mirrors the FAQPage structured data) and the closing call to action. --}}
+    <div class="bento-pair">
+      <section id="faq" class="bento-pane home-band" aria-labelledby="faq-heading">
+        <div class="lead-group">
+          <h2 id="faq-heading">Questions, answered.</h2>
+        </div>
+        <div class="faq-stack">
+          @foreach(faqs as item)
+            <details name="faq">
+              <summary>{{ item.question }}<i class="i-hugeicons-add-01" aria-hidden="true"></i></summary>
+              <p>{{ item.answer }}</p>
+            </details>
+          @endforeach
+        </div>
+        <p class="faq-more">Reporting on a particular kind of business? <a href="/use-cases">Start from a use case.</a></p>
+      </section>
+      <section class="bento-pane cta-card hero-backdrop" aria-labelledby="cta-heading">
+        <h2 id="cta-heading">Describe one model and see.</h2>
+        <p>Create an account, read the quickstart and run the packages from the source. One application stays free.</p>
+        <div class="hero-ctas">
+          <a class="cta-pill cta-pill--primary" href="/register" data-no-router>Start free<span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span></a>
+          <a class="cta-pill cta-pill--on-wallpaper" href="/docs/quickstart">Quickstart</a>
+        </div>
+        <p class="cta-compare-label">Weighing it against something else?</p>
+        <ul class="cta-compare">
+          @foreach(rivals as rival)
+            <li><a class="cta-pill cta-pill--on-wallpaper" href="/compare/{{ rival.slug }}">{{ rival.name }}</a></li>
+          @endforeach
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  @include('SiteFooter')
+</div>
