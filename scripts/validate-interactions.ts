@@ -1,0 +1,308 @@
+/**
+ * Interaction contract, measured in a real browser.
+ *
+ * Loads every route from the built site (dist/, or BASE_URL when set) in
+ * headless Chrome, in light and in dark, and walks every visible link and
+ * control. For each one it reads what the browser actually computed rather than
+ * what a stylesheet says:
+ *
+ *   - transition   colour and fill ease over 150ms ease-in-out, the shared
+ *                  --t-interactive timing. Crosswind's ease-in-out utility is
+ *                  Tailwind's cubic-bezier(0.4, 0, 0.2, 1), so that passes too
+ *   - hover        :hover forced through DevTools changes something visible on
+ *                  the element or its first descendants
+ *   - ghost        a hover that only swaps border-color reads as a snap, not a
+ *                  state, so it is reported on its own
+ *   - focus        :focus-visible forced draws an outline or a ring
+ *   - disabled     a disabled control does not lift or change on hover
+ *
+ * Elements are grouped by tag and class list, so a table of fifty identical row
+ * links is one line. Exit code 1 when any group fails.
+ *
+ *   bun run build && bun run interactions:validate
+ *   BASE_URL=http://127.0.0.1:3000 bun scripts/validate-interactions.ts
+ */
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+/** One page of each kind: home, marketing, auth, account, dashboard, errors. */
+const DEFAULT_ROUTES = ['/', '/pricing', '/features', '/features/builder', '/compare', '/compare/metabase', '/login', '/register', '/forgot', '/reset', '/account', '/reports', '/coming-soon', '/404']
+const ROUTES = process.env.ROUTES ? process.env.ROUTES.split(',').map(route => route.trim()).filter(Boolean) : DEFAULT_ROUTES
+const THEMES = ['light', 'dark'] as const
+const DIST = resolve(process.env.DIST || 'dist')
+const VERBOSE = process.argv.includes('--verbose')
+
+interface Group {
+  key: string
+  count: number
+  sample: string
+  transition: string
+  timings: Set<string>
+  hoverChange: string[]
+  focus: boolean
+  disabled: boolean
+  current: boolean
+  label: boolean
+}
+
+interface Pending {
+  resolve: (value: unknown) => void
+  reject: (error: Error) => void
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {}
+}
+
+class Cdp {
+  private id = 0
+  private pending = new Map<number, Pending>()
+
+  constructor(private socket: WebSocket) {
+    socket.addEventListener('message', (event) => {
+      const message = asRecord(JSON.parse(String(event.data)))
+      const pending = this.pending.get(Number(message.id))
+      if (!pending) return
+      this.pending.delete(Number(message.id))
+      if (message.error) pending.reject(new Error(String(asRecord(message.error).message)))
+      else pending.resolve(message.result)
+    })
+  }
+
+  send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const id = ++this.id
+    return new Promise((resolvePromise, reject) => {
+      this.pending.set(id, { resolve: resolvePromise, reject })
+      this.socket.send(JSON.stringify({ id, method, params }))
+    })
+  }
+
+  async evaluate<T>(expression: string): Promise<T> {
+    const result = asRecord(await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }))
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails))
+    return asRecord(result.result).value as T
+  }
+}
+
+function chromePath(): string {
+  const found = [
+    process.env.CHROME_PATH,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+  ].find(candidate => candidate && existsSync(candidate))
+  if (!found) throw new Error('Chrome was not found. Set CHROME_PATH.')
+  return found
+}
+
+const SSR_OUTPUT = resolve('.output')
+
+/** A built page: dist/*.html from a static build, or the SSR build's compiled JSON. */
+function pageResponse(route: string): Response | undefined {
+  const clean = route.replace(/\/$/, '') || '/index'
+  const html = [`${clean}.html`, `${clean}/index.html`]
+    .map(candidate => resolve(DIST, `.${candidate}`))
+    .find(candidate => candidate.startsWith(DIST) && existsSync(candidate))
+  if (html) return new Response(Bun.file(html))
+  const name = clean === '/index' ? 'index' : clean.slice(1).replaceAll('/', '-')
+  const compiled = resolve(SSR_OUTPUT, 'server/pages', `${name}.compiled.json`)
+  if (!existsSync(compiled)) return undefined
+  const page = JSON.parse(readFileSync(compiled, 'utf8')) as { html?: string }
+  return new Response(page.html || '', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+}
+
+function assetFile(path: string): string | undefined {
+  for (const root of [DIST, resolve(SSR_OUTPUT, 'public')]) {
+    const file = resolve(root, `.${path}`)
+    if (file.startsWith(`${root}/`) && existsSync(file)) return file
+  }
+}
+
+// Tags every visible control and returns its index, signature and transition.
+const COLLECT = `(() => {
+  const selector = 'a[href], button, summary, [role="button"], [role="tab"], input[type="submit"], input[type="button"]'
+  const out = []
+  let n = 0
+  // A label that drives a hidden radio or checkbox is a control in its own
+  // right (the homepage's tabs and its pause button are labels).
+  const labels = [...document.querySelectorAll('label')].filter(l => getComputedStyle(l).cursor === 'pointer' && !l.closest(selector))
+  for (const el of [...document.querySelectorAll(selector), ...labels]) {
+    if (el.closest('[aria-hidden="true"], [hidden], template, .skip-link, .sr-only')) continue
+    const rect = el.getBoundingClientRect()
+    if (rect.width < 2 || rect.height < 2) continue
+    const style = getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.display === 'none') continue
+    if (n >= 600) break
+    el.setAttribute('data-ix', String(n))
+    // The page you are on, the pressed segment, the open tab, the checked
+    // step: already in their final state, so a hover that adds nothing is fine.
+    const isCurrent = el.matches('[aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"], .exact-active, .nav-current, .is-on, .is-current, .active') || (el.tagName === 'LABEL' && !!el.control && !!el.control.checked)
+    const props = style.transitionProperty.split(',').map(s => s.trim())
+    const durations = style.transitionDuration.split(',').map(s => parseFloat(s) * (s.trim().endsWith('ms') ? 1 : 1000))
+    const longest = Math.max(...durations)
+    // The timing of the colour or fill change, the part of a hover a person
+    // reads first. Lists repeat when shorter than transition-property.
+    const timings = style.transitionTimingFunction.split(/,(?![^(]*\\))/).map(s => s.trim())
+    const paint = props.findIndex(p => ['all', 'color', 'background-color', 'background', 'opacity', 'box-shadow', 'border-color', 'text-decoration-color'].includes(p))
+    const timing = paint === -1 ? '' : Math.round(durations[paint % durations.length]) + 'ms ' + timings[paint % timings.length]
+    const classes = [...el.classList].filter(c => !/^(nav-current|is-on|is-current|active|exact-active|router-link-active)$/.test(c)).sort().join('.')
+    out.push({
+      i: n++,
+      key: (isCurrent ? 'current ' : '') + el.tagName.toLowerCase() + (classes ? '.' + classes : '') + (el.parentElement ? ' < ' + el.parentElement.tagName.toLowerCase() + (el.parentElement.classList[0] ? '.' + el.parentElement.classList[0] : '') : ''),
+      sample: (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 40),
+      transition: longest > 0 && !props.includes('none') ? props.slice(0, 4).join(',') + ' ' + Math.round(longest) + 'ms' : '',
+      timing,
+      disabled: el.matches(':disabled, [aria-disabled="true"]'),
+      current: isCurrent,
+      label: el.tagName === 'LABEL',
+    })
+  }
+  return out
+})()`
+
+// What a user can see change: the element and its first few descendants.
+const SNAPSHOT = (i: number): string => `(() => {
+  const el = document.querySelector('[data-ix="${i}"]')
+  if (!el) return null
+  const props = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'opacity', 'boxShadow', 'transform', 'translate', 'scale', 'textDecorationLine', 'textDecorationColor', 'filter', 'outlineStyle', 'outlineWidth', 'outlineColor']
+  const read = node => { const s = getComputedStyle(node); return Object.fromEntries(props.map(p => [p, s[p]])) }
+  const nodes = [el, ...el.querySelectorAll('*')].slice(0, 6)
+  return nodes.map(read)
+})()`
+
+function diff(before: Array<Record<string, string>>, after: Array<Record<string, string>>, focus = false): string[] {
+  const changed = new Set<string>()
+  before.forEach((node, index) => {
+    for (const [prop, value] of Object.entries(node)) {
+      if (!focus && prop.startsWith('outline')) continue
+      if (after[index]?.[prop] !== value) changed.add(index ? `child.${prop}` : prop)
+    }
+  })
+  return [...changed]
+}
+
+async function main(): Promise<void> {
+  const base = process.env.BASE_URL
+  let server: ReturnType<typeof Bun.serve> | undefined
+  if (!base) {
+    if (!existsSync(DIST) && !existsSync(SSR_OUTPUT))
+      throw new Error(`No built site at ${DIST} or ${SSR_OUTPUT}. Run bun run build, or set BASE_URL.`)
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname)
+        const page = pageResponse(path)
+        if (page) return page
+        const file = assetFile(path)
+        return file ? new Response(Bun.file(file)) : new Response('Not found', { status: 404 })
+      },
+    })
+  }
+  const origin = base || `http://127.0.0.1:${server!.port}`
+
+  const profile = mkdtempSync(join(tmpdir(), 'hq-interactions-'))
+  const chrome = Bun.spawn([chromePath(), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', 'about:blank'], { stdout: 'ignore', stderr: 'ignore' })
+
+  const failures: string[] = []
+  try {
+    const portFile = join(profile, 'DevToolsActivePort')
+    for (let waited = 0; !existsSync(portFile); waited += 100) {
+      if (waited > 30_000) throw new Error('Chrome did not open a debugging port.')
+      await Bun.sleep(100)
+    }
+    const port = Number(readFileSync(portFile, 'utf8').split('\n')[0])
+    let targets: Array<{ type: string, webSocketDebuggerUrl: string }> = []
+    for (let tries = 0; !targets.some(t => t.type === 'page') && tries < 100; tries++) {
+      targets = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json()).catch(() => [])
+      await Bun.sleep(100)
+    }
+    const socket = new WebSocket(targets.find(t => t.type === 'page')!.webSocketDebuggerUrl)
+    await new Promise(r => socket.addEventListener('open', r, { once: true }))
+    const cdp = new Cdp(socket)
+    await cdp.send('Page.enable')
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+
+    for (const route of ROUTES) {
+      for (const theme of THEMES) {
+        await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        await cdp.send('Page.navigate', { url: `${origin}${route}` })
+        for (let i = 0; i < 100; i++) {
+          if (await cdp.evaluate<boolean>('document.readyState === "complete"').catch(() => false)) break
+          await Bun.sleep(100)
+        }
+        await Bun.sleep(400)
+        // A theme the page stored for itself would beat the emulated scheme.
+        await cdp.evaluate(`document.documentElement.setAttribute('data-theme', '${theme}')`)
+        const items = await cdp.evaluate<Array<{ i: number, key: string, sample: string, transition: string, timing: string, disabled: boolean, current: boolean, label: boolean }>>(COLLECT)
+        // Transitions are read above; from here on they would only make the
+        // forced states report their starting frame.
+        await cdp.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '*, *::before, *::after { transition: none !important; animation-play-state: paused !important; }'; document.head.appendChild(s) })()`)
+        const doc = asRecord(await cdp.send('DOM.getDocument', { depth: 0 }))
+        const rootId = Number(asRecord(doc.root).nodeId)
+        const groups = new Map<string, Group>()
+        for (const item of items) {
+          const found = asRecord(await cdp.send('DOM.querySelector', { nodeId: rootId, selector: `[data-ix="${item.i}"]` }))
+          const nodeId = Number(found.nodeId)
+          if (!nodeId) continue
+          const before = await cdp.evaluate<Array<Record<string, string>>>(SNAPSHOT(item.i))
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
+          const hovered = await cdp.evaluate<Array<Record<string, string>>>(SNAPSHOT(item.i))
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] })
+          const focused = await cdp.evaluate<Array<Record<string, string>>>(SNAPSHOT(item.i))
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+          const focusChange = diff(before, focused, true)
+          const ring = focused[0].outlineStyle !== 'none' && Number.parseFloat(focused[0].outlineWidth) > 0
+          const focus = item.label || ring || focusChange.includes('boxShadow') || focusChange.some(p => p.startsWith('outline'))
+          const group = groups.get(item.key) || { key: item.key, count: 0, sample: item.sample, transition: item.transition, timings: new Set<string>(), hoverChange: [], focus, disabled: item.disabled, current: item.current, label: item.label }
+          // A group passes when any member shows it: the first of a row of
+          // tabs is often the selected one, which rightly does not change.
+          group.hoverChange = [...new Set([...group.hoverChange, ...diff(before, hovered)])]
+          group.focus = group.focus && focus
+          group.transition = group.transition || item.transition
+          if (item.timing) group.timings.add(item.timing)
+          group.count++
+          groups.set(item.key, group)
+        }
+
+        for (const group of groups.values()) {
+          const problems: string[] = []
+          const top = group.hoverChange.filter(p => !p.startsWith('child.'))
+          if (group.disabled) {
+            if (top.some(p => ['transform', 'translate', 'scale', 'boxShadow', 'backgroundColor'].includes(p))) problems.push(`disabled but hover changes ${top.join(',')}`)
+          }
+          else {
+            if (!group.transition) problems.push('no transition')
+            const off = [...group.timings].filter(t => !/^150ms (ease-in-out|cubic-bezier\(0\.42, 0, 0\.58, 1\)|cubic-bezier\(0\.4, 0, 0\.2, 1\))$/.test(t))
+            if (off.length) problems.push(`eases over ${off.join(' / ')}, not 150ms ease-in-out`)
+            if (!group.hoverChange.length && !group.current) problems.push('hover changes nothing')
+            else if (!group.current && group.hoverChange.every(p => p === 'borderTopColor')) problems.push('hover only swaps border-color')
+            if (!group.focus) problems.push('no focus-visible ring')
+          }
+          const line = `${route} [${theme}] ${group.key} x${group.count} "${group.sample}"`
+          if (problems.length) failures.push(`${line}: ${problems.join('; ')}`)
+          else if (VERBOSE) console.log(`ok  ${line}: ${group.transition} | ${group.hoverChange.join(',')}`)
+        }
+      }
+    }
+    socket.close()
+  }
+  finally {
+    chrome.kill()
+    server?.stop(true)
+    rmSync(profile, { recursive: true, force: true })
+  }
+
+  if (failures.length) {
+    console.log(failures.join('\n'))
+    console.log(`\n${failures.length} interaction group(s) failed.`)
+    process.exit(1)
+  }
+  console.log(`Interactions OK on ${ROUTES.length} route(s), light and dark.`)
+}
+
+await main()

@@ -355,6 +355,12 @@ async function main(): Promise<void> {
         await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.port}${route}` })
         await waitFor(() => cdp.evaluate("document.readyState === 'complete'"))
         await Bun.sleep(100)
+        // This is a contract on settled layout and colour, so transitions go.
+        // With scripts disabled and no frame requested, Chrome never starts a
+        // transition the theme flip below triggers: it stays on its first
+        // frame, the light theme's dark ink on the dark ground, and measures
+        // 1:1. A person sees the settled colours 150ms after a flip.
+        await cdp.evaluate(`(() => { const style = document.createElement('style'); style.textContent = '*, *::before, *::after { transition: none !important; }'; document.head.appendChild(style) })()`)
         // Protected stx static builds wrap the server-rendered guest branch in a
         // top-level template. Scripts are disabled in this contract, so expose
         // that branch for layout inspection instead of capturing a blank page.

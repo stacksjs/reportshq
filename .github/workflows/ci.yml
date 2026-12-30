@@ -278,6 +278,9 @@ jobs:
       - name: Validate responsive visual contracts
         run: bun run visual:validate
 
+      - name: Validate hover, press, focus and timing on every control
+        run: bun run interactions:validate
+
       - name: Validate the serve path renders components
         # Before the deploy, not after: `buddy serve` renders views from source
         # and resolves components differently from `bun run build`, so every
