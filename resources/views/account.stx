@@ -508,7 +508,7 @@ async function handleSignOut(): Promise<void> {
                 @click="chooseAppearance(choice.value)"
               >
                 <i :class="`h-4 w-4 ${choice.icon}`" aria-hidden="true"></i>
-                <span :text="choice.label"></span>
+                <span>{{ choice.label }}</span>
               </button>
             </div>
             <form method="POST" action="/api/auth/theme" class="mt-6">
