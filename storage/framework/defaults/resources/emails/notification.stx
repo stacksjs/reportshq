@@ -8,6 +8,10 @@
 // An app's own `resources/emails/notification.stx` overrides this default.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || appName
 const eyebrow = props.eyebrow || ''
@@ -21,7 +25,9 @@ const levelAccents: Record<string, string> = {
   info: '#2563eb',
 }
 const accentColor = props.accentColor || (level && levelAccents[level] ? levelAccents[level]! : primaryColor)
-const showAccentBar = Boolean(props.accentBar || level)
+const explicitAccentBar = props.accentBar === true || (typeof props.accentBar === 'string' && props.accentBar.trim().toLowerCase() === 'true')
+const accentBarDisabled = props.accentBar === false || (typeof props.accentBar === 'string' && props.accentBar.trim().toLowerCase() === 'false')
+const showAccentBar = accentBarDisabled ? false : Boolean(explicitAccentBar || level)
 const headingParts = Array.isArray(props.headingParts) ? props.headingParts : []
 const paragraphs = Array.isArray(props.paragraphs) ? props.paragraphs : []
 const details = Array.isArray(props.details) ? props.details : []
@@ -50,6 +56,8 @@ const inlineCodeStyle = "display:inline-block;padding:1px 6px;background-color:#
   preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ accentColor }}"
   accentBar="{{ showAccentBar }}"
   badge="{{ badge }}"
