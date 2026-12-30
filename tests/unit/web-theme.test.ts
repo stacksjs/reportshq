@@ -156,3 +156,39 @@ describe('web Rex theme catalog (#69)', () => {
       expect(readFileSync(join(ROOT, 'resources/views', page), 'utf8')).not.toContain('themeStyle')
   })
 })
+
+describe('colour mode choice on the account page (#65)', () => {
+  const account = readFileSync(join(ROOT, 'resources/views/account.stx'), 'utf8')
+
+  it('offers Light, Dark and System as one labelled group of toggle buttons', () => {
+    expect(account).toMatch(/role="group" aria-label="Colour mode" data-appearance-mode/)
+    expect(account).toContain(`{ value: 'light', label: 'Light', icon: 'i-hugeicons-sun-03' }`)
+    expect(account).toContain(`{ value: 'dark', label: 'Dark', icon: 'i-hugeicons-moon-02' }`)
+    expect(account).toContain(`{ value: 'auto', label: 'System', icon: 'i-hugeicons-computer' }`)
+    expect(account).toContain(`:aria-pressed="appearance === choice.value ? 'true' : 'false'"`)
+    expect(account).toContain('@click="chooseAppearance(choice.value)"')
+  })
+
+  it('writes the store the top bar reads, and follows changes made elsewhere', () => {
+    expect(account).toContain('const colorMode = useColorMode()')
+    expect(account).toContain('state<\'light\' | \'dark\' | \'auto\'>(colorMode.preference)')
+    expect(account).toMatch(/function chooseAppearance\([^)]*\): void \{\s*colorMode\.set\(value\)/)
+    expect(account).toContain('colorMode.subscribe(')
+  })
+
+  it('styles the chosen mode from aria-pressed and eases every change', async () => {
+    const { loadCssEngine } = await import('../../node_modules/@stacksjs/stx/dist/dev-server/ts-css.js')
+    const { mergeCssConfig } = await import('../../node_modules/@stacksjs/stx/dist/ts-css-config.js')
+    const theme = (await import('../../config/css')).default
+    const engine = await loadCssEngine()
+    if (!engine)
+      throw new Error('The installed STX CSS engine is required')
+    const generator = new engine.CSSGenerator(mergeCssConfig(engine.defaultConfig || engine.config, theme).config)
+    generator.generate('mode-pill')
+    const css = generator.toCSS(false, false)
+    expect(css).toContain('[aria-pressed="true"]')
+    expect(css).toMatch(/\[aria-pressed="true"\][^{]*\{[^}]*background-color: var\(--accent\)/)
+    expect(css).toContain(':not(:disabled):hover')
+    expect(css).toContain('prefers-reduced-motion: no-preference')
+  })
+})

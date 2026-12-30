@@ -95,6 +95,26 @@ defineClientPayload({ twoFactorEnabled })
 const signingOut = state(false)
 const signOutError = state('')
 
+// Light, Dark or System. The same store the top bar's sun and moon button
+// writes (reportshq_theme on <html data-theme>, see AppNav), so a choice here
+// paints the page at once and the next page load reads it. `preference` is a
+// plain getter, so a signal mirrors it for the pressed state. The top bar
+// keeps its own instance and does not hear this one until the next load
+// (stacksjs/stx#2392).
+const colorMode = useColorMode()
+const appearance = state<'light' | 'dark' | 'auto'>(colorMode.preference)
+const appearanceChoices = [
+  { value: 'light', label: 'Light', icon: 'i-hugeicons-sun-03' },
+  { value: 'dark', label: 'Dark', icon: 'i-hugeicons-moon-02' },
+  { value: 'auto', label: 'System', icon: 'i-hugeicons-computer' },
+] as const
+const stopAppearanceSync = colorMode.subscribe((_mode, preference) => appearance.set(preference))
+onDestroy(stopAppearanceSync)
+
+function chooseAppearance(value: 'light' | 'dark' | 'auto'): void {
+  colorMode.set(value)
+  appearance.set(value)
+}
 const copiedKey = state('')
 const copyNotice = state('')
 const twoFaCodeInput = useRef<HTMLInputElement>('twoFaCodeInput')
@@ -470,9 +490,23 @@ async function handleSignOut(): Promise<void> {
           <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
             <h2 id="appearance" class="font-medium text-sm">Appearance</h2>
             <p class="mt-1 max-w-[60ch] text-muted text-sm">
-              Pick a light and a dark theme from the Rex catalog. The sun and moon button in the top bar switches between them.
+              Choose Light, Dark or System, then pick a light and a dark theme from the Rex catalog. System follows your device, and the sun and moon button in the top bar switches between the two.
             </p>
-            <form method="POST" action="/api/auth/theme" class="mt-5">
+            <div class="flex flex-wrap gap-2 items-center mt-4" role="group" aria-label="Colour mode" data-appearance-mode>
+              <button
+                :for="choice in appearanceChoices"
+                :key="choice.value"
+                type="button"
+                class="inline-flex gap-1.5 items-center px-3 min-h-9 text-sm rounded-lg mode-pill"
+                :aria-pressed="appearance === choice.value ? 'true' : 'false'"
+                :data-mode="choice.value"
+                @click="chooseAppearance(choice.value)"
+              >
+                <i :class="`h-4 w-4 ${choice.icon}`" aria-hidden="true"></i>
+                <span :text="choice.label"></span>
+              </button>
+            </div>
+            <form method="POST" action="/api/auth/theme" class="mt-6">
               <input type="hidden" name="scheme" value="light">
               <div class="theme-group-head">
                 <span class="font-medium text-sm">Light themes</span>

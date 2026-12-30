@@ -571,6 +571,13 @@ export default {
       + 'not-disabled:hover:shadow-[0_6px_18px_-12px_rgba(0,0,0,0.45)] '
       + 'motion-safe:not-disabled:hover:[translate:0_-1px] motion-safe:not-disabled:active:[translate:0_0] motion-safe:not-disabled:active:[scale:0.985]',
     'card-hover': 'hover:bg-[color-mix(in_srgb,var(--text)_3%,var(--panel))] hover:shadow-[0_10px_28px_-18px_rgba(0,0,0,0.5)]',
+    // The account page's Light / Dark / System choice: an outlined pill that
+    // fills with the accent while it is the one in force (aria-pressed), so
+    // the state reads from the same attribute a screen reader hears.
+    'mode-pill': 'text-muted border border-line bg-surface cta-outline '
+      + 'not-disabled:hover:text-ink '
+      + 'aria-pressed:text-accent-ink aria-pressed:bg-accent aria-pressed:border-accent '
+      + 'aria-pressed:not-disabled:hover:bg-[color-mix(in_srgb,var(--accent)_88%,#000)] aria-pressed:not-disabled:hover:text-accent-ink',
     // Account action panels keep the page surface and existing 20px inset.
     // Do not clip keyboard focus rings on links or buttons inside a Card.
     'report-action-panel': '!p-5 !bg-transparent !overflow-visible',
