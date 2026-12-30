@@ -37,12 +37,19 @@ async function renderView(view: string, data: Record<string, unknown>) {
 }
 
 describe('shared report panels', () => {
-  test('account panels use Card while keeping profile values and the native sign-out control', async () => {
+  test('account panels wear the Card classes without the Card slot, keeping profile values and the native sign-out control', async () => {
     const { html, dependencies } = await renderView('account', {
       user: { name: 'Mara Santos', email: 'mara@example.test' },
       since: '18 September 2026',
     })
-    expect([...dependencies]).toContain(cardPath)
+    /*
+     * Not <Card>: stx leaves page bindings inside a component's slot unwired
+     * (stacksjs/stx#2391), which left two-factor and sign out showing raw
+     * braces. The panels carry the Card's own classes instead, so they look
+     * the same. Swap back, and drop this, once that issue is fixed.
+     */
+    expect([...dependencies]).not.toContain(cardPath)
+    expect(html).toContain('class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel"')
     expect(html).toContain('Mara Santos')
     expect(html).toContain('mara@example.test')
     expect(html).toContain('18 September 2026')
@@ -73,7 +80,7 @@ describe('shared report panels', () => {
 
   test('signed-out account retains its sign-in link without exposing profile fields', async () => {
     const { html, dependencies } = await renderView('account', { user: null, since: '' })
-    expect([...dependencies]).toContain(cardPath)
+    expect([...dependencies]).not.toContain(cardPath)
     expect(html).toContain('You are not signed in.')
     expect(html).toContain('href="/login"')
     expect(html).not.toContain('handleSignOut')

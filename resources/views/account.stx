@@ -50,7 +50,9 @@ const twoFactorEnabled = user
 // person cannot look up anywhere else in the product.
 const __p1 = __sqlHelpers(__dialect()).param(1)
 const row = user
-  ? ((await __db.unsafe(`SELECT created_at FROM users WHERE id = ${__p1}`, [user.id]).catch(() => undefined)) as Array<{ created_at?: string }> | undefined)?.[0]
+  // `unsafe` returns a thenable with no `.catch` (stacks 0.76.36); an uncaught
+  // throw here blanks every binding on the page, so adopt it into a Promise.
+  ? ((await Promise.resolve(__db.unsafe(`SELECT created_at FROM users WHERE id = ${__p1}`, [user.id])).catch(() => undefined)) as Array<{ created_at?: string }> | undefined)?.[0]
   : undefined
 
 function joinedLabel(value: unknown): string {
@@ -92,6 +94,7 @@ defineClientPayload({ twoFactorEnabled })
 // Only a request that never completed puts the button back.
 const signingOut = state(false)
 const signOutError = state('')
+
 const copiedKey = state('')
 const copyNotice = state('')
 const twoFaCodeInput = useRef<HTMLInputElement>('twoFaCodeInput')
@@ -322,12 +325,18 @@ async function handleSignOut(): Promise<void> {
       {{-- The server is the only side that can see the HttpOnly session cookie,
            so it decides here. A visitor it could not identify is shown a way in
            rather than a page of empty fields, and the panel below is never
-           rendered for them, so nothing dereferences a null user. --}}
+           rendered for them, so nothing dereferences a null user.
+
+           The panels are plain sections with the Card's own classes, not
+           <Card>: stx leaves page bindings inside a component's slot unwired,
+           so two-factor and sign out sat inert with their braces showing.
+           Back to <Card> once stx wires slot content in the page's scope
+           (stacksjs/stx#2391). --}}
       @if (user)
         <h1 class="font-semibold text-2xl tracking-tight">Account</h1>
         <p class="mb-8 mt-1 text-muted text-sm">Who you are here, and how to sign out.</p>
 
-        <Card padding="none" className="!overflow-visible">
+        <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 !overflow-visible">
           <div class="divide-line divide-y">
             <div class="flex gap-4 items-baseline justify-between px-5 py-4">
               <span class="text-muted text-sm">Name</span>
@@ -344,10 +353,10 @@ async function handleSignOut(): Promise<void> {
               </div>
             @endif
           </div>
-        </Card>
+        </section>
 
         <div class="mt-6">
-          <Card padding="none" className="report-action-panel">
+          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
             <div class="flex gap-4 items-baseline justify-between">
               <h2 class="font-medium text-sm">Licences</h2>
               <span class="text-muted text-sm">{{ licenses.length }} of {{ applicationAllowance }} on {{ plan.name }}</span>
@@ -376,11 +385,11 @@ async function handleSignOut(): Promise<void> {
             @else
               <p class="mt-4 max-w-[60ch] text-muted text-sm">No licences yet. In a Stacks app, run <span class="[font-family:var(--mono)]">buddy hq:connect reportshq</span> and approve it here; in a Laravel app, set <span class="[font-family:var(--mono)]">REPORTSHQ_LICENSE</span> in <span class="[font-family:var(--mono)]">.env</span> once issued.</p>
             @endif
-          </Card>
+          </section>
         </div>
 
         <div class="mt-6">
-          <Card padding="none" className="report-action-panel">
+          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
             <div class="flex gap-4 items-start justify-between">
               <div>
                 <h2 class="font-medium text-sm">Two-factor authentication</h2>
@@ -454,11 +463,11 @@ async function handleSignOut(): Promise<void> {
                 <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="mt-3 px-4 py-2 font-medium text-sm text-warn border border-line rounded-lg hover:border-warn disabled:opacity-60">{{ twoFaBusy() ? 'Turning off' : 'Turn off two-factor' }}</button>
               </form>
             @endif
-          </Card>
+          </section>
         </div>
 
         <div class="mt-6">
-          <Card padding="none" className="report-action-panel">
+          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
             <h2 id="appearance" class="font-medium text-sm">Appearance</h2>
             <p class="mt-1 max-w-[60ch] text-muted text-sm">
               Pick a light and a dark theme from the Rex catalog. The sun and moon button in the top bar switches between them.
@@ -523,11 +532,11 @@ async function handleSignOut(): Promise<void> {
                 @endforeach
               </div>
             </form>
-          </Card>
+          </section>
         </div>
 
         <div class="mt-6">
-          <Card padding="none" className="report-action-panel">
+          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
             <h2 class="font-medium text-sm">Sign out</h2>
             <p class="mb-4 mt-1 max-w-[60ch] text-muted text-sm">
               Ends this browser session and revokes its session token so copies of it stop working.
@@ -542,13 +551,13 @@ async function handleSignOut(): Promise<void> {
               :aria-busy="signingOut()"
               class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60 cta-outline"
             >{{ signingOut() ? 'Signing out' : 'Sign out' }}</button>
-          </Card>
+          </section>
         </div>
       @else
         <h1 class="font-semibold text-2xl tracking-tight">Account</h1>
         <p class="mb-8 mt-1 text-muted text-sm">You are not signed in.</p>
 
-        <Card padding="none" className="report-action-panel">
+        <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
           <p class="max-w-[60ch] text-muted text-sm">
             Sign in to see who you are here and to manage your session.
           </p>
@@ -557,7 +566,7 @@ async function handleSignOut(): Promise<void> {
             data-no-router
             class="inline-flex items-center mt-4 px-4 py-2 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid"
           >Sign in</a>
-        </Card>
+        </section>
       @endif
     </main>
   </div>
