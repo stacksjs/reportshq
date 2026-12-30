@@ -94,9 +94,25 @@ try {
       headers: { 'Content-Type': 'text/html' },
     }),
   })
+  // That page has nothing to be slow about, so anything under 100 is the host
+  // still busy starting up (a fresh CI runner, the server's first work). A
+  // scored run started then is measuring the runner, not the app: every CI
+  // failure of mobile run 1 so far came after a readiness score of 80 to 97,
+  // and every pass after 100. So wait for a quiet host, a bounded number of
+  // times, and say so loudly if it never settles. The scored runs below are
+  // unchanged and every one of them must still pass.
+  const readinessAttempts = 6
   try {
-    const report = await audit(`http://127.0.0.1:${readiness.port}/`, resolve(output, 'harness-readiness'), 'mobile')
-    console.log(`Unrelated readiness page performance: ${Math.round(report.categories.performance!.score * 100)}`)
+    for (let attempt = 1; ; attempt++) {
+      const report = await audit(`http://127.0.0.1:${readiness.port}/`, resolve(output, `harness-readiness-${attempt}`), 'mobile')
+      const score = Math.round(report.categories.performance!.score * 100)
+      console.log(`Unrelated readiness page performance: ${score} (attempt ${attempt})`)
+      if (score === 100)
+        break
+      if (attempt === readinessAttempts)
+        throw new Error(`The audit host never settled: the empty readiness page scored ${score} after ${readinessAttempts} attempts.`)
+      await Bun.sleep(5_000)
+    }
   }
   finally {
     readiness.stop(true)
