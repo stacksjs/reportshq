@@ -250,7 +250,7 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
         background: linear-gradient(150deg, var(--brand), var(--brand-strong));
         box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
         cursor: pointer;
-        transition: box-shadow 0.16s ease, transform 0.12s ease, filter 0.16s ease;
+        transition: box-shadow var(--t-interactive), transform var(--t-interactive), filter var(--t-interactive);
       }
 
       .cs-btn:hover { filter: brightness(1.08); box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45); }
@@ -286,7 +286,7 @@ const siteDescription = 'Reports that run inside your own Stacks or Laravel appl
         border-radius: 999px;
         color: var(--icon-fg);
         background: var(--icon-bg);
-        transition: background 0.16s ease, transform 0.12s ease, border-color 0.16s ease;
+        transition: background var(--t-interactive), transform var(--t-interactive), border-color var(--t-interactive);
       }
 
       .icon-btn:hover {

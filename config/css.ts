@@ -456,7 +456,7 @@ summary::-webkit-details-marker { display: none; }
  * swatch shows the theme's own colors whatever theme is active. */
 .theme-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 10px; }
-.theme-card { display: flex; flex-direction: column; gap: 8px; padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+.theme-card { display: flex; flex-direction: column; gap: 8px; padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--t-interactive), transform var(--t-interactive); }
 .theme-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .theme-card:active { transform: translateY(1px); }
 .theme-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
