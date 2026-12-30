@@ -65,7 +65,7 @@ function toggleTheme(): void {
         </StxLink>
         <button
           type="button"
-          class="inline-flex items-center justify-center ml-1 h-11 w-11 text-muted border border-line rounded-lg theme-btn"
+          class="inline-flex items-center justify-center ml-1 h-11 w-11 text-muted hover:text-ink border border-line rounded-lg hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] motion-safe:active:[scale:0.97] theme-btn"
           aria-label="Switch theme"
           :aria-pressed="theme.isDark ? 'true' : 'false'"
           @click="toggleTheme"

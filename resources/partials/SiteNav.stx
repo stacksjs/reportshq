@@ -35,7 +35,7 @@ useEventListener('click', (event: MouseEvent) => {
 
   <header class="bg-canvas border-b border-line site-nav">
     <div class="flex gap-1 items-center justify-between sm:gap-4 mx-auto px-3 py-4 sm:px-6 max-w-6xl">
-      <StxLink to="/" class="flex gap-2 items-center no-underline">
+      <StxLink to="/" class="flex gap-2 items-center no-underline link-fade">
         <Wordmark />
       </StxLink>
 
@@ -47,12 +47,12 @@ useEventListener('click', (event: MouseEvent) => {
         >Pricing</StxLink>
         <a href="/docs" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Docs</a>
         <a href="/login" data-no-router class="hidden sm:inline-block px-3 py-1.5 no-underline text-muted text-sm hover:text-ink rounded-lg">Sign in</a>
-        <a href="/register" data-no-router class="ml-1 px-2 py-1.5 sm:px-3 font-medium no-underline text-accent-ink text-sm whitespace-nowrap bg-accent rounded-lg">
+        <a href="/register" data-no-router class="ml-1 px-2 py-1.5 sm:px-3 font-medium no-underline text-accent-ink text-sm whitespace-nowrap bg-accent rounded-lg cta-solid">
           Start free
         </a>
         <button
           type="button"
-          class="inline-flex items-center justify-center ml-1 h-9 w-9 text-muted border border-line rounded-lg theme-btn"
+          class="inline-flex items-center justify-center ml-1 h-9 w-9 text-muted hover:text-ink border border-line rounded-lg hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] motion-safe:active:[scale:0.97] theme-btn"
           aria-label="Switch theme"
           :aria-pressed="siteTheme.isDark ? 'true' : 'false'"
           @click="toggleSiteTheme"
