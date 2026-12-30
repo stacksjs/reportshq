@@ -49,7 +49,7 @@ describe('shared report panels', () => {
      * the same. Swap back, and drop this, once that issue is fixed.
      */
     expect([...dependencies]).not.toContain(cardPath)
-    expect(html).toContain('class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel"')
+    expect(html).toContain('class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel"')
     expect(html).toContain('Mara Santos')
     expect(html).toContain('mara@example.test')
     expect(html).toContain('18 September 2026')

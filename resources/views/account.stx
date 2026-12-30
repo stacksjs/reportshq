@@ -356,7 +356,7 @@ async function handleSignOut(): Promise<void> {
         <h1 class="font-semibold text-2xl tracking-tight">Account</h1>
         <p class="mb-8 mt-1 text-muted text-sm">Who you are here, and how to sign out.</p>
 
-        <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 !overflow-visible">
+        <section class="!overflow-visible overflow-hidden p-0 bg-panel border border-line rounded-panel">
           <div class="divide-line divide-y">
             <div class="flex gap-4 items-baseline justify-between px-5 py-4">
               <span class="text-muted text-sm">Name</span>
@@ -376,7 +376,7 @@ async function handleSignOut(): Promise<void> {
         </section>
 
         <div class="mt-6">
-          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
+          <section class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel">
             <div class="flex gap-4 items-baseline justify-between">
               <h2 class="font-medium text-sm">Licences</h2>
               <span class="text-muted text-sm">{{ licenses.length }} of {{ applicationAllowance }} on {{ plan.name }}</span>
@@ -409,7 +409,7 @@ async function handleSignOut(): Promise<void> {
         </div>
 
         <div class="mt-6">
-          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
+          <section class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel">
             <div class="flex gap-4 items-start justify-between">
               <div>
                 <h2 class="font-medium text-sm">Two-factor authentication</h2>
@@ -487,12 +487,17 @@ async function handleSignOut(): Promise<void> {
         </div>
 
         <div class="mt-6">
-          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
+          <section class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel">
             <h2 id="appearance" class="font-medium text-sm">Appearance</h2>
             <p class="mt-1 max-w-[60ch] text-muted text-sm">
               Choose Light, Dark or System, then pick a light and a dark theme from the Rex catalog. System follows your device, and the sun and moon button in the top bar switches between the two.
             </p>
-            <div class="flex flex-wrap gap-2 items-center mt-4" role="group" aria-label="Colour mode" data-appearance-mode>
+            <div
+              class="flex flex-wrap gap-2 items-center mt-4"
+              role="group"
+              aria-label="Colour mode"
+              data-appearance-mode
+            >
               <button
                 :for="choice in appearanceChoices"
                 :key="choice.value"
@@ -570,7 +575,7 @@ async function handleSignOut(): Promise<void> {
         </div>
 
         <div class="mt-6">
-          <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
+          <section class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel">
             <h2 class="font-medium text-sm">Sign out</h2>
             <p class="mb-4 mt-1 max-w-[60ch] text-muted text-sm">
               Ends this browser session and revokes its session token so copies of it stop working.
@@ -591,7 +596,7 @@ async function handleSignOut(): Promise<void> {
         <h1 class="font-semibold text-2xl tracking-tight">Account</h1>
         <p class="mb-8 mt-1 text-muted text-sm">You are not signed in.</p>
 
-        <section class="rounded-panel overflow-hidden bg-panel border border-line p-0 report-action-panel">
+        <section class="overflow-hidden p-0 bg-panel border border-line rounded-panel report-action-panel">
           <p class="max-w-[60ch] text-muted text-sm">
             Sign in to see who you are here and to manage your session.
           </p>

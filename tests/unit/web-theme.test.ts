@@ -161,7 +161,7 @@ describe('colour mode choice on the account page (#65)', () => {
   const account = readFileSync(join(ROOT, 'resources/views/account.stx'), 'utf8')
 
   it('offers Light, Dark and System as one labelled group of toggle buttons', () => {
-    expect(account).toMatch(/role="group" aria-label="Colour mode" data-appearance-mode/)
+    expect(account).toMatch(/role="group"\s+aria-label="Colour mode"\s+data-appearance-mode/)
     expect(account).toContain(`{ value: 'light', label: 'Light', icon: 'i-hugeicons-sun-03' }`)
     expect(account).toContain(`{ value: 'dark', label: 'Dark', icon: 'i-hugeicons-moon-02' }`)
     expect(account).toContain(`{ value: 'auto', label: 'System', icon: 'i-hugeicons-computer' }`)
