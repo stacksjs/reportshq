@@ -133,7 +133,7 @@ export default defineModel({
   },
   set: {
     password: async (attributes: Attributes) => {
-      return await makeHash(attributes.password, { algorithm: 'bcrypt' })
+      return await makeHash(String(attributes.password ?? ''), { algorithm: 'bcrypt' })
     },
   },
   dashboard: {
