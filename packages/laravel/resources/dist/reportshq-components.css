@@ -294,12 +294,53 @@ stacks-line-chart .chart-hit:focus-visible { outline: 2px solid var(--rhq-accent
   user-select: none;
 }
 
-.rhq-th-sort[aria-sort="ascending"]::after {
+/* The header's label is a real button, so Tab reaches it and Enter or Space
+   sorts; the click bubbles to the th handler in charts-interact.js. It keeps
+   the header's look and only darkens its text on hover. */
+.rhq-sort-btn {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition: color 150ms ease-in-out, box-shadow 150ms ease-in-out;
+}
+
+.rhq-sort-btn:hover {
+  color: var(--rhq-ink);
+}
+
+.rhq-sort-btn:focus-visible,
+.rhq-table-scroll:focus-visible {
+  outline: 2px solid var(--rhq-accent);
+  outline-offset: 2px;
+}
+
+.rhq-table-scroll {
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rhq-sort-btn {
+    transition: none;
+  }
+}
+
+/* On the button, not the th, so the arrow sits beside the label rather than
+   wrapping under a button that fills the header. */
+.rhq-th-sort[aria-sort="ascending"] > .rhq-sort-btn::after {
   content: " ▲";
   font-size: 9px;
 }
 
-.rhq-th-sort[aria-sort="descending"]::after {
+.rhq-th-sort[aria-sort="descending"] > .rhq-sort-btn::after {
   content: " ▼";
   font-size: 9px;
 }

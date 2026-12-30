@@ -113,13 +113,13 @@ const emptyMessage = 'No data in this range'
       </div>
     @elseif (hasMultiCols)
       <div class="flex-1 min-h-0">
-        <div class="overflow-auto h-full">
+        <div class="overflow-auto h-full rhq-table-scroll" tabindex="0" role="region" aria-label="{{ title || label }}, scrollable table">
           <table class="w-full text-sm border-collapse rhq-sortable-table">
             <thead class="sticky top-0 bg-panel">
               <tr class="text-left border-b border-line">
-                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort"><button type="button" class="rhq-sort-btn">{{ label }}</button></th>
                 @foreach (multiColumns as col)
-                  <th scope="col" data-sort-col="{{ loop.index + 1 }}" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">{{ col.label }}</th>
+                  <th scope="col" data-sort-col="{{ loop.index + 1 }}" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort"><button type="button" class="rhq-sort-btn">{{ col.label }}</button></th>
                 @endforeach
               </tr>
             </thead>
@@ -138,13 +138,13 @@ const emptyMessage = 'No data in this range'
       </div>
     @else
       <div class="flex-1 min-h-0">
-        <div class="overflow-auto h-full">
+        <div class="overflow-auto h-full rhq-table-scroll" tabindex="0" role="region" aria-label="{{ title || label }}, scrollable table">
           <table class="w-full text-sm border-collapse rhq-sortable-table">
             <thead class="sticky top-0 bg-panel">
               <tr class="text-left border-b border-line">
-                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort">{{ label }}</th>
-                <th scope="col" data-sort-col="1" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Value</th>
-                <th scope="col" data-sort-col="2" data-sort-type="num" class="pl-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort">Share</th>
+                <th scope="col" data-sort-col="0" data-sort-type="text" class="pr-3 py-2 font-medium text-subtle text-xs rhq-th-sort"><button type="button" class="rhq-sort-btn">{{ label }}</button></th>
+                <th scope="col" data-sort-col="1" data-sort-type="num" class="px-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort"><button type="button" class="rhq-sort-btn">Value</button></th>
+                <th scope="col" data-sort-col="2" data-sort-type="num" class="pl-3 py-2 font-medium text-right text-subtle text-xs rhq-th-sort"><button type="button" class="rhq-sort-btn">Share</button></th>
               </tr>
             </thead>
             <tbody>
