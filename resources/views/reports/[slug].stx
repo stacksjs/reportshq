@@ -219,19 +219,19 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
       @if (!user)
         <h1 class="font-semibold text-3xl tracking-tight">Sign in required</h1>
         <p class="mt-2 text-muted">Sign in to view this report.</p>
-        <p class="mt-6"><a href="/login" data-no-router class="text-accent">Sign in</a></p>
+        <p class="mt-6"><a href="/login" data-no-router class="text-accent link-quiet">Sign in</a></p>
       @elseif (!authorized)
         <h1 class="font-semibold text-3xl tracking-tight">Operator access required</h1>
         <p class="mt-2 text-muted">Internal reports are restricted to ReportsHQ operators.</p>
-        <p class="mt-6"><StxLink to="/account" class="text-accent">Go to account</StxLink></p>
+        <p class="mt-6"><StxLink to="/account" class="text-accent link-quiet">Go to account</StxLink></p>
       @elseif (missing)
         <h1 class="font-semibold text-3xl tracking-tight">No such report</h1>
         <p class="mt-2 text-muted">There is no report called "{{ requested }}".</p>
-        <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
+        <p class="mt-6"><StxLink to="/reports" class="text-accent link-quiet">Back to reports</StxLink></p>
       @elseif (failed)
         <h1 class="font-semibold text-3xl tracking-tight">Could not load this report</h1>
         <p class="mt-2 text-muted" role="alert">The database query did not complete. Reload the page to try again.</p>
-        <p class="mt-6"><StxLink to="/reports" class="text-accent">Back to reports</StxLink></p>
+        <p class="mt-6"><StxLink to="/reports" class="text-accent link-quiet">Back to reports</StxLink></p>
       @else
         <header>
           <p class="text-sm text-subtle">

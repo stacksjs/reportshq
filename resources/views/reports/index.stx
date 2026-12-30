@@ -71,11 +71,11 @@ const notice = user ? (authorized ? new License(process.env.REPORTSHQ_LICENSE).n
              not signed in to go and edit a config file is advice they cannot
              take. --}}
         @if (forbidden)
-          <p class="mt-8 text-muted">Internal reports are restricted to ReportsHQ operators. Manage your licences on your <StxLink to="/account" class="text-accent">account page</StxLink>.</p>
+          <p class="mt-8 text-muted">Internal reports are restricted to ReportsHQ operators. Manage your licences on your <StxLink to="/account" class="text-accent link-quiet">account page</StxLink>.</p>
         @elseif (user)
           <p class="mt-8 text-muted">Nothing described yet. Add a model to config/reportshq.ts.</p>
         @else
-          <p class="mt-8 text-muted">Sign in to see the reports this application runs on its own tables. <a href="/login" data-no-router class="text-accent">Sign in</a></p>
+          <p class="mt-8 text-muted">Sign in to see the reports this application runs on its own tables. <a href="/login" data-no-router class="text-accent link-quiet">Sign in</a></p>
         @endif
       @endif
 

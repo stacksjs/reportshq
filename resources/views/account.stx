@@ -442,7 +442,7 @@ async function handleSignOut(): Promise<void> {
                 <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent cta-outline">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
               </div>
               <p class="px-3 py-2 break-all text-ink text-sm tracking-[0.08em] bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ twoFaSetup()?.secret }}</p>
-              <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">Open in your authenticator app</a> instead of typing it.</p>
+              <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent link-quiet">Open in your authenticator app</a> instead of typing it.</p>
               <form @submit="confirmTwoFa" class="mt-4">
                 <label class="block">
                   <span class="block mb-1 text-muted text-sm">6-digit code</span>
