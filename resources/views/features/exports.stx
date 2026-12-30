@@ -73,7 +73,7 @@ const sections = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           CSV is on every plan. Scheduled delivery and XLSX come with the paid tiers, and the pricing page states exactly which.
         </p>
-        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Start free
         </a>
       </div>

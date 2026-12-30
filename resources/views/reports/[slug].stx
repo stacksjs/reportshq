@@ -245,7 +245,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
           <div class="flex print:hidden flex-wrap gap-2 items-center mt-4" role="group" aria-label="Date presets">
             @foreach (presetChoices as item)
               @if (item.active)
-                <a href="{{ item.href }}" class="px-2.5 py-1 font-medium text-accent-ink text-xs bg-accent rounded-md" aria-current="true">{{ item.label }}</a>
+                <a href="{{ item.href }}" class="px-2.5 py-1 font-medium text-accent-ink text-xs bg-accent rounded-md cta-solid" aria-current="true">{{ item.label }}</a>
               @else
                 <a href="{{ item.href }}" class="px-2.5 py-1 text-muted text-xs hover:text-ink bg-surface border border-line rounded-md transition">{{ item.label }}</a>
               @endif
@@ -286,7 +286,7 @@ const notice = authorized ? new License(process.env.REPORTSHQ_LICENSE).notice() 
                   </select>
                 </label>
               @endforeach
-              <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent rounded-md hover:opacity-90 cursor-pointer">
+              <button type="submit" class="px-3 py-1.5 font-medium text-accent-ink text-sm bg-accent rounded-md hover:opacity-90 cursor-pointer cta-solid">
                 Apply
               </button>
               @if (hasActiveControls)

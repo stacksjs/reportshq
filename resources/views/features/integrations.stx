@@ -74,7 +74,7 @@ const shotCaption = 'The whole installation, and the config the compiler reads. 
         <p class="mt-2 leading-relaxed text-muted text-sm">
           One install and a config block naming a model. Nothing to deploy beside your app and no external collector to configure.
         </p>
-        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Read the docs
         </a>
       </div>

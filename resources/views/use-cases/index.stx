@@ -45,7 +45,7 @@ const breadcrumbs = [
 
       <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-12">
         @foreach (pages as page)
-          <a href="{{ page.href }}" class="flex flex-col p-6 no-underline bg-panel border border-line rounded-xl hover:border-accent">
+          <a href="{{ page.href }}" class="flex flex-col p-6 no-underline bg-panel border border-line rounded-xl hover:border-accent card-hover">
             <i class="w-5 h-5 {{ page.icon }} text-accent" aria-hidden="true"></i>
             <h2 class="mt-4 font-medium text-base text-ink">{{ page.title }}</h2>
             <p class="mt-2 leading-relaxed text-muted text-sm">{{ page.description }}</p>

@@ -366,7 +366,7 @@ async function handleSignOut(): Promise<void> {
                         data-copy="{{ license.key }}"
                         data-copy-marker="license-{{ license.id }}"
                         @click="copyText"
-                        class="shrink-0 px-3 py-2 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent"
+                        class="shrink-0 px-3 py-2 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent cta-outline"
                       ><span :text="copiedKey() === 'license-{{ license.id }}' ? 'Copied' : 'Copy'">Copy</span></button>
                     </div>
                   </li>
@@ -387,7 +387,7 @@ async function handleSignOut(): Promise<void> {
                 <p class="mt-1 text-muted text-sm">{{ twoFaEnabled() ? 'On. Sign-in needs a code from your authenticator app.' : 'Off.' }}</p>
               </div>
               @if (!twoFaEnabled() && !twoFaSetup())
-                <button type="button" @click="startTwoFaSetup" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="shrink-0 px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60">{{ twoFaBusy() ? 'Starting' : 'Set up' }}</button>
+                <button type="button" @click="startTwoFaSetup" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="shrink-0 px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60 cta-outline">{{ twoFaBusy() ? 'Starting' : 'Set up' }}</button>
               @endif
             </div>
 
@@ -410,7 +410,7 @@ async function handleSignOut(): Promise<void> {
               @endif
               <div class="flex items-center justify-between mb-1 mt-3">
                 <p class="text-subtle text-xs">Secret (enter manually)</p>
-                <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
+                <button type="button" @click="copyTwoFaSecret" class="px-2 py-0.5 text-muted text-xs hover:text-ink border border-line rounded hover:border-accent cta-outline">{{ copiedKey() === '__twofa_secret__' ? 'Copied' : 'Copy' }}</button>
               </div>
               <p class="px-3 py-2 break-all text-ink text-sm tracking-[0.08em] bg-panel border border-line rounded-lg [font-family:var(--mono)]">{{ twoFaSetup()?.secret }}</p>
               <p class="mt-2 text-muted text-sm">On this device? <a :href="twoFaSetup()?.uri" class="text-accent">Open in your authenticator app</a> instead of typing it.</p>
@@ -420,8 +420,8 @@ async function handleSignOut(): Promise<void> {
                   <input ref="twoFaCodeInput" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" class="px-3 py-2 max-w-[12rem] w-full text-ink text-sm tracking-[0.3em] bg-panel border border-line rounded-lg [font-family:var(--mono)]" :aria-invalid="twoFaError() ? 'true' : 'false'" :aria-describedby="twoFaError() ? 'twofa-error' : undefined" />
                 </label>
                 <div class="flex gap-3 items-center mt-3">
-                  <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg disabled:opacity-60">{{ twoFaBusy() ? 'Confirming' : 'Confirm and enable' }}</button>
-                  <button type="button" @click="cancelTwoFaSetup" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60">Cancel</button>
+                  <button type="submit" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg disabled:opacity-60 cta-solid">{{ twoFaBusy() ? 'Confirming' : 'Confirm and enable' }}</button>
+                  <button type="button" @click="cancelTwoFaSetup" :disabled="twoFaBusy()" :aria-busy="twoFaBusy()" class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60 cta-outline">Cancel</button>
                 </div>
               </form>
             @endif
@@ -437,9 +437,9 @@ async function handleSignOut(): Promise<void> {
                   @endforeach
                 </ul>
                 <div class="flex flex-wrap gap-2 items-center mt-3">
-                  <button type="button" @click="copyRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">{{ copiedKey() === '__recovery_codes__' ? 'Copied all' : 'Copy all' }}</button>
-                  <a :href="recoveryCodesHref()" download="reportshq-recovery-codes.txt" class="px-3 py-1.5 font-medium no-underline text-ink text-xs border border-line rounded-lg hover:border-accent">Download .txt</a>
-                  <button type="button" @click="dismissRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent">I have saved these codes</button>
+                  <button type="button" @click="copyRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent cta-outline">{{ copiedKey() === '__recovery_codes__' ? 'Copied all' : 'Copy all' }}</button>
+                  <a :href="recoveryCodesHref()" download="reportshq-recovery-codes.txt" class="px-3 py-1.5 font-medium no-underline text-ink text-xs border border-line rounded-lg hover:border-accent cta-outline">Download .txt</a>
+                  <button type="button" @click="dismissRecoveryCodes" class="px-3 py-1.5 font-medium text-ink text-xs border border-line rounded-lg hover:border-accent cta-outline">I have saved these codes</button>
                 </div>
               </div>
             @endif
@@ -540,7 +540,7 @@ async function handleSignOut(): Promise<void> {
               @click="handleSignOut"
               :disabled="signingOut()"
               :aria-busy="signingOut()"
-              class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60"
+              class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg hover:border-accent disabled:opacity-60 cta-outline"
             >{{ signingOut() ? 'Signing out' : 'Sign out' }}</button>
           </Card>
         </div>
@@ -555,7 +555,7 @@ async function handleSignOut(): Promise<void> {
           <a
             href="/login"
             data-no-router
-            class="inline-flex items-center mt-4 px-4 py-2 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg"
+            class="inline-flex items-center mt-4 px-4 py-2 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid"
           >Sign in</a>
         </Card>
       @endif

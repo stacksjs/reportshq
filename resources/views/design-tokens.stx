@@ -140,7 +140,7 @@ const series = [1, 2, 3, 4, 5]
       <section class="mb-16">
         <h2 class="mb-6 font-semibold text-lg">Interactive</h2>
         <div class="flex flex-wrap gap-3 items-center">
-          <button type="button" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg transition-transform active:scale-[0.98]">
+          <button type="button" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg transition-transform active:scale-[0.98] cta-solid">
             Create report
           </button>
           <button type="button" class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg transition-transform active:scale-[0.98]">

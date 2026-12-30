@@ -142,7 +142,7 @@ const faqs = [
         <p class="mt-4 leading-relaxed text-base text-muted">
           Choose a licence for each installed application. Your reports keep running even if you exceed a plan limit.
         </p>
-        <p class="mt-4 text-sm">Using Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?reportshq=hobby#bundle">Bundle two or more paid HQ apps and request 20% off monthly licence fees for 12 months.</a></p>
+        <p class="mt-4 text-sm">Using Stacks? <a class="link-underline" href="https://hqorgs.com/?reportshq=hobby#bundle">Bundle two or more paid HQ apps and request 20% off monthly licence fees for 12 months.</a></p>
       </div>
 
       {{-- The billing toggle carries no JavaScript.
@@ -207,7 +207,7 @@ const faqs = [
             <a
               href="{{ tier.href }}"
               data-no-router
-              class="px-4 py-2.5 mt-6 text-sm font-medium text-center no-underline rounded-lg {{ tier.highlight ? 'bg-accent text-accent-ink' : 'border border-line text-ink hover:border-accent' }}"
+              class="px-4 py-2.5 mt-6 text-sm font-medium text-center no-underline rounded-lg {{ tier.highlight ? 'bg-accent text-accent-ink cta-solid' : 'border border-line text-ink hover:border-accent cta-outline' }}"
             >{{ tier.action }}</a>
           </div>
         @endforeach
@@ -238,7 +238,7 @@ const faqs = [
           {{ freeApplications }} application, unlimited reports, no card, and the same builder everyone else gets.
           Describe one model and the first block draws from rows you already have.
         </p>
-        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/register" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Create an account
         </a>
       </section>

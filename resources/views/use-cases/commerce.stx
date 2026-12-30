@@ -81,7 +81,7 @@ const sections = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           Describe your Order and OrderItem models once, and your first commerce report reads every order already in your database.
         </p>
-        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Read the docs
         </a>
       </Card>

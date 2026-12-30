@@ -81,7 +81,7 @@ const sections = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           Paid licences cover multiple installed applications with share links and scheduled delivery included. The pricing page has the counts.
         </p>
-        <StxLink to="/pricing" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <StxLink to="/pricing" class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           See pricing
         </StxLink>
       </Card>

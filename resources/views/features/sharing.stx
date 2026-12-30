@@ -74,7 +74,7 @@ const shotCaption = 'A published report as somebody with no account sees it. Sam
         <p class="mt-2 leading-relaxed text-muted text-sm">
           Publish a report and mint a revocable link on your own domain, with no separate analytics accounts to manage.
         </p>
-        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Read the docs
         </a>
       </div>

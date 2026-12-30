@@ -436,6 +436,11 @@ stacks-funnel-chart svg { width: 100%; height: 100%; display: block; }
   background-color: var(--accent) !important;
   border-color: var(--accent) !important;
 }
+/* Hovering the label firms the switch's rim, so the whole row reads as one
+   control. Marked like the checked state: border-line on the track is an
+   unlayered utility and outranks this preflight otherwise. */
+.billing-input ~ label .billing-track { transition: background-color var(--t-interactive), border-color var(--t-interactive); }
+.billing-input:not(:checked) ~ label:hover .billing-track { border-color: var(--accent) !important; }
 .billing-input:checked ~ label .billing-knob {
   background-color: var(--accent-ink) !important;
   transform: translateX(1rem);
@@ -554,6 +559,18 @@ export default {
   shortcuts: {
     // link-underline, link-quiet, link-fade: see resources/data/interaction-css.ts.
     ...INTERACTION_SHORTCUTS,
+    // Button flavours for the utility-styled links and buttons in the views.
+    // Hover fills or deepens and casts a soft shadow; movement (a 1px lift,
+    // a 98.5% press) only runs when reduced motion is not asked for, and a
+    // disabled button does none of it. The
+    // baseline in resources/data/interaction-css.ts eases all of it.
+    'cta-solid': 'not-disabled:hover:bg-[color-mix(in_srgb,var(--accent)_88%,#000)] '
+      + 'not-disabled:hover:shadow-[0_8px_22px_-10px_color-mix(in_srgb,var(--accent)_70%,transparent)] '
+      + 'motion-safe:not-disabled:hover:[translate:0_-1px] motion-safe:not-disabled:active:[translate:0_0] motion-safe:not-disabled:active:[scale:0.985]',
+    'cta-outline': 'not-disabled:hover:bg-[color-mix(in_srgb,var(--text)_5%,transparent)] '
+      + 'not-disabled:hover:shadow-[0_6px_18px_-12px_rgba(0,0,0,0.45)] '
+      + 'motion-safe:not-disabled:hover:[translate:0_-1px] motion-safe:not-disabled:active:[translate:0_0] motion-safe:not-disabled:active:[scale:0.985]',
+    'card-hover': 'hover:bg-[color-mix(in_srgb,var(--text)_3%,var(--panel))] hover:shadow-[0_10px_28px_-18px_rgba(0,0,0,0.5)]',
     // Account action panels keep the page surface and existing 20px inset.
     // Do not clip keyboard focus rings on links or buttons inside a Card.
     'report-action-panel': '!p-5 !bg-transparent !overflow-visible',

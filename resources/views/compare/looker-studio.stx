@@ -121,7 +121,7 @@ const compare = [
         <p class="mt-2 leading-relaxed text-muted text-sm">
           One package inside your application that queries your tables directly and renders the charts, with no connector and no pipeline to babysit.
         </p>
-        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg">
+        <a href="/docs" data-no-router class="inline-block mt-5 px-4 py-2.5 font-medium no-underline text-accent-ink text-sm bg-accent rounded-lg cta-solid">
           Read the docs
         </a>
       </div>
