@@ -1,9 +1,9 @@
 /**
  * Interaction contract, measured in a real browser.
  *
- * Loads every route from the built site (dist/, or BASE_URL when set) in
- * headless Chrome, in light and in dark, and walks every visible link and
- * control. For each one it reads what the browser actually computed rather than
+ * Loads every route through the production serve path (`buddy serve`, or
+ * BASE_URL when set) in headless Chrome, in light and in dark, and walks every
+ * visible link and control. For each one it reads what the browser actually computed rather than
  * what a stylesheet says:
  *
  *   - transition   colour and fill ease over 150ms ease-in-out, the shared
@@ -18,20 +18,27 @@
  *   - disabled     a disabled control does not lift or change on hover
  *
  * Elements are grouped by tag and class list, so a table of fifty identical row
- * links is one line. Exit code 1 when any group fails.
+ * links is one line. Exit code 1 when any group fails, and when a route shows no
+ * control at all: an empty page measures nothing and would pass silently.
+ *
+ * Why the serve path and not dist/: the auth pages are written as a top-level
+ * <template> that only the server renders, so the static build ships them as
+ * an inert template and an empty body. Measured from dist, /login, /register,
+ * /forgot and /reset passed with nothing on them while reportshq.org showed
+ * links that did not answer a hover.
  *
  *   bun run build && bun run interactions:validate
  *   BASE_URL=http://127.0.0.1:3000 bun scripts/validate-interactions.ts
  */
+import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 /** One page of each kind: home, marketing, auth, account, dashboard, errors. */
 const DEFAULT_ROUTES = ['/', '/pricing', '/features', '/features/builder', '/compare', '/compare/metabase', '/login', '/register', '/forgot', '/reset', '/account', '/reports', '/coming-soon', '/404']
 const ROUTES = process.env.ROUTES ? process.env.ROUTES.split(',').map(route => route.trim()).filter(Boolean) : DEFAULT_ROUTES
 const THEMES = ['light', 'dark'] as const
-const DIST = resolve(process.env.DIST || 'dist')
 const VERBOSE = process.argv.includes('--verbose')
 
 interface Group {
@@ -97,29 +104,6 @@ function chromePath(): string {
   ].find(candidate => candidate && existsSync(candidate))
   if (!found) throw new Error('Chrome was not found. Set CHROME_PATH.')
   return found
-}
-
-const SSR_OUTPUT = resolve('.output')
-
-/** A built page: dist/*.html from a static build, or the SSR build's compiled JSON. */
-function pageResponse(route: string): Response | undefined {
-  const clean = route.replace(/\/$/, '') || '/index'
-  const html = [`${clean}.html`, `${clean}/index.html`]
-    .map(candidate => resolve(DIST, `.${candidate}`))
-    .find(candidate => candidate.startsWith(DIST) && existsSync(candidate))
-  if (html) return new Response(Bun.file(html))
-  const name = clean === '/index' ? 'index' : clean.slice(1).replaceAll('/', '-')
-  const compiled = resolve(SSR_OUTPUT, 'server/pages', `${name}.compiled.json`)
-  if (!existsSync(compiled)) return undefined
-  const page = JSON.parse(readFileSync(compiled, 'utf8')) as { html?: string }
-  return new Response(page.html || '', { headers: { 'content-type': 'text/html; charset=utf-8' } })
-}
-
-function assetFile(path: string): string | undefined {
-  for (const root of [DIST, resolve(SSR_OUTPUT, 'public')]) {
-    const file = resolve(root, `.${path}`)
-    if (file.startsWith(`${root}/`) && existsSync(file)) return file
-  }
 }
 
 // Tags every visible control and returns its index, signature and transition.
@@ -212,25 +196,43 @@ function diff(before: Array<Record<string, string>>, after: Array<Record<string,
   return [...changed]
 }
 
+/**
+ * `buddy serve` on a free port, as production runs it and as
+ * scripts/validate-serve.ts does: started in its own process group so the
+ * whole tree goes down with it, and ready only once it answers a request,
+ * not merely once the port is open.
+ */
+async function startServe(): Promise<{ origin: string, stop: () => void }> {
+  const port = 14000 + Math.floor(Math.random() * 900)
+  const proc = spawn('bun', ['node_modules/@stacksjs/buddy/dist/cli.js', 'serve', '--port', String(port)], {
+    cwd: process.cwd(),
+    detached: true,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...process.env, APP_ENV: process.env.APP_ENV || 'development' },
+  })
+  let stderr = ''
+  proc.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-8192) })
+  const stop = (): void => {
+    try { if (proc.pid) process.kill(-proc.pid, 'SIGKILL') }
+    catch { proc.kill('SIGKILL') }
+  }
+  const origin = `http://127.0.0.1:${port}`
+  for (const deadline = Date.now() + 120_000; Date.now() < deadline;) {
+    if (proc.exitCode !== null) break
+    try {
+      await (await fetch(`${origin}/`, { signal: AbortSignal.timeout(10_000) })).arrayBuffer()
+      return { origin, stop }
+    }
+    catch { await Bun.sleep(500) }
+  }
+  stop()
+  throw new Error(`buddy serve did not answer on port ${port}.\n${stderr.split('\n').slice(-15).join('\n')}`)
+}
+
 async function main(): Promise<void> {
   const base = process.env.BASE_URL
-  let server: ReturnType<typeof Bun.serve> | undefined
-  if (!base) {
-    if (!existsSync(DIST) && !existsSync(SSR_OUTPUT))
-      throw new Error(`No built site at ${DIST} or ${SSR_OUTPUT}. Run bun run build, or set BASE_URL.`)
-    server = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch(request) {
-        const path = decodeURIComponent(new URL(request.url).pathname)
-        const page = pageResponse(path)
-        if (page) return page
-        const file = assetFile(path)
-        return file ? new Response(Bun.file(file)) : new Response('Not found', { status: 404 })
-      },
-    })
-  }
-  const origin = base || `http://127.0.0.1:${server!.port}`
+  const served = base ? undefined : await startServe()
+  const origin = base || served!.origin
 
   const profile = mkdtempSync(join(tmpdir(), 'hq-interactions-'))
   const chrome = Bun.spawn([chromePath(), '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', 'about:blank'], { stdout: 'ignore', stderr: 'ignore' })
@@ -268,6 +270,10 @@ async function main(): Promise<void> {
         // A theme the page stored for itself would beat the emulated scheme.
         await cdp.evaluate(`document.documentElement.setAttribute('data-theme', '${theme}')`)
         const items = await cdp.evaluate<Array<{ i: number, key: string, sample: string, transition: string, timing: string, disabled: boolean, current: boolean, label: boolean }>>(COLLECT)
+        if (!items.length) {
+          failures.push(`${route} [${theme}]: measured no controls; the page did not render, or rendered empty`)
+          continue
+        }
         // Transitions are read above; from here on they would only make the
         // forced states report their starting frame.
         await cdp.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '*, *::before, *::after { transition: none !important; animation-play-state: paused !important; }'; document.head.appendChild(s) })()`)
@@ -327,7 +333,7 @@ async function main(): Promise<void> {
   }
   finally {
     chrome.kill()
-    server?.stop(true)
+    served?.stop()
     rmSync(profile, { recursive: true, force: true })
   }
 
