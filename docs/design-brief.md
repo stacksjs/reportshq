@@ -81,6 +81,27 @@ Theme is set once, at the root, by the pre-paint boot script stx emits from
 `config/ui.ts` `app.colorMode`. Do not add a second theme guard; two of them
 fight, and light loses on refresh.
 
+## Appearance in the dashboard
+
+Signed-in pages take two choices from the account page's Appearance card:
+
+- **Mode:** Light, Dark or System. Stored in the browser as `reportshq_theme`
+  (`light`, `dark` or `auto`); System follows the device and changes with it.
+  The top bar's sun and moon button flips between light and dark.
+- **Theme for each mode:** any palette in the shared Rex catalog
+  (`@stacksjs/stx/native/desktop`), 14 light and 27 dark. Stored per account
+  in the `reportshq_theme_light` and `reportshq_theme_dark` cookies, so the
+  server paints the right colours before any script runs. An id that is no
+  longer in the catalog falls back to the default.
+
+ReportsHQ's default pair is **Sunlit Parchment** (light) and **Saffron
+Nightfall** (dark), set in `app/Support/web-theme.ts` `THEME_DEFAULTS`. The
+dark default is ReportsHQ's alone; CommsHQ also opens on Sunlit Parchment in
+light, which is tracked on the shared rollout (hqorgs/bughq#65).
+
+Marketing, docs and auth pages keep the house colours above and ignore both
+choices.
+
 ## Rules this system carries
 
 1. **One accent, everywhere.** No section gets its own colour.
