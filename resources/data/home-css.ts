@@ -277,6 +277,9 @@ ${HOME} {
     transition: color var(--t-interactive, 150ms ease-in-out), background-color var(--t-interactive, 150ms ease-in-out), border-color var(--t-interactive, 150ms ease-in-out), box-shadow var(--t-interactive, 150ms ease-in-out), translate var(--t-interactive, 150ms ease-in-out), scale var(--t-interactive, 150ms ease-in-out);
   }
   .cta-pill:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 3px; }
+  /* On the wallpaper the accent ring sits on its own darker shade (1.4:1), so
+     the pills there take the pause button's light ring instead. */
+  .hero-backdrop .cta-pill:focus-visible { outline-color: #f1f2fb; }
   .cta-pill--primary { background: var(--pill-bg); color: var(--pill-fg); padding-right: 0.42rem; }
   .cta-pill--primary:hover { background: var(--pill-bg-hover); }
   .cta-pill-disc {
