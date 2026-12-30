@@ -136,7 +136,7 @@ async function approve(event: SubmitEvent): Promise<void> {
   <div class="min-h-[100dvh] text-ink bg-canvas">
     <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">
-        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline">
+        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline link-fade">
           <Wordmark />
         </a>
 

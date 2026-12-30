@@ -144,7 +144,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 
     <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">
-        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline">
+        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline link-fade">
           <Wordmark />
         </a>
 
@@ -226,7 +226,7 @@ async function handleSubmit(event: SubmitEvent): Promise<void> {
 
         <p class="mt-6 text-muted text-sm">
           Already have an account?
-          <StxLink to="{{ signInHref }}" class="text-accent">Sign in</StxLink>
+          <StxLink to="{{ signInHref }}" class="text-accent link-quiet">Sign in</StxLink>
         </p>
       </div>
     </main>

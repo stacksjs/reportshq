@@ -246,7 +246,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
 
     <main id="main" class="grid place-items-center px-6 py-16 min-h-[100dvh]">
       <div class="max-w-sm w-full">
-        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline">
+        <a href="/" data-no-router class="inline-flex gap-2 items-center mb-8 no-underline link-fade">
           <Wordmark />
         </a>
 
@@ -289,7 +289,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
             {{-- Off by default: a shared machine should not opt into a month-long
                  session by accident. Checked lengthens the session to 30 days;
                  unchecked is the one-week baseline. --}}
-            <label class="flex gap-2 items-center text-muted text-sm cursor-pointer select-none">
+            <label class="flex gap-2 items-center text-muted text-sm hover:text-ink duration-150 ease-in-out transition-colors cursor-pointer select-none">
               <input id="remember" name="remember" type="checkbox" class="h-4 w-4 accent-accent" />
               <span>Keep me signed in for 30 days</span>
             </label>
@@ -353,7 +353,7 @@ async function handleTwoFactor(event: SubmitEvent): Promise<void> {
 
         <p class="mt-6 text-muted text-sm">
           No account yet?
-          <StxLink to="{{ registerHref }}" class="text-accent">Create one</StxLink>
+          <StxLink to="{{ registerHref }}" class="text-accent link-quiet">Create one</StxLink>
         </p>
 
         {{-- Below the sign-in action, not beside the password field: somebody
