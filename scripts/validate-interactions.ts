@@ -13,7 +13,8 @@
  *                  the element or its first descendants
  *   - ghost        a hover that only swaps border-color reads as a snap, not a
  *                  state, so it is reported on its own
- *   - focus        :focus-visible forced draws an outline or a ring
+ *   - focus        :focus-visible forced draws an outline or a ring, and an
+ *                  outline reaches 3:1 against the background behind it
  *   - disabled     a disabled control does not lift or change on hover
  *
  * Elements are grouped by tag and class list, so a table of fifty identical row
@@ -44,6 +45,7 @@ interface Group {
   disabled: boolean
   current: boolean
   label: boolean
+  ring?: { ratio: number, ring: string, back: string }
 }
 
 interface Pending {
@@ -172,6 +174,33 @@ const SNAPSHOT = (i: number): string => `(() => {
   return nodes.map(read)
 })()`
 
+// The focused ring against what sits behind it: WCAG 1.4.11 asks 3:1 of a
+// focus indicator. The outline is drawn outside the element, so the backdrop
+// is the nearest ancestor background, translucent layers composited down to
+// the page canvas. Background images are not read.
+const RING = (i: number, theme: string): string => `(() => {
+  const el = document.querySelector('[data-ix="${i}"]')
+  if (!el) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255] }
+  const over = (top, under) => [0, 1, 2].map(k => top[k] * top[3] + under[k] * (1 - top[3])).concat(1)
+  const layers = []
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const c = rgba(getComputedStyle(node).backgroundColor)
+    if (c[3] > 0) layers.push(c)
+    if (c[3] >= 1) break
+  }
+  let back = '${theme}' === 'dark' ? [18, 18, 18, 1] : [255, 255, 255, 1]
+  for (const layer of layers.reverse()) back = over(layer, back)
+  const ring = over(rgba(getComputedStyle(el).outlineColor), back)
+  const lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
+  const [hi, lo] = [lum(ring), lum(back)].sort((a, b) => b - a)
+  const hex = c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+  return { ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100, ring: hex(ring), back: hex(back) }
+})()`
+
 function diff(before: Array<Record<string, string>>, after: Array<Record<string, string>>, focus = false): string[] {
   const changed = new Set<string>()
   before.forEach((node, index) => {
@@ -257,12 +286,16 @@ async function main(): Promise<void> {
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
           const focusChange = diff(before, focused, true)
           const ring = focused[0].outlineStyle !== 'none' && Number.parseFloat(focused[0].outlineWidth) > 0
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] })
+          const seen = ring && !item.label ? await cdp.evaluate<{ ratio: number, ring: string, back: string } | null>(RING(item.i, theme)) : null
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
           const focus = item.label || ring || focusChange.includes('boxShadow') || focusChange.some(p => p.startsWith('outline'))
           const group = groups.get(item.key) || { key: item.key, count: 0, sample: item.sample, transition: item.transition, timings: new Set<string>(), hoverChange: [], focus, disabled: item.disabled, current: item.current, label: item.label }
           // A group passes when any member shows it: the first of a row of
           // tabs is often the selected one, which rightly does not change.
           group.hoverChange = [...new Set([...group.hoverChange, ...diff(before, hovered)])]
           group.focus = group.focus && focus
+          if (seen && (!group.ring || seen.ratio < group.ring.ratio)) group.ring = seen
           group.transition = group.transition || item.transition
           if (item.timing) group.timings.add(item.timing)
           group.count++
@@ -282,6 +315,7 @@ async function main(): Promise<void> {
             if (!group.hoverChange.length && !group.current) problems.push('hover changes nothing')
             else if (!group.current && group.hoverChange.every(p => p === 'borderTopColor')) problems.push('hover only swaps border-color')
             if (!group.focus) problems.push('no focus-visible ring')
+            else if (group.ring && group.ring.ratio < 3) problems.push(`focus ring ${group.ring.ring} on ${group.ring.back} is ${group.ring.ratio}:1, under 3:1`)
           }
           const line = `${route} [${theme}] ${group.key} x${group.count} "${group.sample}"`
           if (problems.length) failures.push(`${line}: ${problems.join('; ')}`)
