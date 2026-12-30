@@ -80,7 +80,19 @@ const themeIndependent = new Set(['--sans', '--mono'])
  */
 const elementScoped = (token: string): boolean => token.startsWith('--sw-')
 
-const themed = unique.filter(token => !themeIndependent.has(token) && !elementScoped(token))
+/**
+ * The hover and focus timing, declared once on `html` by the interaction
+ * layer (resources/data/interaction-css.ts). A timing is the same in every
+ * theme, and it stays off the palette blocks on purpose.
+ */
+const interactionTokens = new Set(['--t-interactive'])
+const interactionCss = await Bun.file(new URL('../resources/data/interaction-css.ts', import.meta.url).pathname).text()
+for (const token of interactionTokens) {
+  if (!interactionCss.includes(`${token}:`))
+    fail(`${token} is treated as an interaction token but resources/data/interaction-css.ts does not declare it`)
+}
+
+const themed = unique.filter(token => !themeIndependent.has(token) && !elementScoped(token) && !interactionTokens.has(token))
 
 for (const token of themeIndependent) {
   if (!blockFor(':root {').includes(`${token}:`))
