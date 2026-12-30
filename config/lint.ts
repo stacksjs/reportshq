@@ -14,11 +14,9 @@ import type { LintConfig } from '@stacksjs/types'
  */
 const config: LintConfig = {
   stx: {
-    // An HTML email has no stylesheet that reaches it, so its templates and the
-    // layout they render through (resources/components/Email) inline styles.
-    styleExempt: ['resources/emails/', 'resources/components/Email/'],
-    // The email layout writes the whole email document, DOCTYPE included.
-    doctypeExempt: ['resources/components/Email/EmailLayout.stx'],
+    // An HTML email has no stylesheet that reaches it, so its templates inline
+    // styles. The layout they render through is the framework's own.
+    styleExempt: ['resources/emails/'],
     baselines: {
       // Held at zero - each of these breaks a page or silently drops content.
       'comment-landmine': 0,

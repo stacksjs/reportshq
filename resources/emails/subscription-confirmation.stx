@@ -1,7 +1,7 @@
 <script server>
 // The newsletter welcome, sent when someone subscribes. The document, header
 // lockup, dark mode and footer come from
-// resources/components/Email/EmailLayout.stx.
+// the framework EmailLayout in @stacksjs/defaults.
 const email = props.email || ''
 const unsubscribeUrl = props.unsubscribeUrl || '#'
 const appName = props.appName || 'ReportsHQ'
