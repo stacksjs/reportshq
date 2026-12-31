@@ -52,7 +52,7 @@ const notice = user ? (authorized ? new License(process.env.REPORTSHQ_LICENSE).n
           @foreach (reports as report)
             <li>
               <Card padding="none" className="!overflow-visible">
-                <StxLink to="/reports/{{ report.slug }}" class="flex gap-4 items-baseline justify-between p-5 no-underline">
+                <StxLink to="/reports/{{ report.slug }}" class="flex gap-4 items-baseline justify-between p-5 no-underline hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] rounded-[inherit] [transition:background-color_150ms_ease-in-out]">
                   <span>
                     <span class="block font-medium text-ink">{{ report.name }}</span>
                     @if (report.description)

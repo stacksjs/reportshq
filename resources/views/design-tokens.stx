@@ -143,7 +143,7 @@ const series = [1, 2, 3, 4, 5]
           <button type="button" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent rounded-lg transition-transform active:scale-[0.98] cta-solid">
             Create report
           </button>
-          <button type="button" class="px-4 py-2 font-medium text-ink text-sm border border-line rounded-lg transition-transform active:scale-[0.98]">
+          <button type="button" class="px-4 py-2 font-medium text-ink text-sm hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] border border-line rounded-lg active:scale-[0.98] [transition:background-color_150ms_ease-in-out,transform_150ms_ease-in-out]">
             Cancel
           </button>
           <span class="px-3 py-1 font-medium text-accent text-xs bg-accent-soft rounded-full">Auto created</span>
