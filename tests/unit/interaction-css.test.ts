@@ -181,3 +181,21 @@ describe('the homepage controls', () => {
     expect(motionBlocks(HOME_CSS)).toContain('.hero-pause-btn:active, .tab-pill:active { translate: 0 0; scale: 0.97; }')
   })
 })
+
+describe('the sweep through buddy serve, signed in', () => {
+  const sheet = flat(preflights().join('\n'))
+  const view = (path: string) => readFileSync(new URL(`../../resources/${path}`, import.meta.url), 'utf8')
+
+  test('theme cards fill on hover, not only their border', () => {
+    expect(sheet).toContain('.theme-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--text) 5%, transparent); }')
+    expect(sheet).toContain('transition: border-color var(--t-interactive), background-color var(--t-interactive), transform var(--t-interactive);')
+  })
+
+  test('report rows fill on hover inside their card', () => {
+    expect(view('views/reports/index.stx')).toContain('no-underline hover:bg-[color-mix(in_srgb,var(--text)_4%,transparent)] rounded-[inherit] [transition:background-color_150ms_ease-in-out]')
+  })
+
+  test('the secondary button sample shows the hover it documents', () => {
+    expect(view('views/design-tokens.stx')).toContain('text-sm hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] border border-line rounded-lg active:scale-[0.98] [transition:background-color_150ms_ease-in-out,transform_150ms_ease-in-out]')
+  })
+})
